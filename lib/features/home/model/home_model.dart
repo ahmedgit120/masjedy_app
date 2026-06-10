@@ -61,9 +61,10 @@ class AladhanPrayerTimesModel {
     required String countryCode,
     double altitude = 0,
     String source = 'local',
+    DateTime? date,
   }) {
     final tzName = result.ianaTimezone;
-    final localDate = TimezoneResolver.nowAt(tzName);
+    final localDate = date ?? TimezoneResolver.nowAt(tzName);
     return AladhanPrayerTimesModel(
       fajr: TimezoneResolver.formatHhMm(result.prayerTimes.fajr, tzName),
       sunrise: TimezoneResolver.formatHhMm(result.prayerTimes.sunrise, tzName),

@@ -1,15 +1,14 @@
 import 'package:dio/dio.dart';
 
 abstract class Failure implements Exception {
-  final String errmessage;
-  Failure(
-    this.errmessage, int statusCode,
-  );
+  final String message;
+  final int statusCode;
+
+  const Failure(this.message, [this.statusCode = 0]);
 }
 
 class ServerFailure extends Failure {
-  ServerFailure(String errmessage, [int statusCode = 0])
-      : super(errmessage, statusCode);
+  const ServerFailure(super.message, [super.statusCode = 0]);
 
   factory ServerFailure.fromDioError(DioException dioError) {
     switch (dioError.type) {
@@ -43,14 +42,19 @@ class ServerFailure extends Failure {
     if (statusCode == 400 ||
         statusCode == 401 ||
         statusCode == 403 ||
-        statusCode == 422)
-      return ServerFailure(response['message'] ?? ['Bad Request']);
-    else if (statusCode == 404) {
-      return ServerFailure("Not Found");
+        statusCode == 422) {
+      final msg = response is Map && response['message'] != null
+          ? response['message'].toString()
+          : 'Bad Request';
+      return ServerFailure(msg, statusCode ?? 0);
+    } else if (statusCode == 404) {
+      return const ServerFailure('Not Found', 404);
     } else if (statusCode == 500) {
-      return ServerFailure("Internal Server Error");
+      return const ServerFailure('Internal Server Error', 500);
     } else {
-      return ServerFailure("Opps There was an Error Please try again later");
+      return const ServerFailure(
+        'Opps There was an Error Please try again later',
+      );
     }
   }
 }

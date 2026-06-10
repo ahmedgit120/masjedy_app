@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 
@@ -39,32 +38,47 @@ class SunTimingCard extends StatelessWidget {
   });
 
   // Pre-computed fill — avoids allocating a new Color object on every build.
-  static final Color _cardFill = AppColor.darkCard.withOpacity(0.45);
+  static final Color _cardFill = AppColor.darkCard.withValues(alpha: 0.45);
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            color: AppColor.onSurfaceVariant,
-            fontSize: 10.sp,
-            letterSpacing: 1,
+    return Semantics(
+      label: '$label, $time',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _cardFill,
+          borderRadius: BorderRadius.circular(8.r),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8.h, horizontal: 12.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18.sp, color: AppColor.onSurface),
+              SizedBox(height: 6.h),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  color: AppColor.onSurfaceVariant,
+                  fontSize: 10.sp,
+                  letterSpacing: 1,
+                ),
+              ),
+              SizedBox(height: 6.h),
+              Text(
+                time,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  color: AppColor.onSurface,
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
-        SizedBox(height: 6.h),
-        Text(
-          time,
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            color: AppColor.onSurface,
-            fontSize: 16.sp,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

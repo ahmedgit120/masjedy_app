@@ -18,65 +18,68 @@ class MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColor.surfaceDim,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text(
-          'app_title'.tr(),
-          style: TextStyle(
-            color: AppColor.primaryColor1,
-            fontSize: 24.sp,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'IBMPlexSansArabic',
-            letterSpacing: -0.5,
+    return BlocProvider(
+      create: (_) => AzanCubit(),
+      child: Scaffold(
+        backgroundColor: AppColor.surfaceDim,
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(
+            'app_title'.tr(),
+            style: TextStyle(
+              color: AppColor.primaryColor1,
+              fontSize: 24.sp,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'IBMPlexSansArabic',
+              letterSpacing: -0.5,
+            ),
           ),
-        ),
-        centerTitle: true,
-        backgroundColor: AppColor.appBarColor.withValues(alpha: 0.8),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        flexibleSpace: ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColor.appBarColor.withValues(alpha: 0.8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    blurRadius: 40,
-                  ),
-                ],
+          centerTitle: true,
+          backgroundColor: AppColor.appBarColor.withValues(alpha: 0.8),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColor.appBarColor.withValues(alpha: 0.8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      blurRadius: 40,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.3),
-            radius: 1.2,
-            colors: [Color(0xFF192120), AppColor.surfaceDim],
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -0.3),
+              radius: 1.2,
+              colors: [Color(0xFF192120), AppColor.surfaceDim],
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 120.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _HeaderSection(),
-                SizedBox(height: 32.h),
-                _PreferencesGroup(),
-                SizedBox(height: 24.h),
-                _HelpInfoGroup(),
-                SizedBox(height: 16.h),
-                SizedBox(height: 32.h),
-                _VersionFooter(),
-              ],
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 120.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _HeaderSection(),
+                  SizedBox(height: 32.h),
+                  _PreferencesGroup(),
+                  SizedBox(height: 24.h),
+                  _HelpInfoGroup(),
+                  SizedBox(height: 16.h),
+                  SizedBox(height: 32.h),
+                  _VersionFooter(),
+                ],
+              ),
             ),
           ),
         ),

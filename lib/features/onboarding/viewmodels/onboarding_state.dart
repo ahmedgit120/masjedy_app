@@ -1,20 +1,38 @@
+import 'package:equatable/equatable.dart';
 import 'package:mosques_app/core/data/cities_data.dart';
 
-abstract class OnboardingState {}
+abstract class OnboardingState extends Equatable {
+  const OnboardingState();
 
-class OnboardingInitial extends OnboardingState {}
+  @override
+  List<Object?> get props => [];
+}
+
+class OnboardingInitial extends OnboardingState {
+  const OnboardingInitial();
+}
 
 class OnboardingCountryPicked extends OnboardingState {
   final CountryModel country;
-  OnboardingCountryPicked(this.country);
+  const OnboardingCountryPicked(this.country);
+
+  @override
+  List<Object?> get props => [country];
 }
 
 class OnboardingCityPicked extends OnboardingState {
   final CountryModel country;
   final CityModel city;
-  OnboardingCityPicked({required this.country, required this.city});
+  const OnboardingCityPicked({required this.country, required this.city});
+
+  @override
+  List<Object?> get props => [country, city];
 }
 
-class OnboardingSaving extends OnboardingState {}
+class OnboardingSaving extends OnboardingState {
+  const OnboardingSaving();
+}
 
-class OnboardingDone extends OnboardingState {}
+class OnboardingDone extends OnboardingState {
+  const OnboardingDone();
+}

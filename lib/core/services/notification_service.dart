@@ -6,6 +6,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'prayer_notification_config.dart';
 import 'timezone_service.dart';
+import 'app_logger.dart';
+import 'initialization_guard.dart';
 
 /// Singleton service for scheduling local prayer notifications.
 ///
@@ -24,6 +26,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  static const String _serviceName = 'NotificationService';
 
   // Cached path of the notification logo written to the temp dir on iOS.
   // Null until init() completes or if caching fails (notifications still fire).
@@ -34,78 +37,109 @@ class NotificationService {
   /// Initialises timezone data, the plugin, all channels, and runtime
   /// permissions. Safe to call multiple times — only the first call acts.
   Future<void> init() async {
-    if (_initialized) return;
-
-    await _initTimezone();
-
-    await _plugin.initialize(
-      const InitializationSettings(
-        android: AndroidInitializationSettings('notification_logo'),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: true,
-          requestBadgePermission: true,
-          requestSoundPermission: true,
-        ),
-      ),
-      onDidReceiveNotificationResponse: _onTap,
-    );
-
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-
-    if (android != null) {
-      for (final id in kLegacyChannelIds) {
-        await android.deleteNotificationChannel(id);
-      }
-
-      await android.createNotificationChannel(
-        const AndroidNotificationChannel(
-          kPreAlertChannelId,
-          kPreAlertChannelName,
-          description: kPreAlertChannelDesc,
-          importance: Importance.high,
-          playSound: true,
-          enableVibration: true,
-          enableLights: true,
-        ),
-      );
-
-      for (final config in kPrayerConfigs.values) {
-        await android.createNotificationChannel(
-          AndroidNotificationChannel(
-            config.callChannelId,
-            config.channelName,
-            description: config.channelDescription,
-            importance: Importance.max,
-            playSound: true,
-            sound: RawResourceAndroidNotificationSound(config.callSound),
-            enableVibration: true,
-            enableLights: true,
-          ),
-        );
-        await android.createNotificationChannel(
-          AndroidNotificationChannel(
-            config.azanChannelId,
-            '${config.channelName} + Azan',
-            description: config.channelDescription,
-            importance: Importance.max,
-            playSound: true,
-            sound: RawResourceAndroidNotificationSound(config.azanSound),
-            enableVibration: true,
-            enableLights: true,
-          ),
-        );
-      }
-
-      await android.requestNotificationsPermission();
-      // Exact alarm permission is checked separately via canScheduleExactAlarms()
-      // and surfaced to the user from the home screen with an explanation dialog,
-      // rather than silently opening settings at startup.
+    if (_initialized) {
+      AppLogger.notifInit(status: 'Already initialized, skipping');
+      return;
     }
 
-    if (Platform.isIOS) await _cacheIosImage();
+    if (!InitializationGuard.tryInit(_serviceName)) {
+      AppLogger.notifInit(
+        status: 'Initialization in progress or completed, skipping',
+      );
+      return;
+    }
 
-    _initialized = true;
+    try {
+      await _initTimezone();
+
+      await _plugin.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('notification_logo'),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: true,
+            requestBadgePermission: true,
+            requestSoundPermission: true,
+          ),
+        ),
+        onDidReceiveNotificationResponse: _onTap,
+      );
+
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+
+      if (android != null) {
+        // Delete legacy channels from previous app versions
+        for (final id in kLegacyChannelIds) {
+          try {
+            await android.deleteNotificationChannel(id);
+          } catch (e) {
+            AppLogger.exception('NotificationService.deleteChannel', e);
+          }
+        }
+
+        // Create pre-alert channel
+        await android.createNotificationChannel(
+          const AndroidNotificationChannel(
+            kPreAlertChannelId,
+            kPreAlertChannelName,
+            description: kPreAlertChannelDesc,
+            importance: Importance.high,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+          ),
+        );
+        AppLogger.notifChannel(kPreAlertChannelId, kPreAlertChannelName);
+
+        // Create prayer channels
+        for (final config in kPrayerConfigs.values) {
+          await android.createNotificationChannel(
+            AndroidNotificationChannel(
+              config.callChannelId,
+              config.channelName,
+              description: config.channelDescription,
+              importance: Importance.max,
+              playSound: true,
+              sound: RawResourceAndroidNotificationSound(config.callSound),
+              enableVibration: true,
+              enableLights: true,
+            ),
+          );
+          AppLogger.notifChannel(config.callChannelId, config.channelName);
+
+          await android.createNotificationChannel(
+            AndroidNotificationChannel(
+              config.azanChannelId,
+              '${config.channelName} + Azan',
+              description: config.channelDescription,
+              importance: Importance.max,
+              playSound: true,
+              sound: RawResourceAndroidNotificationSound(config.azanSound),
+              enableVibration: true,
+              enableLights: true,
+            ),
+          );
+          AppLogger.notifChannel(
+            config.azanChannelId,
+            '${config.channelName} + Azan',
+          );
+        }
+
+        await android.requestNotificationsPermission();
+      }
+
+      if (Platform.isIOS) await _cacheIosImage();
+
+      _initialized = true;
+      InitializationGuard.markReady(_serviceName);
+      AppLogger.notifInit(status: 'Initialization complete');
+    } catch (e, st) {
+      InitializationGuard.markFailed(_serviceName, reason: e.toString());
+      AppLogger.exception('NotificationService.init', e, stackTrace: st);
+      rethrow;
+    }
   }
 
   /// Copies the notification logo from Flutter assets into the system temp
@@ -167,7 +201,7 @@ class NotificationService {
     for (int dayIndex = 0; dayIndex < prayerDays.length; dayIndex++) {
       final prayers = prayerDays[dayIndex];
       int preId = kPreAlertBaseId + (dayIndex * kMaxPrayers);
-      int atId  = kAtTimeBaseId  + (dayIndex * kMaxPrayers);
+      int atId = kAtTimeBaseId + (dayIndex * kMaxPrayers);
 
       for (final entry in prayers.entries) {
         final name = entry.key;
@@ -242,8 +276,10 @@ class NotificationService {
   Future<void> openExactAlarmSettings() async {
     if (!Platform.isAndroid) return;
     await init();
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     await android?.requestExactAlarmsPermission();
   }
 
@@ -263,37 +299,34 @@ class NotificationService {
   // ── Notification details ──────────────────────────────────────────────────
 
   NotificationDetails _preAlertDetails(String name) => NotificationDetails(
-        android: AndroidNotificationDetails(
-          kPreAlertChannelId,
-          kPreAlertChannelName,
-          channelDescription: kPreAlertChannelDesc,
-          importance: Importance.high,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.reminder,
-          visibility: NotificationVisibility.public,
-          icon: 'notification_logo',
-          color: const Color(0xFF84D5C5),
-          colorized: true,
-          styleInformation: BigTextStyleInformation(
-            'Get ready — $name prayer is in 15 minutes.',
-            contentTitle: '🕌 $name (${_arabic(name)}) in 15 min',
-          ),
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBadge: true,
-          presentSound: true,
-          interruptionLevel: InterruptionLevel.timeSensitive,
-          attachments: _iosImagePath != null
-              ? [DarwinNotificationAttachment(_iosImagePath!)]
-              : null,
-        ),
-      );
+    android: AndroidNotificationDetails(
+      kPreAlertChannelId,
+      kPreAlertChannelName,
+      channelDescription: kPreAlertChannelDesc,
+      importance: Importance.high,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.public,
+      icon: 'notification_logo',
+      color: const Color(0xFF84D5C5),
+      colorized: true,
+      styleInformation: BigTextStyleInformation(
+        'Get ready — $name prayer is in 15 minutes.',
+        contentTitle: '🕌 $name (${_arabic(name)}) in 15 min',
+      ),
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      interruptionLevel: InterruptionLevel.timeSensitive,
+      attachments: _iosImagePath != null
+          ? [DarwinNotificationAttachment(_iosImagePath!)]
+          : null,
+    ),
+  );
 
-  NotificationDetails _atTimeDetails(
-    String name, {
-    required bool azanEnabled,
-  }) {
+  NotificationDetails _atTimeDetails(String name, {required bool azanEnabled}) {
     final config = kPrayerConfigs[name] ?? kFallbackPrayerConfig;
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -334,17 +367,23 @@ class NotificationService {
     await TimezoneService.ensureInitialized();
   }
 
-
   // ── Private helpers ───────────────────────────────────────────────────────
 
   Future<void> _cancelAll() => Future.wait([
-    for (int i = kPreAlertBaseId; i < kPreAlertBaseId + kMaxPrayers * kDaysToSchedule; i++)
+    for (
+      int i = kPreAlertBaseId;
+      i < kPreAlertBaseId + kMaxPrayers * kDaysToSchedule;
+      i++
+    )
       _plugin.cancel(i),
-    for (int i = kAtTimeBaseId; i < kAtTimeBaseId + kMaxPrayers * kDaysToSchedule; i++)
+    for (
+      int i = kAtTimeBaseId;
+      i < kAtTimeBaseId + kMaxPrayers * kDaysToSchedule;
+      i++
+    )
       _plugin.cancel(i),
     // Cancel old azan IDs (300–305) from the previous two-step architecture.
-    for (int i = 300; i < 306; i++)
-      _plugin.cancel(i),
+    for (int i = 300; i < 306; i++) _plugin.cancel(i),
   ]);
 
   static void _onTap(NotificationResponse response) {

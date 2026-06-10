@@ -67,13 +67,21 @@ class PrayerCacheService {
       return null;
     }
 
-    if (!_isSameDay(cached.date, ianaTimezone)) return null;
-    if (cached.countryCode.toUpperCase() != countryCode.toUpperCase())
+    if (!_isSameDay(cached.date, ianaTimezone)) {
       return null;
-    if (cached.ianaTimezone != ianaTimezone) return null;
-    if (!_isSameMethod(cached.methodName, countryCode)) return null;
-    if (!_isSameLocation(lat, lng, cached.latitude, cached.longitude))
+    }
+    if (cached.countryCode.toUpperCase() != countryCode.toUpperCase()) {
       return null;
+    }
+    if (cached.ianaTimezone != ianaTimezone) {
+      return null;
+    }
+    if (!_isSameMethod(cached.methodName, countryCode)) {
+      return null;
+    }
+    if (!_isSameLocation(lat, lng, cached.latitude, cached.longitude)) {
+      return null;
+    }
 
     return cached;
   }

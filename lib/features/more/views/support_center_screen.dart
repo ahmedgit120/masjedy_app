@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -12,10 +14,13 @@ class SupportCenterScreen extends StatelessWidget {
 
   Future<void> _launchEmail(String email, {String? subject}) async {
     try {
+      final Map<String, String>? qp = subject != null
+          ? {'subject': subject}
+          : null;
       final Uri emailUri = Uri(
         scheme: 'mailto',
         path: email,
-        queryParameters: {if (subject != null) 'subject': subject},
+        queryParameters: qp,
       );
       if (await canLaunchUrl(emailUri)) {
         await launchUrl(emailUri);

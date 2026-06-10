@@ -7,8 +7,10 @@ import 'package:mosques_app/core/cubit/location_permission_cubit.dart';
 import 'package:mosques_app/core/cubit/location_permission_state.dart';
 import 'package:mosques_app/core/errors/failures.dart';
 import 'package:mosques_app/core/services/adhan_prayer_service.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
+import 'package:mosques_app/core/services/prayer_api_service.dart';
 import 'package:mosques_app/core/services/shared_location_service.dart';
 import 'package:mosques_app/core/utils/app_shared_preferences.dart';
 import 'package:mosques_app/core/utils/location_utils.dart';
@@ -34,59 +36,83 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Loads prayer times for the user's current location with API-first strategy.
+  ///
+  /// Flow:
+  /// 1. Check location permission
+  /// 2. Get current location
+  /// 3. Fetch from Aladhan API (with 3 retries)
+  /// 4. Emit HomeLoaded on success
+  /// 5. Emit HomeError or HomePermissionDenied on failure
   Future<void> loadPrayerTimes() async {
     try {
-      final hadCache = await _tryInstantLoadFromCache();
-      if (!hadCache) emit(const HomeLoading());
+      if (state is HomeLoading) {
+        AppLogger.cubitEvent(
+          'HomeCubit',
+          'loadPrayerTimes [ignored: already loading]',
+        );
+        return; // Prevent duplicate loading states
+      }
+
+      AppLogger.cubitEvent('HomeCubit', 'loadPrayerTimes');
+      emit(const HomeLoading());
+      AppLogger.cubitEmit('HomeCubit', 'HomeLoading');
+
+      // ── Step 1: Check location permission ───────────────────────────────
 
       await _locationPermissionCubit.checkPermission();
       if (_locationPermissionCubit.state is! LocationPermissionGranted) {
+        AppLogger.cubitEvent('HomeCubit', 'requestPermission');
         await _locationPermissionCubit.requestPermission();
         if (_locationPermissionCubit.state is! LocationPermissionGranted) {
-          if (!hadCache) {
-            emit(
-              const HomePermissionDenied(
-                message:
-                    'Location permission is required to display prayer times. '
-                    'Please enable it in app settings.',
-              ),
-            );
-          }
+          const message =
+              'Location permission is required to display prayer times. '
+              'Please enable it in app settings.';
+          emit(const HomePermissionDenied(message: message));
+          AppLogger.cubitEmit('HomeCubit', 'HomePermissionDenied');
           return;
         }
       }
 
-      // Auto-retry GPS fetch up to 3 times before surfacing an error.
+      // ── Step 2: Fetch prayer times with retries ──────────────────────────
+
       Failure? lastFailure;
       for (int attempt = 0; attempt < 3; attempt++) {
-        if (attempt > 0) await Future.delayed(const Duration(seconds: 2));
+        if (attempt > 0) {
+          final delay = Duration(seconds: 2);
+          AppLogger.apiRetry(
+            'homeCubit.getPrayerTimes',
+            attempt: attempt + 1,
+            reason: 'Retry after ${delay.inSeconds}s',
+          );
+          await Future.delayed(delay);
+        }
 
         final result = await repository.getPrayerTimesForCurrentLocation();
         bool succeeded = false;
-        result.fold((failure) => lastFailure = failure, (prayerTimes) {
-          _onLoaded(prayerTimes);
-          succeeded = true;
-        });
+        result.fold(
+          (failure) {
+            lastFailure = failure;
+            AppLogger.apiFailure(
+              'homeCubit.getPrayerTimes',
+              error: failure.message,
+              statusCode: failure is ServerFailure ? failure.statusCode : 500,
+              durationMs: 0,
+            );
+          },
+          (prayerTimes) {
+            _onLoaded(prayerTimes);
+            succeeded = true;
+          },
+        );
         if (succeeded) return;
       }
 
-      // All attempts failed — only surface error if no cached state is showing.
-      if (!hadCache) {
-        if (lastFailure is ServerFailure && lastFailure!.statusCode == 403) {
-          emit(HomePermissionDenied(message: lastFailure!.message));
-        } else {
-          emit(
-            HomeError(
-              message: lastFailure?.message ?? '',
-              statusCode: lastFailure is ServerFailure
-                  ? (lastFailure as ServerFailure).statusCode
-                  : null,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('[Home] CATCH — $e');
+      // ── Step 3: Emit error after all retries exhausted ───────────────────
+
+      _emitError(lastFailure);
+    } catch (e, st) {
+      AppLogger.exception('HomeCubit.loadPrayerTimes', e, stackTrace: st);
       if (state is! HomeLoaded) {
         emit(
           HomeError(
@@ -94,59 +120,9 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
             statusCode: null,
           ),
         );
+        AppLogger.cubitError('HomeCubit', 'loadPrayerTimes exception: $e');
       }
     }
-  }
-
-  /// Instantly shows prayer times from cached location without any GPS call.
-  /// Returns true if cached coordinates existed and data was emitted.
-  Future<bool> _tryInstantLoadFromCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final lat = prefs.getDouble(BackgroundRescheduleService.prefsLat);
-      final lng = prefs.getDouble(BackgroundRescheduleService.prefsLng);
-      if (lat == null || lng == null) return false;
-
-      final countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? 'US';
-      final ianaTimezone =
-          prefs.getString(TimezoneResolver.ianaTimezonePrefsKey) ??
-          TimezoneResolver.fromCountryCode(countryCode);
-      final result = AdhanPrayerService.calculatePrayerTimesSync(
-        latitude: lat,
-        longitude: lng,
-        countryCode: countryCode,
-        ianaTimezone: ianaTimezone,
-      );
-      _onCacheLoaded(
-        AladhanPrayerTimesModel.fromPrayerCalculationResult(
-          result: result,
-          latitude: lat,
-          longitude: lng,
-          countryCode: countryCode,
-        ),
-      );
-      return true;
-    } catch (e) {
-      debugPrint('[Home] _tryInstantLoadFromCache: $e');
-      return false;
-    }
-  }
-
-  /// Lightweight display-only load from cache: emits state and schedules the
-  /// prayer timer, but skips notification scheduling and location caching
-  /// (those run once fresh GPS data arrives in [_onLoaded]).
-  void _onCacheLoaded(AladhanPrayerTimesModel prayerTimes) {
-    _loadedPrayerTimes = prayerTimes;
-    final currentPrayer = _getCurrentPrayerName(prayerTimes);
-    emit(
-      HomeLoaded(
-        prayerTimes: prayerTimes,
-        prayers: prayerTimes.toHousePrayerModels(currentPrayer),
-        currentPrayerName: currentPrayer,
-      ),
-    );
-    _scheduleNextPrayerTransition(prayerTimes);
   }
 
   Future<void> refreshPrayerTimes() => loadPrayerTimes();
@@ -154,7 +130,10 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
   Future<void> refreshAfterManualLocationChange() async {
     SharedLocationService.instance.invalidateCache();
     try {
+      AppLogger.cubitEvent('HomeCubit', 'refreshAfterManualLocationChange');
       emit(const HomeLoading());
+      AppLogger.cubitEmit('HomeCubit', 'HomeLoading [manual location change]');
+
       final prefs = await SharedPreferences.getInstance();
       final lat = prefs.getDouble(BackgroundRescheduleService.prefsLat);
       final lng = prefs.getDouble(BackgroundRescheduleService.prefsLng);
@@ -162,36 +141,13 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         await loadPrayerTimes();
         return;
       }
-      final countryCode = await LocationUtils.getCountryCode(
-        lat,
-        lng,
-        forceRefresh: true,
+      await loadPrayerTimesForLocation(latitude: lat, longitude: lng);
+    } catch (e, st) {
+      AppLogger.exception(
+        'HomeCubit.refreshAfterManualLocationChange',
+        e,
+        stackTrace: st,
       );
-      final ianaTimezone = TimezoneResolver.fromCountryCode(countryCode);
-      final result = AdhanPrayerService.calculatePrayerTimesSync(
-        latitude: lat,
-        longitude: lng,
-        countryCode: countryCode,
-        ianaTimezone: ianaTimezone,
-      );
-      final model = AladhanPrayerTimesModel.fromPrayerCalculationResult(
-        result: result,
-        latitude: lat,
-        longitude: lng,
-        countryCode: countryCode,
-      );
-      _onLoaded(model);
-      await BackgroundRescheduleService.cacheLastLocation(lat, lng);
-      await AppPreferences.saveString(
-        LocationUtils.countryCodePrefsKey,
-        countryCode,
-      );
-      await AppPreferences.saveString(
-        TimezoneResolver.ianaTimezonePrefsKey,
-        ianaTimezone,
-      );
-    } catch (e) {
-      debugPrint('[Home] refreshAfterManualLocationChange error: $e');
       await loadPrayerTimes();
     }
   }
@@ -201,36 +157,95 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     required double longitude,
   }) async {
     try {
+      AppLogger.cubitEvent('HomeCubit', 'loadPrayerTimesForLocation');
       emit(const HomeLoading());
+      AppLogger.cubitEmit('HomeCubit', 'HomeLoading [for location]');
+
       final result = await repository.getPrayerTimesForLocation(
         latitude: latitude,
         longitude: longitude,
       );
-      result.fold(
-        (failure) => emit(
-          HomeError(
-            message: failure.message,
-            statusCode: failure is ServerFailure ? failure.statusCode : null,
-          ),
-        ),
-        (prayerTimes) => _onLoaded(prayerTimes),
+      result.fold((failure) {
+        AppLogger.apiFailure(
+          'homeCubit.getPrayerTimesForLocation',
+          error: failure.message,
+          statusCode: failure is ServerFailure ? failure.statusCode : 500,
+          durationMs: 0,
+        );
+        _emitError(failure);
+      }, (prayerTimes) => _onLoaded(prayerTimes));
+    } catch (e, st) {
+      AppLogger.exception(
+        'HomeCubit.loadPrayerTimesForLocation',
+        e,
+        stackTrace: st,
       );
-    } catch (e) {
       emit(
         HomeError(
           message: e.toString().replaceFirst('Exception: ', ''),
           statusCode: null,
         ),
       );
+      AppLogger.cubitError(
+        'HomeCubit',
+        'loadPrayerTimesForLocation exception: $e',
+      );
     }
   }
 
-  // ── Prayer transition timer ───────────────────────────────────────────────
+  // ── Error Emission Helper ──────────────────────────────────────────────────
 
+  /// Emits appropriate error state based on failure type and status code.
+  ///
+  /// Status Code Mapping:
+  /// - 0: Network error (no internet)
+  /// - 403: Rate limited or auth error (not permission denied)
+  /// - 408: Timeout
+  /// - 429: Rate limited
+  /// - 500+: Server error
+  /// - null: Unknown error
+  void _emitError(Failure? failure) {
+    if (failure == null) {
+      emit(const HomeError(message: 'Unknown error', statusCode: null));
+      AppLogger.cubitEmit('HomeCubit', 'HomeError [unknown]');
+      return;
+    }
+
+    if (failure is! ServerFailure) {
+      emit(HomeError(message: failure.message, statusCode: null));
+      AppLogger.cubitEmit('HomeCubit', 'HomeError', details: failure.message);
+      return;
+    }
+
+    final statusCode = failure.statusCode;
+    final message = failure.message;
+
+    // Map 403 to rate limit (NOT permission denied)
+    final mappedStatus = (statusCode == 403) ? 429 : statusCode;
+
+    emit(HomeError(message: message, statusCode: mappedStatus));
+    AppLogger.cubitEmit(
+      'HomeCubit',
+      'HomeError',
+      details: 'statusCode=$mappedStatus',
+    );
+  }
+
+  // ── Prayer Transition Timer ────────────────────────────────────────────────
+
+  /// Called when prayer times are successfully loaded.
+  ///
+  /// Actions:
+  /// 1. Emit HomeLoaded state
+  /// 2. Cache location for background tasks
+  /// 3. Cache timezone for future loads
+  /// 4. Schedule notifications
+  /// 5. Start prayer transition timer
   void _onLoaded(AladhanPrayerTimesModel prayerTimes) {
     _loadedPrayerTimes = prayerTimes;
     final currentPrayer = _getCurrentPrayerName(prayerTimes);
     final prayers = prayerTimes.toHousePrayerModels(currentPrayer);
+
     emit(
       HomeLoaded(
         prayerTimes: prayerTimes,
@@ -238,6 +253,12 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         currentPrayerName: currentPrayer,
       ),
     );
+    AppLogger.cubitEmit(
+      'HomeCubit',
+      'HomeLoaded',
+      details: 'prayers loaded for ${prayerTimes.countryCode}',
+    );
+
     _scheduleNotifications(prayerTimes);
     BackgroundRescheduleService.cacheLastLocation(
       prayerTimes.latitude,
@@ -314,6 +335,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         currentPrayerName: currentPrayer,
       ),
     );
+    AppLogger.cubitEmit('HomeCubit', 'HomeLoaded [prayer transition]');
     _scheduleNextPrayerTransition(prayerTimes);
   }
 
@@ -339,6 +361,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         currentPrayerName: currentPrayer,
       ),
     );
+    AppLogger.cubitEmit('HomeCubit', 'HomeLoaded [app resumed]');
     _scheduleNextPrayerTransition(prayerTimes);
   }
 
@@ -353,7 +376,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     }
   }
 
-  // ── Helpers ───────────────────────────────────────────────────────────────
+  // ── Helpers ────────────────────────────────────────────────────────────────
 
   /// Determines which prayer is currently active based on the current time
   /// in the prayer location's timezone.
@@ -413,74 +436,104 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
   }
 
   void _scheduleNotifications(AladhanPrayerTimesModel prayerTimes) async {
-    final prefs = await SharedPreferences.getInstance();
-    final azanEnabled = prefs.getBool('azan_enabled') ?? false;
-    final countryCode =
-        prefs.getString(LocationUtils.countryCodePrefsKey) ?? 'US';
-    final ianaTimezone =
-        prefs.getString(TimezoneResolver.ianaTimezonePrefsKey) ??
-        prayerTimes.ianaTimezone;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final azanEnabled = prefs.getBool('azan_enabled') ?? false;
+      final countryCode =
+          prefs.getString(LocationUtils.countryCodePrefsKey) ?? 'US';
+      final ianaTimezone =
+          prefs.getString(TimezoneResolver.ianaTimezonePrefsKey) ??
+          prayerTimes.ianaTimezone;
 
-    final location = tz.getLocation(ianaTimezone);
-    final today = tz.TZDateTime.now(location);
+      final location = tz.getLocation(ianaTimezone);
+      final today = tz.TZDateTime.now(location);
 
-    // Calculate tomorrow based on the location's timezone
-    final tomorrowCalcDate = TimezoneResolver.todayAt(
-      ianaTimezone,
-    ).add(const Duration(days: 1));
+      // Calculate tomorrow based on the location's timezone
+      final tomorrowCalcDate = TimezoneResolver.todayAt(
+        ianaTimezone,
+      ).add(const Duration(days: 1));
 
-    Map<String, DateTime> buildDayMap(
-      DateTime day,
-      AladhanPrayerTimesModel times,
-      tz.Location loc,
-    ) {
-      DateTime toDateTime(String hhmm) {
-        final parts = hhmm.split(':');
-        final h = int.tryParse(parts[0]) ?? 0;
-        final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-        return tz.TZDateTime(loc, day.year, day.month, day.day, h, m);
+      Map<String, DateTime> buildDayMap(
+        DateTime day,
+        AladhanPrayerTimesModel times,
+        tz.Location loc,
+      ) {
+        DateTime toDateTime(String hhmm) {
+          final parts = hhmm.split(':');
+          final h = int.tryParse(parts[0]) ?? 0;
+          final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+          return tz.TZDateTime(loc, day.year, day.month, day.day, h, m);
+        }
+
+        return {
+          'Fajr': toDateTime(times.fajr),
+          'Dhuhr': toDateTime(times.dhuhr),
+          'Asr': toDateTime(times.asr),
+          'Maghrib': toDateTime(times.maghrib),
+          'Isha': toDateTime(times.isha),
+        };
       }
 
-      return {
-        'Fajr': toDateTime(times.fajr),
-        'Sunrise': toDateTime(times.sunrise),
-        'Dhuhr': toDateTime(times.dhuhr),
-        'Asr': toDateTime(times.asr),
-        'Maghrib': toDateTime(times.maghrib),
-        'Isha': toDateTime(times.isha),
-      };
+      // Try fetching tomorrow's times from API, falling back to local calculation
+      AladhanPrayerTimesModel tomorrowModel;
+      try {
+        AppLogger.apiCall('fetchPrayerTimes [tomorrow]', {
+          'date': tomorrowCalcDate.toString(),
+        });
+        tomorrowModel = await PrayerApiService.fetchPrayerTimes(
+          latitude: prayerTimes.latitude,
+          longitude: prayerTimes.longitude,
+          altitude: prayerTimes.altitude,
+          countryCode: countryCode,
+          ianaTimezone: ianaTimezone,
+          date: tomorrowCalcDate,
+        );
+      } catch (e) {
+        AppLogger.apiFallback(
+          'fetchPrayerTimes [tomorrow]',
+          reason: e.toString(),
+          fallbackSource: 'local calculation',
+        );
+        final tomorrowResult = AdhanPrayerService.calculatePrayerTimesSync(
+          latitude: prayerTimes.latitude,
+          longitude: prayerTimes.longitude,
+          countryCode: countryCode,
+          ianaTimezone: ianaTimezone,
+          date: tomorrowCalcDate,
+        );
+        tomorrowModel = AladhanPrayerTimesModel.fromPrayerCalculationResult(
+          result: tomorrowResult,
+          latitude: prayerTimes.latitude,
+          longitude: prayerTimes.longitude,
+          countryCode: countryCode,
+          date: tomorrowCalcDate,
+        );
+      }
+
+      // Today's date in the location timezone for building TZDateTime
+      final todayDate = DateTime(today.year, today.month, today.day);
+      final tomorrowDate = DateTime(
+        today.year,
+        today.month,
+        today.day,
+      ).add(const Duration(days: 1));
+
+      await NotificationService.instance.schedulePrayerNotifications(
+        [
+          buildDayMap(todayDate, prayerTimes, location),
+          buildDayMap(tomorrowDate, tomorrowModel, location),
+        ],
+        azanEnabled: azanEnabled,
+        ianaTimezone: ianaTimezone,
+      );
+      AppLogger.notifSchedule('AllPrayers', count: 12, timezone: ianaTimezone);
+    } catch (e, st) {
+      AppLogger.exception(
+        'HomeCubit._scheduleNotifications',
+        e,
+        stackTrace: st,
+      );
     }
-
-    final tomorrowResult = AdhanPrayerService.calculatePrayerTimesSync(
-      latitude: prayerTimes.latitude,
-      longitude: prayerTimes.longitude,
-      countryCode: countryCode,
-      ianaTimezone: ianaTimezone,
-      date: tomorrowCalcDate,
-    );
-    final tomorrowModel = AladhanPrayerTimesModel.fromPrayerCalculationResult(
-      result: tomorrowResult,
-      latitude: prayerTimes.latitude,
-      longitude: prayerTimes.longitude,
-      countryCode: countryCode,
-    );
-
-    // Today's date in the location timezone for building TZDateTime
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final tomorrowDate = DateTime(
-      today.year,
-      today.month,
-      today.day,
-    ).add(const Duration(days: 1));
-
-    await NotificationService.instance.schedulePrayerNotifications(
-      [
-        buildDayMap(todayDate, prayerTimes, location),
-        buildDayMap(tomorrowDate, tomorrowModel, location),
-      ],
-      azanEnabled: azanEnabled,
-      ianaTimezone: ianaTimezone,
-    );
   }
 
   @override

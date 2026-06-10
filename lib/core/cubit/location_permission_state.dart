@@ -1,11 +1,28 @@
-abstract class LocationPermissionState {}
+import 'package:equatable/equatable.dart';
 
-class LocationPermissionInitial extends LocationPermissionState {}
+abstract class LocationPermissionState extends Equatable {
+  const LocationPermissionState();
 
-class LocationPermissionGranted extends LocationPermissionState {}
+  @override
+  List<Object?> get props => [];
+}
 
-class LocationPermissionDenied extends LocationPermissionState {}
+class LocationPermissionInitial extends LocationPermissionState {
+  const LocationPermissionInitial();
+}
 
-class LocationPermissionDeniedForever extends LocationPermissionState {}
+class LocationPermissionGranted extends LocationPermissionState {
+  const LocationPermissionGranted();
+}
 
-class LocationServiceDisabled extends LocationPermissionState {}
+class LocationPermissionDenied extends LocationPermissionState {
+  const LocationPermissionDenied();
+}
+
+class LocationPermissionDeniedForever extends LocationPermissionState {
+  const LocationPermissionDeniedForever();
+}
+
+class LocationServiceDisabled extends LocationPermissionState {
+  const LocationServiceDisabled();
+}

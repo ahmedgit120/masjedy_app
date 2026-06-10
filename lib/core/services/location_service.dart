@@ -30,8 +30,9 @@ class LocationService {
       );
     }
 
-    if (kDebugMode)
+    if (kDebugMode) {
       debugPrint('[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)');
+    }
     final pos =
         await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
