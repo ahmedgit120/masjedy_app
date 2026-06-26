@@ -17,10 +17,7 @@ class OnboardingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => OnboardingCubit(),
-      child: const _Body(),
-    );
+    return BlocProvider(create: (_) => OnboardingCubit(), child: const _Body());
   }
 }
 
@@ -45,10 +42,12 @@ class _Body extends StatelessWidget {
 
         final CountryModel? country = switch (state) {
           OnboardingCountryPicked(:final country) => country,
-          OnboardingCityPicked(:final country)    => country,
-          _                                       => null,
+          OnboardingCityPicked(:final country) => country,
+          _ => null,
         };
-        final CityModel? city = state is OnboardingCityPicked ? state.city : null;
+        final CityModel? city = state is OnboardingCityPicked
+            ? state.city
+            : null;
         final isSaving = state is OnboardingSaving;
 
         return Scaffold(
@@ -71,10 +70,7 @@ class _Body extends StatelessWidget {
 
                   // ── Logo ────────────────────────────────────────────────────
                   Center(
-                    child: Image.asset(
-                      'assets/images/slogo.png',
-                      height: 72.h,
-                    ),
+                    child: Image.asset('assets/images/slogo.png', height: 72.h),
                   ),
                   SizedBox(height: 20.h),
 
@@ -186,8 +182,7 @@ class _Body extends StatelessWidget {
                         : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColor.primaryColor1,
-                      disabledBackgroundColor:
-                          AppColor.surfaceContainerHigh,
+                      disabledBackgroundColor: AppColor.surfaceContainerHigh,
                       foregroundColor: AppColor.onPrimary,
                       disabledForegroundColor: AppColor.textSecondary,
                       padding: EdgeInsets.symmetric(vertical: 16.h),
@@ -216,8 +211,8 @@ class _Body extends StatelessWidget {
                       'use_gps_instead'.tr(),
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
-                        color: AppColor.textSecondary,
-                        fontSize: 13.sp,
+                        color: AppColor.primaryColor1,
+                        fontSize: 25.sp,
                       ),
                     ),
                   ),
@@ -303,7 +298,9 @@ class _SelectorTile extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: hasValue ? AppColor.primaryColor1 : AppColor.textSecondary,
+                color: hasValue
+                    ? AppColor.primaryColor1
+                    : AppColor.textSecondary,
                 size: 20.sp,
               ),
               SizedBox(width: 12.w),
@@ -312,10 +309,11 @@ class _SelectorTile extends StatelessWidget {
                   displayValue ?? placeholder,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: hasValue ? AppColor.onSurface : AppColor.textSecondary,
+                    color: hasValue
+                        ? AppColor.onSurface
+                        : AppColor.textSecondary,
                     fontSize: 15.sp,
-                    fontWeight:
-                        hasValue ? FontWeight.w500 : FontWeight.w400,
+                    fontWeight: hasValue ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),
@@ -397,7 +395,9 @@ class _LanguageToggleState extends State<_LanguageToggle> {
             ? null
             : () {
                 setState(() => _switching = true);
-                final newLocale = isAr ? const Locale('en') : const Locale('ar');
+                final newLocale = isAr
+                    ? const Locale('en')
+                    : const Locale('ar');
                 context.setLocale(newLocale);
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) {
@@ -595,8 +595,10 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
                     final item = _filtered[i];
                     final isAr = context.locale.languageCode == 'ar';
                     return ListTile(
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 20.w, vertical: 2.h),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 20.w,
+                        vertical: 2.h,
+                      ),
                       title: Text(
                         isAr ? widget.labelArOf(item) : widget.labelOf(item),
                         style: TextStyle(
