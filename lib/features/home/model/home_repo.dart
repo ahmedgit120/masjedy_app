@@ -48,6 +48,57 @@ class HomeRepository {
   Future<bool> requestLocationPermission() =>
       LocationService.requestPermission();
 
+  /// Fetches prayer times for multiple upcoming days (for multi-day scheduling).
+  ///
+  /// Returns a list of prayer times for the requested date range.
+  /// Uses offline-first strategy: API → Cache → Local calculation
+  /// Useful for prefetching future days to enable notifications without daily app opens.
+  Future<Either<Failure, List<AladhanPrayerTimesModel>>>
+  getPrayerTimesForMultipleDays({
+    required double latitude,
+    required double longitude,
+    required String countryCode,
+    required String ianaTimezone,
+    required int numberOfDays,
+    double altitude = 0,
+  }) async {
+    final results = <AladhanPrayerTimesModel>[];
+    var currentDate = TimezoneResolver.todayAt(ianaTimezone);
+
+    for (int i = 0; i < numberOfDays; i++) {
+      final result = await _calculatePrayerTime(
+        latitude,
+        longitude,
+        altitude: altitude,
+        date: currentDate,
+      );
+
+      result.fold(
+        (failure) {
+          // Log the failure but continue with other dates
+          AppLogger.bgTaskFailure(
+            'getPrayerTimesForMultipleDays',
+            error:
+                'Failed to fetch for ${currentDate.toString().split(' ')[0]}: ${failure.message}',
+          );
+        },
+        (prayerTime) {
+          results.add(prayerTime);
+        },
+      );
+
+      currentDate = currentDate.add(const Duration(days: 1));
+    }
+
+    if (results.isEmpty) {
+      return Left(
+        ServerFailure('No prayer times available for date range', 500),
+      );
+    }
+
+    return Right(results);
+  }
+
   /// Fetches prayer times using API-first strategy.
   ///
   /// Fallback Priority:

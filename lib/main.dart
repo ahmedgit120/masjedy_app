@@ -84,15 +84,14 @@ void main() async {
   }
 
   // Log startup info
-  // log("═══════════════════════════════════════════════════════════");
-  // log("📱 MOSQUE APP STARTUP");
-  // log("═══════════════════════════════════════════════════════════");
-  // log("Date time now: ${DateTime.now()}");
-  // log("Device timezone: ${TimezoneService.deviceTimezone}");
-  // log("UTC offset: ${DateTime.now().timeZoneOffset}");
-  // log("Initial route: $initialRoute");
-  // log("═══════════════════════════════════════════════════════════");
+  log("═══════════════════════════════════════════════════════════");
+  log("📱 MOSQUE APP STARTUP");
+  log("═══════════════════════════════════════════════════════════");
+  log("Date time now: ${DateTime.now()}");
+  log("Device timezone: ${TimezoneService.deviceTimezone}");
+  log("UTC offset: ${DateTime.now().timeZoneOffset}");
+  log("Initial route: $initialRoute");
+  log("═══════════════════════════════════════════════════════════");
 
-  // Launch application
   runApp(MyApp(appRouter: AppRouter(), initialRoute: initialRoute));
 }
