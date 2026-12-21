@@ -73,7 +73,7 @@ class _SuccessView extends StatelessWidget {
               SizedBox(height: 20.h),
               MosqueActionButtons(mosque: mosque),
               SizedBox(height: 16.h),
-              MosqueAboutCard(address: mosque.address),
+              MosqueAboutCard(address: mosque.locationLabel),
               SizedBox(height: 32.h),
             ],
           ),

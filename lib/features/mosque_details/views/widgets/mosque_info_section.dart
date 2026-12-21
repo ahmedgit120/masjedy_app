@@ -18,18 +18,22 @@ class MosqueInfoSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(height: 20.h),
-          _StatusAndRatingRow(mosque: mosque),
-          SizedBox(height: 14.h),
+          // Always: distance + direction. Extra chips only when OSM
+          // actually has that data for this mosque.
           _StatChipsRow(mosque: mosque),
+          if (mosque.openingHours != null || mosque.amenities.isNotEmpty) ...[
+            SizedBox(height: 14.h),
+            _ExtraChipsRow(mosque: mosque),
+          ],
         ],
       ),
     );
   }
 }
 
-class _StatusAndRatingRow extends StatelessWidget {
+class _ExtraChipsRow extends StatelessWidget {
   final MosqueDetailModel mosque;
-  const _StatusAndRatingRow({required this.mosque});
+  const _ExtraChipsRow({required this.mosque});
 
   @override
   Widget build(BuildContext context) {
@@ -42,10 +46,11 @@ class _StatusAndRatingRow extends StatelessWidget {
             label: mosque.openingHours!,
             color: AppColor.primaryColor1,
           ),
-        _GlassBadge(
-          label: 'osm_attribution'.tr(),
-          color: AppColor.onSurfaceVariant,
-        ),
+        for (final amenity in mosque.amenities)
+          _GlassBadge(
+            label: amenity.tr(),
+            color: AppColor.onSurfaceVariant,
+          ),
       ],
     );
   }

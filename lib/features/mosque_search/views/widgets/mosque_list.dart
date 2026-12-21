@@ -11,11 +11,16 @@ class MosqueList extends StatelessWidget {
   final ValueChanged<MosqueModel> onMosqueTap;
   final VoidCallback onRefresh;
 
+  /// Test/preview hook: supply a ready image provider per mosque
+  /// instead of loading [MosqueModel.imageUrl] from the network.
+  final ImageProvider? Function(MosqueModel mosque)? imageProviderFor;
+
   const MosqueList({
     super.key,
     required this.mosques,
     required this.onMosqueTap,
     required this.onRefresh,
+    this.imageProviderFor,
   });
 
   @override
@@ -72,19 +77,10 @@ class MosqueList extends StatelessWidget {
                   separatorBuilder: (_, _) => SizedBox(height: 12.h),
                   itemBuilder: (_, i) => MosqueCard(
                     mosque: mosques[i],
+                    imageProvider: imageProviderFor?.call(mosques[i]),
                     onTap: () => onMosqueTap(mosques[i]),
                   ),
                 ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 12.h),
-          child: Text(
-            'osm_attribution_privacy'.tr(),
-            style: TextStyle(
-              color: AppColor.onSurfaceVariant.withValues(alpha: 0.8),
-              fontSize: 10.sp,
-            ),
-          ),
         ),
       ],
     );

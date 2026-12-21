@@ -60,6 +60,7 @@
   "supports": "يدعم",
   "amenities_not_available": "الخدمات غير متوفرة",
   "location": "الموقع",
+  "location_on_map": "الموقع على الخريطة",
   "capacity": "السعة",
   "worshippers": "مصلٍّ",
   "km": "كم",
@@ -167,8 +168,6 @@
   "support_response_time_title": "وقت الرد",
   "support_response_time_content": "نهدف للرد على جميع الرسائل خلال 24-48 ساعة في أيام العمل. للمشاكل العاجلة، يرجى وضع علامة \"عاجل\" على بريدك. قد تستغرق الرسائل المتابعة وقتًا أطول في أوقات الذروة.",
   "support_thank_you": "شكرًا لاستخدامك تطبيق المسجد. ملاحظاتك تساعدنا على الاستمرار في التحسن وخدمتك بشكل أفضل.",
-  "osm_attribution": "© مساهمو OpenStreetMap",
-  "osm_attribution_privacy": "بيانات المساجد © مساهمو OpenStreetMap. موقعك التقريبي يُرسل لخدمة OpenStreetMap للبحث عن المساجد القريبة.",
   "direction_north": "شمال",
   "direction_northeast": "شمال شرق",
   "direction_east": "شرق",
@@ -176,5 +175,10 @@
   "direction_south": "جنوب",
   "direction_southwest": "جنوب غرب",
   "direction_west": "غرب",
-  "direction_northwest": "شمال غرب"
+  "direction_northwest": "شمال غرب",
+  "photo_credit": "مصدر الصورة",
+  "ok": "حسنًا",
+  "photo_by": "المصور",
+  "photo_license": "الترخيص",
+  "photo_source": "المصدر"
 }

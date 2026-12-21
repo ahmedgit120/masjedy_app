@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mosques_app/core/utils/directions_launcher.dart';
 import 'package:mosques_app/features/favorite/models/favorite_model.dart';
+import 'package:mosques_app/features/mosque_details/models/mosque_detail_model.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 import 'package:mosques_app/features/mosque_search/repo/mosque_search_repo.dart';
@@ -436,5 +437,61 @@ void main() {
       license: 'CC BY 4.0',
     );
     expect(image.creditLabel, 'Jane · CC BY 4.0 · Wikimedia Commons');
+  });
+
+  group('photo credit visibility', () {
+    test('CC BY requires attribution, PD/CC0 do not', () {
+      expect(
+        const MosqueImage(url: 'u', attribution: 'A', license: 'CC BY 2.0')
+            .requiresAttribution,
+        isTrue,
+      );
+      expect(
+        const MosqueImage(url: 'u', license: 'CC BY-SA 4.0')
+            .requiresAttribution,
+        isTrue,
+      );
+      expect(
+        const MosqueImage(url: 'u', license: 'Public domain')
+            .requiresAttribution,
+        isFalse,
+      );
+      expect(
+        const MosqueImage(url: 'u', license: 'CC0').requiresAttribution,
+        isFalse,
+      );
+    });
+  });
+
+  group('unified details data', () {
+    test('address completed from addr tags', () {
+      final m = MosqueModel.fromOverpassElement(
+        element(type: 'node', id: 9, lat: 30.0, lng: 31.0, tags: {
+          'name': 'مسجد',
+          'addr:street': 'شارع التحرير',
+          'addr:housenumber': '12',
+          'addr:district': 'الدقي',
+          'addr:city': 'الجيزة',
+        }),
+        userLat: 30.0,
+        userLng: 31.0,
+      );
+      expect(m!.address, 'شارع التحرير 12, الدقي, الجيزة');
+    });
+
+    test('location label never exposes raw coordinates', () {
+      const d = MosqueDetailModel(
+        id: 'x',
+        name: 'مسجد',
+        address: '',
+        latitude: 30.04,
+        longitude: 31.26,
+      );
+      // Empty label: the UI shows a readable "location on the map"
+      // fallback instead of lat/long.
+      expect(d.locationLabel, isEmpty);
+      expect(d.locationLabel, isNot(contains('30.04')));
+      expect(d.locationLabel, isNot(contains('31.26')));
+    });
   });
 }

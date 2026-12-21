@@ -6,8 +6,14 @@ import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 class MosqueCard extends StatelessWidget {
   final MosqueModel mosque;
   final VoidCallback onTap;
+  final ImageProvider? imageProvider;
 
-  const MosqueCard({super.key, required this.mosque, required this.onTap});
+  const MosqueCard({
+    super.key,
+    required this.mosque,
+    required this.onTap,
+    this.imageProvider,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +25,7 @@ class MosqueCard extends StatelessWidget {
       statusLabel: mosque.openingHours,
       amenities: mosque.amenities,
       imageUrl: mosque.imageUrl,
-      imageCredit: mosque.image?.creditLabel,
+      imageProvider: imageProvider,
       onTap: onTap,
     );
   }

@@ -7,13 +7,33 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/directions_launcher.dart';
 import '../../models/mosque_detail_model.dart';
 
-class MosqueActionButtons extends StatelessWidget {
+class MosqueActionButtons extends StatefulWidget {
   final MosqueDetailModel mosque;
 
   const MosqueActionButtons({super.key, required this.mosque});
 
   @override
+  State<MosqueActionButtons> createState() => _MosqueActionButtonsState();
+}
+
+class _MosqueActionButtonsState extends State<MosqueActionButtons> {
+  bool _launching = false;
+
+  /// Runs [action] once at a time so double-taps cannot launch
+  /// maps / dialer / browser twice.
+  Future<void> _guarded(Future<void> Function() action) async {
+    if (_launching) return;
+    _launching = true;
+    try {
+      await action();
+    } finally {
+      _launching = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final mosque = widget.mosque;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w),
       child: Row(
@@ -24,7 +44,7 @@ class MosqueActionButtons extends StatelessWidget {
             child: _PrimaryActionButton(
               icon: Icons.directions_rounded,
               label: 'directions'.tr(),
-              onTap: () => _openDirections(context),
+              onTap: () => _guarded(() => _openDirections(context)),
             ),
           ),
           SizedBox(width: 10.w),
@@ -34,9 +54,11 @@ class MosqueActionButtons extends StatelessWidget {
               child: _SecondaryActionButton(
                 icon: Icons.call_rounded,
                 label: 'call'.tr(),
-                onTap: () => launchUrl(
-                  Uri.parse('tel:${mosque.phoneNumber}'),
-                  mode: LaunchMode.externalApplication,
+                onTap: () => _guarded(
+                  () => launchUrl(
+                    Uri.parse('tel:${mosque.phoneNumber}'),
+                    mode: LaunchMode.externalApplication,
+                  ),
                 ),
               ),
             ),
@@ -48,9 +70,11 @@ class MosqueActionButtons extends StatelessWidget {
               child: _SecondaryActionButton(
                 icon: Icons.language_rounded,
                 label: 'website'.tr(),
-                onTap: () => launchUrl(
-                  Uri.parse(mosque.website!),
-                  mode: LaunchMode.externalApplication,
+                onTap: () => _guarded(
+                  () => launchUrl(
+                    Uri.parse(mosque.website!),
+                    mode: LaunchMode.externalApplication,
+                  ),
                 ),
               ),
             ),
@@ -63,15 +87,15 @@ class MosqueActionButtons extends StatelessWidget {
     // Deep links only: Google Maps app, then web, then system maps.
     // No API and no key involved.
     final launched = await DirectionsLauncher.open(
-      latitude: mosque.latitude,
-      longitude: mosque.longitude,
-      name: mosque.name,
+      latitude: widget.mosque.latitude,
+      longitude: widget.mosque.longitude,
+      name: widget.mosque.name,
       platform: Theme.of(context).platform,
     );
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('open_maps_error'.tr())),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('open_maps_error'.tr())));
     }
   }
 }
@@ -89,42 +113,49 @@ class _PrimaryActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 50.h,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppColor.primaryContainer, AppColor.primaryColor1],
-          ),
-          borderRadius: BorderRadius.circular(50.r),
-          boxShadow: [
-            BoxShadow(
-              color: AppColor.primaryColor.withValues(alpha: 0.25),
-              blurRadius: 20,
-              offset: const Offset(0, 6),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(50.r),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(50.r),
+        splashColor: AppColor.onPrimary.withValues(alpha: 0.10),
+        highlightColor: AppColor.onPrimary.withValues(alpha: 0.05),
+        child: Ink(
+          height: 50.h,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppColor.primaryContainer, AppColor.primaryColor1],
             ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18.sp, color: AppColor.onPrimary),
-            SizedBox(width: 8.w),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14.sp,
-                fontWeight: FontWeight.w700,
-                color: AppColor.onPrimary,
+            borderRadius: BorderRadius.circular(50.r),
+            boxShadow: [
+              BoxShadow(
+                color: AppColor.primaryColor.withValues(alpha: 0.25),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
               ),
-            ),
-          ],
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18.sp, color: AppColor.onPrimary),
+              SizedBox(width: 8.w),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w700,
+                  color: AppColor.onPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-
 }
 
 class _SecondaryActionButton extends StatelessWidget {
@@ -140,35 +171,43 @@ class _SecondaryActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(50.r),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(50.r),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            height: 50.h,
-            decoration: BoxDecoration(
-              color: AppColor.surfaceContainerHighest.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(50.r),
-              border: Border.all(
-                color: AppColor.outlineVariant.withValues(alpha: 0.25),
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 18.sp, color: AppColor.primaryColor1),
-                SizedBox(height: 2.h),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 10.sp,
-                    fontWeight: FontWeight.w500,
-                    color: AppColor.onSurfaceVariant,
-                  ),
+        splashColor: AppColor.primaryColor.withValues(alpha: 0.10),
+        highlightColor: AppColor.primaryColor.withValues(alpha: 0.05),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(50.r),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              height: 50.h,
+              decoration: BoxDecoration(
+                color: AppColor.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(50.r),
+                border: Border.all(
+                  color: AppColor.outlineVariant.withValues(alpha: 0.25),
                 ),
-              ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 18.sp, color: AppColor.primaryColor1),
+                  SizedBox(height: 2.h),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10.sp,
+                      fontWeight: FontWeight.w500,
+                      color: AppColor.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

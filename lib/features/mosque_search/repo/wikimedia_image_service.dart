@@ -8,8 +8,8 @@ import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 /// Optional photo enrichment from Wikimedia Commons (free, no key).
 ///
 /// Images are freely licensed; attribution + licence travel with the
-/// image and are shown in the UI. Any failure simply leaves the
-/// mosque without a photo — the Overpass list is never blocked.
+/// image. Any failure simply leaves the mosque without a photo —
+/// the Overpass list is never blocked.
 typedef JsonFetcher = Future<Map<String, dynamic>> Function(
   Uri uri, {
   Map<String, String> headers,

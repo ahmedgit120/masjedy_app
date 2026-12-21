@@ -60,6 +60,7 @@
   "supports": "Supports",
   "amenities_not_available": "Amenities not available",
   "location": "Location",
+  "location_on_map": "Location on the map",
   "capacity": "Capacity",
   "worshippers": "worshippers",
   "km": "km",
@@ -167,8 +168,6 @@
   "support_response_time_title": "Response Time",
   "support_response_time_content": "We aim to respond to all emails within 24-48 hours during business days. For urgent issues, please mark your email as urgent. Follow-up emails may take longer during peak times.",
   "support_thank_you": "Thank you for using Masjidy. Your feedback helps us continue to improve and serve you better.",
-  "osm_attribution": "© OpenStreetMap contributors",
-  "osm_attribution_privacy": "Mosque data © OpenStreetMap contributors. Your approximate location is sent to OpenStreetMap to search for nearby mosques.",
   "direction_north": "North",
   "direction_northeast": "Northeast",
   "direction_east": "East",
@@ -176,5 +175,10 @@
   "direction_south": "South",
   "direction_southwest": "Southwest",
   "direction_west": "West",
-  "direction_northwest": "Northwest"
+  "direction_northwest": "Northwest",
+  "photo_credit": "Photo credit",
+  "ok": "OK",
+  "photo_by": "Photographer",
+  "photo_license": "License",
+  "photo_source": "Source"
 }

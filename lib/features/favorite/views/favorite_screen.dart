@@ -92,8 +92,13 @@ class FavoriteScreen extends StatelessWidget {
                               statusLabel: favorite.openingHours,
                               amenities: favorite.amenities,
                               imageUrl: favorite.imageUrl,
-                              imageCredit: favorite.image?.creditLabel,
                               trailing: IconButton(
+                                splashRadius: 20,
+                                splashColor: AppColor.secondaryColor.withValues(
+                                  alpha: 0.10,
+                                ),
+                                highlightColor: AppColor.secondaryColor
+                                    .withValues(alpha: 0.05),
                                 onPressed: () => context
                                     .read<FavoriteCubit>()
                                     .toggleFavorite(favorite),
@@ -122,5 +127,4 @@ class FavoriteScreen extends StatelessWidget {
       ),
     );
   }
-
 }

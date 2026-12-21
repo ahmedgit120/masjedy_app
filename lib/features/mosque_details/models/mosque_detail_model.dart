@@ -41,6 +41,13 @@ class MosqueDetailModel {
 
   String? get imageUrl => image?.url;
 
+  /// Location line for the details card: the address when OSM has
+  /// one (street/area/city from addr tags), otherwise empty and the
+  /// UI shows a readable "location on the map" fallback. Raw
+  /// coordinates are never shown to the user; they stay internal
+  /// for the directions button.
+  String get locationLabel => address.trim();
+
   MosqueDetailModel copyWith({bool? isFavorite, MosqueImage? image}) {
     return MosqueDetailModel(
       id: id,

@@ -184,15 +184,22 @@ class MosqueModel {
   }
 
   static String _addressFromTags(String? Function(String) tag) {
+    final full = tag('addr:full');
+    if (full != null) return full;
     final parts = <String>[
       if (tag('addr:street') != null)
         [tag('addr:street'), tag('addr:housenumber')]
             .whereType<String>()
             .join(' '),
+      if (tag('addr:neighbourhood') != null) tag('addr:neighbourhood')!,
+      if (tag('addr:district') != null) tag('addr:district')!,
       if (tag('addr:suburb') != null) tag('addr:suburb')!,
       if (tag('addr:city') != null) tag('addr:city')!,
+      if (tag('addr:state') != null) tag('addr:state')!,
     ];
-    return parts.join(', ');
+    // De-duplicate repeated area names some mappers add twice.
+    final seen = <String>{};
+    return parts.where((e) => seen.add(e.toLowerCase())).join(', ');
   }
 
   static List<String> _amenitiesFromTags(String? Function(String) tag) {

@@ -13,6 +13,16 @@ class MosqueImage {
     this.sourcePageUrl,
   });
 
+  /// Public-domain / CC0 images need no visible credit; every other
+  /// licence (CC BY, CC BY-SA, ...) legally requires attribution.
+  bool get requiresAttribution {
+    final l = (license ?? '').trim().toLowerCase();
+    if (l.isEmpty) return attribution != null && attribution!.trim().isNotEmpty;
+    return !(l.contains('public domain') ||
+        l == 'pd' ||
+        l.contains('cc0'));
+  }
+
   String get creditLabel {
     final parts = <String>[
       if (attribution != null && attribution!.trim().isNotEmpty)
