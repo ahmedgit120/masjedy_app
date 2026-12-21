@@ -1,27 +1,36 @@
+import 'dart:async';
+
 import 'package:dartz/dartz.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mosques_app/core/errors/failures.dart';
-import 'package:mosques_app/core/exceptions/app_exceptions.dart';
 import 'package:mosques_app/core/services/adhan_prayer_service.dart';
 import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/location_service.dart';
 import 'package:mosques_app/core/services/prayer_api_service.dart';
 import 'package:mosques_app/core/services/prayer_cache_service.dart';
-import 'package:mosques_app/core/services/prayer_validation_service.dart';
+import 'package:mosques_app/core/services/prayer_settings_service.dart';
 import 'package:mosques_app/core/services/shared_location_service.dart';
 import 'package:mosques_app/core/utils/location_utils.dart';
 import 'package:mosques_app/core/utils/timezone_resolver.dart';
-import 'home_model.dart';
 
+import 'home_model.dart';
+import 'prayer_method_mapper.dart';
+
+/// Local-first prayer times repository.
+///
+/// Order of sources:
+/// 1. Valid cache for today (full key: day + place + timezone + method
+///    + settings), validated against the CURRENT location.
+/// 2. Instant on-device calculation (adhan_dart) — the source of truth.
+/// 3. Optional silent API verification in the background, only when the
+///    user enabled it. It never blocks display and never replaces the
+///    local times by itself.
 class HomeRepository {
   Future<Either<Failure, AladhanPrayerTimesModel>>
   getPrayerTimesForCurrentLocation() async {
     try {
-      AppLogger.bgTaskStart('GetCurrentLocation');
       final position = await SharedLocationService.instance
           .getCurrentLocation();
-      AppLogger.bgTaskComplete('GetCurrentLocation', durationMs: 0);
-
       return _calculatePrayerTime(
         position.latitude,
         position.longitude,
@@ -41,18 +50,22 @@ class HomeRepository {
     required double latitude,
     required double longitude,
     DateTime? date,
-  }) => _calculatePrayerTime(latitude, longitude, date: date);
+    String? countryCode,
+    String? ianaTimezone,
+  }) => _calculatePrayerTime(
+    latitude,
+    longitude,
+    date: date,
+    countryOverride: countryCode,
+    timezoneOverride: ianaTimezone,
+  );
 
   Future<bool> hasLocationPermission() => LocationService.hasPermission();
 
   Future<bool> requestLocationPermission() =>
       LocationService.requestPermission();
 
-  /// Fetches prayer times for multiple upcoming days (for multi-day scheduling).
-  ///
-  /// Returns a list of prayer times for the requested date range.
-  /// Uses offline-first strategy: API → Cache → Local calculation
-  /// Useful for prefetching future days to enable notifications without daily app opens.
+  /// Multiple upcoming days, calculated locally (no network per day).
   Future<Either<Failure, List<AladhanPrayerTimesModel>>>
   getPrayerTimesForMultipleDays({
     required double latitude,
@@ -64,194 +77,155 @@ class HomeRepository {
   }) async {
     final results = <AladhanPrayerTimesModel>[];
     var currentDate = TimezoneResolver.todayAt(ianaTimezone);
-
-    for (int i = 0; i < numberOfDays; i++) {
+    for (var i = 0; i < numberOfDays; i++) {
       final result = await _calculatePrayerTime(
         latitude,
         longitude,
         altitude: altitude,
         date: currentDate,
+        countryOverride: countryCode,
+        timezoneOverride: ianaTimezone,
+        useCache: i == 0,
       );
-
       result.fold(
-        (failure) {
-          // Log the failure but continue with other dates
-          AppLogger.bgTaskFailure(
-            'getPrayerTimesForMultipleDays',
-            error:
-                'Failed to fetch for ${currentDate.toString().split(' ')[0]}: ${failure.message}',
-          );
-        },
-        (prayerTime) {
-          results.add(prayerTime);
-        },
+        (failure) => AppLogger.bgTaskFailure(
+          'getPrayerTimesForMultipleDays',
+          error: failure.message,
+        ),
+        results.add,
       );
-
       currentDate = currentDate.add(const Duration(days: 1));
     }
-
     if (results.isEmpty) {
       return Left(
         ServerFailure('No prayer times available for date range', 500),
       );
     }
-
     return Right(results);
   }
 
-  /// Fetches prayer times using API-first strategy.
-  ///
-  /// Fallback Priority:
-  /// 1. Aladhan API (primary source of truth)
-  /// 2. Valid cached times (if fetching for today)
-  /// 3. Local calculation using adhan_dart
   Future<Either<Failure, AladhanPrayerTimesModel>> _calculatePrayerTime(
     double latitude,
     double longitude, {
     double? altitude,
     DateTime? date,
+    String? countryOverride,
+    String? timezoneOverride,
+    bool useCache = true,
   }) async {
-    final countryCode = await LocationUtils.getCountryCode(latitude, longitude);
-    final ianaTimezone = TimezoneResolver.fromCountryCode(countryCode);
-    final effectiveDate = date ?? TimezoneResolver.todayAt(ianaTimezone);
-
-    // ════════════════════════════════════════════════════════════════════════
-    // STEP 1: Try Aladhan API (PRIMARY SOURCE OF TRUTH)
-    // ════════════════════════════════════════════════════════════════════════
-
-    AppLogger.apiCall('AlAdhan-API', {
-      'latitude': latitude,
-      'longitude': longitude,
-      'countryCode': countryCode,
-      'timezone': ianaTimezone,
-      'date': effectiveDate.toString(),
-    });
-
     try {
-      final apiPrayer = await PrayerApiService.fetchPrayerTimes(
+      final settings = await PrayerSettingsService.load();
+      final ianaTimezone =
+          timezoneOverride ??
+          TimezoneResolver.fromCoordinates(latitude, longitude);
+      final countryCode =
+          countryOverride ??
+          await LocationUtils.getCountryCode(latitude, longitude);
+      final effectiveDate = date ?? TimezoneResolver.todayAt(ianaTimezone);
+      final option = PrayerMethodMapper.resolve(countryCode, settings);
+      final isToday = TimezoneResolver.isSameCalendarDay(
+        effectiveDate,
+        ianaTimezone,
+      );
+
+      // 1) Valid cache for today, checked against the current request.
+      if (useCache && isToday) {
+        final cached = await PrayerCacheService.loadValidCachedPrayerTimes(
+          latitude: latitude,
+          longitude: longitude,
+          ianaTimezone: ianaTimezone,
+          methodId: option.id,
+          settingsKey: settings.cacheKeyFragment,
+          date: effectiveDate,
+        );
+        if (cached != null) {
+          _maybeVerifySilently(
+            cached,
+            countryCode: countryCode,
+            settings: settings,
+          );
+          return Right(cached);
+        }
+      }
+
+      // 2) Local calculation — instant, offline, source of truth.
+      final result = AdhanPrayerService.calculatePrayerTimesSync(
         latitude: latitude,
         longitude: longitude,
-        altitude: altitude ?? 0,
         countryCode: countryCode,
         ianaTimezone: ianaTimezone,
         date: effectiveDate,
+        settings: settings,
       );
-
-      // Cache successful API response for offline use
-      try {
-        await PrayerCacheService.savePrayerTimes(apiPrayer);
-        AppLogger.bgTaskStart('CachePrayerTimes');
-      } catch (e) {
-        AppLogger.exception('HomeRepository.cacheAfterApiSuccess', e);
-      }
-
-      AppLogger.apiSuccess('AlAdhan-API', statusCode: 200, durationMs: 0);
-      return Right(apiPrayer);
-    } on ApiException catch (apiError) {
-      // API failed — try fallbacks
-      AppLogger.apiFallback(
-        'AlAdhan-API',
-        reason: apiError.message,
-        fallbackSource: 'cache or local calculation',
+      final model = AladhanPrayerTimesModel.fromPrayerCalculationResult(
+        result: result,
+        latitude: latitude,
+        longitude: longitude,
+        countryCode: countryCode,
+        altitude: altitude ?? 0,
+        date: effectiveDate,
+        settingsKey: settings.cacheKeyFragment,
       );
-
-      // ════════════════════════════════════════════════════════════════════
-      // STEP 2: Try Cache (ONLY FOR TODAY'S DATE)
-      // ════════════════════════════════════════════════════════════════════
-
-      final todayDate = TimezoneResolver.todayAt(ianaTimezone);
-      final isToday =
-          effectiveDate.year == todayDate.year &&
-          effectiveDate.month == todayDate.month &&
-          effectiveDate.day == todayDate.day;
 
       if (isToday) {
-        try {
-          final cached = await PrayerCacheService.loadValidCachedPrayerTimes();
-          if (cached != null) {
-            AppLogger.locationCache(hit: true, ageSecs: 0);
-            AppLogger.apiFallback(
-              'AlAdhan-API',
-              reason: 'Using valid cache',
-              fallbackSource: 'PrayerCacheService',
-            );
-            return Right(cached);
-          }
-        } catch (e, st) {
-          AppLogger.exception('HomeRepository.checkCache', e, stackTrace: st);
-        }
-      }
-
-      // ════════════════════════════════════════════════════════════════════
-      // STEP 3: Local Calculation (LAST RESORT)
-      // ════════════════════════════════════════════════════════════════════
-
-      try {
-        AppLogger.apiFallback(
-          'AlAdhan-API',
-          reason: 'No valid cache found',
-          fallbackSource: 'local calculation (adhan_dart)',
+        unawaited(
+          PrayerCacheService.savePrayerTimes(model).catchError((Object e) {
+            AppLogger.exception('HomeRepository.saveCache', e);
+          }),
         );
-
-        final result = AdhanPrayerService.calculatePrayerTimesSync(
-          latitude: latitude,
-          longitude: longitude,
+        _maybeVerifySilently(
+          model,
           countryCode: countryCode,
-          ianaTimezone: ianaTimezone,
-          date: effectiveDate,
-        );
-
-        // Validate local calculation
-        final validation = PrayerValidationService.validate(result.prayerTimes);
-        if (!validation.isValid) {
-          if (kDebugMode) {
-            debugPrint('[HomeRepo] Validation error: ${validation.error}');
-          }
-          return Left(
-            ServerFailure(
-              'Prayer time validation failed: ${validation.error}',
-              500,
-            ),
-          );
-        }
-
-        if (validation.warnings != null && validation.warnings!.isNotEmpty) {
-          if (kDebugMode) {
-            for (final w in validation.warnings!) {
-              debugPrint('[HomeRepo] ⚠ $w');
-            }
-          }
-        }
-
-        final fallbackPrayer =
-            AladhanPrayerTimesModel.fromPrayerCalculationResult(
-              result: result,
-              latitude: latitude,
-              longitude: longitude,
-              countryCode: countryCode,
-              altitude: altitude ?? 0,
-              date: effectiveDate,
-            );
-
-        return Right(fallbackPrayer);
-      } catch (calcError, st) {
-        AppLogger.exception(
-          'HomeRepository.localCalculation',
-          calcError,
-          stackTrace: st,
-        );
-        return Left(
-          ServerFailure('Prayer time calculation failed: $calcError', 500),
+          settings: settings,
         );
       }
+      return Right(model);
     } catch (e, st) {
-      // Unexpected error
       AppLogger.exception(
         'HomeRepository._calculatePrayerTime',
         e,
         stackTrace: st,
       );
-      return Left(ServerFailure('Unexpected error: $e', 500));
+      return Left(ServerFailure('Prayer time calculation failed: $e', 500));
     }
+  }
+
+  /// Fire-and-forget API cross-check. Only runs when the user opted in.
+  /// A consistent difference is logged for diagnosis; displayed times
+  /// stay local so a flaky network can never make times jump.
+  void _maybeVerifySilently(
+    AladhanPrayerTimesModel local, {
+    required String countryCode,
+    required PrayerSettings settings,
+  }) {
+    if (!settings.apiVerificationEnabled) return;
+    unawaited(() async {
+      try {
+        final api = await PrayerApiService.fetchPrayerTimes(
+          latitude: local.latitude,
+          longitude: local.longitude,
+          altitude: local.altitude,
+          countryCode: countryCode,
+          ianaTimezone: local.ianaTimezone,
+          date: local.date,
+          settings: settings,
+        );
+        int mins(String t) =>
+            int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+        final diffs = <String, int>{
+          'fajr': mins(api.fajr) - mins(local.fajr),
+          'sunrise': mins(api.sunrise) - mins(local.sunrise),
+          'dhuhr': mins(api.dhuhr) - mins(local.dhuhr),
+          'asr': mins(api.asr) - mins(local.asr),
+          'maghrib': mins(api.maghrib) - mins(local.maghrib),
+          'isha': mins(api.isha) - mins(local.isha),
+        };
+        if (kDebugMode) {
+          debugPrint('[ApiVerification] minute diffs (api-local): $diffs');
+        }
+      } catch (_) {
+        // Silent by design: verification must never affect the user.
+      }
+    }());
   }
 }

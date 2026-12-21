@@ -235,6 +235,8 @@ class _PreferencesGroup extends StatelessWidget {
             _AzanToggleRow(),
             _DividerLine(),
             _LocationRow(),
+            _DividerLine(),
+            _PrayerSettingsRow(),
           ],
         ),
       ],
@@ -449,6 +451,32 @@ class _LocationRowState extends State<_LocationRow> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PrayerSettingsRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.calculate_outlined,
+      title: isAr ? 'إعدادات حساب الصلاة' : 'Prayer calculation',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () async {
+        final homeCubit = context.read<HomeCubit>();
+        final changed = await Navigator.of(
+          context,
+          rootNavigator: true,
+        ).pushNamed(Routes.prayerSettings);
+        if (changed == true) {
+          homeCubit.refreshPrayerTimes();
+        }
+      },
     );
   }
 }

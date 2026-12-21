@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -43,9 +44,11 @@ class NotificationService {
     }
 
     if (!InitializationGuard.tryInit(_serviceName)) {
-      AppLogger.notifInit(
-        status: 'Initialization in progress or completed, skipping',
-      );
+      // Another caller (possibly in this same isolate) is initializing:
+      // wait for it instead of returning while still uninitialized.
+      for (var i = 0; i < 50 && !_initialized; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
       return;
     }
 
@@ -170,22 +173,49 @@ class NotificationService {
   /// 'Asia/Riyadh'). Used to resolve [tz.Location] for scheduling. The DateTime
   /// values in [prayerDays] should already be TZDateTime instances in this
   /// timezone. Falls back to [tz.local] if not provided (device timezone).
+  Future<void> _scheduleQueue = Future<void>.value();
+
+  /// Schedules pre-alert + at-time notifications for up to
+  /// [kDaysToSchedule] days. Calls are serialized through a queue so
+  /// concurrent triggers (load, resume, azan toggle, background) can
+  /// never interleave cancel/schedule steps.
+  ///
+  /// Safety properties:
+  /// - Initializes itself if needed (background isolate safe).
+  /// - New notifications are scheduled FIRST; only IDs that are no
+  ///   longer desired are cancelled afterwards. A failure while
+  ///   scheduling one prayer never wipes the previously working set.
+  /// - Each notification is attempted independently.
   Future<void> schedulePrayerNotifications(
+    List<Map<String, DateTime>> prayerDays, {
+    required bool azanEnabled,
+    String? ianaTimezone,
+  }) {
+    final run = _scheduleQueue.then(
+      (_) => _scheduleNow(
+        prayerDays,
+        azanEnabled: azanEnabled,
+        ianaTimezone: ianaTimezone,
+      ),
+    );
+    // Keep the queue alive even if one run fails.
+    _scheduleQueue = run.catchError((Object _) {});
+    return run;
+  }
+
+  Future<void> _scheduleNow(
     List<Map<String, DateTime>> prayerDays, {
     required bool azanEnabled,
     String? ianaTimezone,
   }) async {
     if (!_initialized) {
-      debugPrint('[NotificationService] Not initialized — skipping');
+      await init();
+    }
+    if (!_initialized) {
+      debugPrint('[NotificationService] Init failed — cannot schedule');
       return;
     }
 
-    await _cancelAll();
-
-    // Resolve the prayer location's timezone for TZDateTime scheduling.
-    // Callers that build TZDateTime values (like HomeCubit) already pass
-    // location-aware DateTimes, so this mainly ensures consistent resolution
-    // for any raw DateTime values that slip through.
     tz.Location location = tz.local;
     if (ianaTimezone != null) {
       try {
@@ -196,65 +226,95 @@ class NotificationService {
     }
 
     final now = DateTime.now();
-    int scheduled = 0;
+    final desiredIds = <int>{};
+    var scheduled = 0;
+    var failed = 0;
 
-    for (int dayIndex = 0; dayIndex < prayerDays.length; dayIndex++) {
-      final prayers = prayerDays[dayIndex];
-      int preId = kPreAlertBaseId + (dayIndex * kMaxPrayers);
-      int atId = kAtTimeBaseId + (dayIndex * kMaxPrayers);
+    final days = prayerDays.length > kDaysToSchedule
+        ? prayerDays.sublist(0, kDaysToSchedule)
+        : prayerDays;
 
-      for (final entry in prayers.entries) {
-        final name = entry.key;
-        final time = entry.value;
-
-        // Ensure we have a proper TZDateTime for scheduling.
-        // If the caller already provided a TZDateTime in the correct location,
-        // TZDateTime.from is a no-op (same location). If it's a raw DateTime,
-        // this converts it to the prayer location's timezone.
+    for (var dayIndex = 0; dayIndex < days.length; dayIndex++) {
+      final prayers = days[dayIndex];
+      for (var i = 0; i < kPrayerOrder.length; i++) {
+        final name = kPrayerOrder[i];
+        final time = prayers[name];
+        if (time == null) continue;
+        final preId = kPreAlertBaseId + dayIndex * kMaxPrayers + i;
+        final atId = kAtTimeBaseId + dayIndex * kMaxPrayers + i;
         final tzTime = time is tz.TZDateTime
             ? time
             : tz.TZDateTime.from(time, location);
 
         final preTime = tzTime.subtract(const Duration(minutes: 15));
         if (preTime.isAfter(now)) {
-          await _plugin.zonedSchedule(
-            preId,
-            '🕌 $name (${_arabic(name)}) in 15 minutes',
-            'Get ready — $name starts at ${_fmt(tzTime)}.',
-            tz.TZDateTime.from(preTime, location),
-            _preAlertDetails(name),
-            androidScheduleMode: AndroidScheduleMode.alarmClock,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            payload: 'pre_alert:$name',
-          );
-          scheduled++;
+          desiredIds.add(preId);
+          try {
+            await _plugin.zonedSchedule(
+              preId,
+              '🕌 $name (${_arabic(name)}) in 15 minutes',
+              'Get ready — $name starts at ${_fmt(tzTime)}.',
+              tz.TZDateTime.from(preTime, location),
+              _preAlertDetails(name),
+              androidScheduleMode: AndroidScheduleMode.alarmClock,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              payload: 'pre_alert:$name',
+            );
+            scheduled++;
+          } catch (e) {
+            failed++;
+            AppLogger.exception('NotificationService.preAlert.$name', e);
+          }
         }
 
         if (tzTime.isAfter(now)) {
-          await _plugin.zonedSchedule(
-            atId,
-            '🕌 $name (${_arabic(name)}) prayer time',
-            "It's time for $name prayer — ${_fmt(tzTime)}.",
-            tz.TZDateTime.from(tzTime, location),
-            _atTimeDetails(name, azanEnabled: azanEnabled),
-            androidScheduleMode: AndroidScheduleMode.alarmClock,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            payload: 'at_time:$name',
-          );
-          scheduled++;
+          desiredIds.add(atId);
+          try {
+            await _plugin.zonedSchedule(
+              atId,
+              '🕌 $name (${_arabic(name)}) prayer time',
+              "It's time for $name prayer — ${_fmt(tzTime)}.",
+              tz.TZDateTime.from(tzTime, location),
+              _atTimeDetails(name, azanEnabled: azanEnabled),
+              androidScheduleMode: AndroidScheduleMode.alarmClock,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              payload: 'at_time:$name',
+            );
+            scheduled++;
+          } catch (e) {
+            failed++;
+            AppLogger.exception('NotificationService.atTime.$name', e);
+          }
         }
-
-        preId++;
-        atId++;
       }
     }
 
+    // Cancel only stale IDs (past prayers, shrunk horizon, legacy azan).
+    final stale = <int>[
+      for (
+        var i = kPreAlertBaseId;
+        i < kPreAlertBaseId + kMaxPrayers * kDaysToSchedule;
+        i++
+      )
+        if (!desiredIds.contains(i)) i,
+      for (
+        var i = kAtTimeBaseId;
+        i < kAtTimeBaseId + kMaxPrayers * kDaysToSchedule;
+        i++
+      )
+        if (!desiredIds.contains(i)) i,
+      for (var i = 300; i < 306; i++) i,
+    ];
+    await Future.wait([
+      for (final id in stale) _plugin.cancel(id).catchError((Object _) {}),
+    ]);
+
     debugPrint(
       '[NotificationService] Scheduled $scheduled notifications '
-      '(azan=${azanEnabled ? "on" : "off"}, days=${prayerDays.length}, '
-      'tz=$ianaTimezone)',
+      '($failed failed, azan=${azanEnabled ? "on" : "off"}, '
+      'days=${days.length}, tz=$ianaTimezone)',
     );
   }
 
@@ -368,23 +428,6 @@ class NotificationService {
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
-
-  Future<void> _cancelAll() => Future.wait([
-    for (
-      int i = kPreAlertBaseId;
-      i < kPreAlertBaseId + kMaxPrayers * kDaysToSchedule;
-      i++
-    )
-      _plugin.cancel(i),
-    for (
-      int i = kAtTimeBaseId;
-      i < kAtTimeBaseId + kMaxPrayers * kDaysToSchedule;
-      i++
-    )
-      _plugin.cancel(i),
-    // Cancel old azan IDs (300–305) from the previous two-step architecture.
-    for (int i = 300; i < 306; i++) _plugin.cancel(i),
-  ]);
 
   static void _onTap(NotificationResponse response) {
     debugPrint('[NotificationService] Tapped: ${response.payload}');

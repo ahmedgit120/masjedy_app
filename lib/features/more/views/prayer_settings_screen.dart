@@ -1,0 +1,253 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:mosques_app/core/services/background_reschedule_service.dart';
+import 'package:mosques_app/core/services/prayer_settings_service.dart';
+import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
+
+/// Prayer calculation settings: method, madhab, high-latitude rule,
+/// per-prayer minute adjustments, and optional silent API verification.
+/// Saving reschedules notifications immediately; the home screen picks
+/// the change up on resume via its settings-key check.
+class PrayerSettingsScreen extends StatefulWidget {
+  const PrayerSettingsScreen({super.key});
+
+  @override
+  State<PrayerSettingsScreen> createState() => _PrayerSettingsScreenState();
+}
+
+class _PrayerSettingsScreenState extends State<PrayerSettingsScreen> {
+  PrayerSettings _settings = const PrayerSettings();
+  bool _loaded = false;
+  bool _saving = false;
+
+  bool get _isAr => context.locale.languageCode == 'ar';
+  String _t(String ar, String en) => _isAr ? ar : en;
+
+  @override
+  void initState() {
+    super.initState();
+    PrayerSettingsService.load(forceReload: true).then((s) {
+      if (mounted) {
+        setState(() {
+          _settings = s;
+          _loaded = true;
+        });
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    await PrayerSettingsService.save(_settings);
+    await BackgroundRescheduleService.rescheduleNow();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _t('تم حفظ إعدادات حساب الصلاة', 'Prayer settings saved'),
+        ),
+      ),
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_t('إعدادات حساب الصلاة', 'Prayer calculation')),
+      ),
+      body: !_loaded
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  _t('طريقة الحساب', 'Calculation method'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: _settings.methodId,
+                  isExpanded: true,
+                  items: [
+                    DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        _t(
+                          'تلقائي حسب الدولة (الطريقة الرسمية)',
+                          'Automatic by country (official method)',
+                        ),
+                      ),
+                    ),
+                    for (final o in PrayerMethodMapper.options)
+                      DropdownMenuItem<String?>(
+                        value: o.id,
+                        child: Text(o.name),
+                      ),
+                  ],
+                  onChanged: (v) => setState(
+                    () => _settings = v == null
+                        ? _settings.copyWith(clearMethod: true)
+                        : _settings.copyWith(methodId: v),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  _t('المذهب (وقت العصر)', 'Madhab (Asr time)'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(
+                      value: 'auto',
+                      label: Text(_t('تلقائي', 'Auto')),
+                    ),
+                    ButtonSegment(
+                      value: 'shafi',
+                      label: Text(_t('شافعي', 'Shafi')),
+                    ),
+                    ButtonSegment(
+                      value: 'hanafi',
+                      label: Text(_t('حنفي', 'Hanafi')),
+                    ),
+                  ],
+                  selected: {_settings.madhab},
+                  onSelectionChanged: (sel) => setState(
+                    () => _settings = _settings.copyWith(madhab: sel.first),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  _t('قاعدة خطوط العرض العالية', 'High-latitude rule'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _settings.highLatitudeRule,
+                  isExpanded: true,
+                  items: [
+                    DropdownMenuItem(
+                      value: 'auto',
+                      child: Text(_t('تلقائي حسب خط العرض', 'Automatic')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'middle',
+                      child: Text(_t('منتصف الليل', 'Middle of the night')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'seventh',
+                      child: Text(_t('سُبع الليل', 'Seventh of the night')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'twilight',
+                      child: Text(_t('زاوية الشفق', 'Twilight angle')),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(
+                        () =>
+                            _settings = _settings.copyWith(highLatitudeRule: v),
+                      );
+                    }
+                  },
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  _t(
+                    'تعديل الدقائق لكل صلاة (لمطابقة مسجدك)',
+                    'Minute adjustments per prayer (match your mosque)',
+                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                for (final key in PrayerSettings.prayerKeys)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_prayerLabel(key)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.remove_circle_outline),
+                          onPressed: () => _adjust(key, -1),
+                        ),
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            '${_settings.adjustmentFor(key)}',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle_outline),
+                          onPressed: () => _adjust(key, 1),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    _t(
+                      'تحقق صامت من API (اختياري)',
+                      'Silent API verification (optional)',
+                    ),
+                  ),
+                  subtitle: Text(
+                    _t(
+                      'يرسل موقعك لخدمة Aladhan للمقارنة فقط. المواقيت المعروضة تظل محسوبة على جهازك دائمًا.',
+                      'Sends your location to Aladhan for comparison only. Displayed times are always calculated on your device.',
+                    ),
+                  ),
+                  value: _settings.apiVerificationEnabled,
+                  onChanged: (v) => setState(
+                    () => _settings = _settings.copyWith(
+                      apiVerificationEnabled: v,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_t('حفظ', 'Save')),
+                ),
+              ],
+            ),
+    );
+  }
+
+  void _adjust(String key, int delta) {
+    final next = Map<String, int>.from(_settings.adjustments);
+    final value = (_settings.adjustmentFor(key) + delta).clamp(-30, 30);
+    if (value == 0) {
+      next.remove(key);
+    } else {
+      next[key] = value;
+    }
+    setState(() => _settings = _settings.copyWith(adjustments: next));
+  }
+
+  String _prayerLabel(String key) {
+    const ar = {
+      'fajr': 'الفجر',
+      'sunrise': 'الشروق',
+      'dhuhr': 'الظهر',
+      'asr': 'العصر',
+      'maghrib': 'المغرب',
+      'isha': 'العشاء',
+    };
+    const en = {
+      'fajr': 'Fajr',
+      'sunrise': 'Sunrise',
+      'dhuhr': 'Dhuhr',
+      'asr': 'Asr',
+      'maghrib': 'Maghrib',
+      'isha': 'Isha',
+    };
+    return _isAr ? ar[key]! : en[key]!;
+  }
+}

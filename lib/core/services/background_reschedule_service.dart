@@ -1,21 +1,21 @@
 import 'dart:developer' as dev;
 
-import 'timezone_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
-import 'adhan_prayer_service.dart';
-import 'notification_service.dart';
-import 'app_logger.dart';
-import 'prayer_api_service.dart';
-import 'prayer_cache_service.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 import '../utils/location_utils.dart';
 import '../utils/timezone_resolver.dart';
+import 'adhan_prayer_service.dart';
+import 'app_logger.dart';
 import 'initialization_guard.dart';
+import 'notification_service.dart';
+import 'prayer_cache_service.dart';
+import 'prayer_notification_config.dart';
+import 'prayer_settings_service.dart';
+import 'timezone_service.dart';
 
 const _uniqueName = 'prayerNotificationReschedule';
 const _uniqueNamePeriodic = 'prayerNotificationDailySync';
@@ -26,13 +26,12 @@ void rescheduleCallbackDispatcher() {
     final startTime = DateTime.now();
     try {
       AppLogger.bgTaskStart('BackgroundReschedule', details: taskName);
-      await BackgroundRescheduleService._rescheduleAll();
-      final elapsed = DateTime.now().difference(startTime);
+      final ok = await BackgroundRescheduleService._rescheduleAll();
       AppLogger.bgTaskComplete(
         'BackgroundReschedule',
-        durationMs: elapsed.inMilliseconds,
+        durationMs: DateTime.now().difference(startTime).inMilliseconds,
       );
-      return true;
+      return ok;
     } catch (e, st) {
       AppLogger.bgTaskFailure(
         'BackgroundReschedule',
@@ -45,19 +44,33 @@ void rescheduleCallbackDispatcher() {
   });
 }
 
+/// Background notification rescheduling (local-first).
+///
+/// The dispatcher runs in a SEPARATE isolate: nothing initialized in
+/// main() exists here. This service therefore initializes the timezone
+/// database and the notification plugin itself before scheduling —
+/// previously it assumed the foreground singleton was ready, so the
+/// 6-hour cycle silently scheduled nothing.
 class BackgroundRescheduleService {
   BackgroundRescheduleService._();
 
   static const prefsLat = 'last_known_lat';
   static const prefsLng = 'last_known_lng';
+  static const prefsLocationSavedAt = 'last_known_location_saved_at';
+  static const prefsLocationManual = 'last_known_location_manual';
+  static const prefsLocationStale = 'prayer_location_stale';
   static const _prefsAzanKey = 'azan_enabled';
+
+  /// A GPS-derived cached location older than this is not trusted for
+  /// background adhan: we try a fresh fix, and if that fails we stop
+  /// scheduling for a possibly-wrong city and flag it for the UI.
+  /// Manually picked cities never expire.
+  static const Duration maxLocationAge = Duration(days: 7);
 
   static Future<void> registerTasks() async {
     if (!InitializationGuard.tryInit('BackgroundRescheduleService')) {
       return;
     }
-
-    AppLogger.bgTaskStart('RegisterBackgroundTasks');
     try {
       await Workmanager().registerOneOffTask(
         _uniqueName,
@@ -73,7 +86,6 @@ class BackgroundRescheduleService {
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
         constraints: Constraints(networkType: NetworkType.notRequired),
       );
-      AppLogger.bgTaskComplete('RegisterBackgroundTasks', durationMs: 0);
       InitializationGuard.markReady('BackgroundRescheduleService');
     } catch (e, st) {
       AppLogger.bgTaskFailure(
@@ -89,165 +101,100 @@ class BackgroundRescheduleService {
     }
   }
 
-  static Future<void> cacheLastLocation(double lat, double lng) async {
+  static Future<void> cacheLastLocation(
+    double lat,
+    double lng, {
+    bool manual = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble(prefsLat, lat);
       await prefs.setDouble(prefsLng, lng);
-      AppLogger.locationCache(hit: true, ageSecs: 0);
+      await prefs.setInt(
+        prefsLocationSavedAt,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      await prefs.setBool(prefsLocationManual, manual);
+      await prefs.setBool(prefsLocationStale, false);
     } catch (e) {
       AppLogger.exception('cacheLastLocation', e);
     }
   }
 
-  // ── Core background work ──────────────────────────────────────────────────
+  /// Public entry used after settings/location changes in the foreground.
+  static Future<bool> rescheduleNow() => _rescheduleAll();
 
-  /// Reschedules prayer notifications in the background.
-  ///
-  /// CRITICAL: Uses the foreground NotificationService singleton (already initialized
-  /// in main.dart), NOT a new plugin instance. This prevents duplicate channel
-  /// creation and initialization race conditions.
   static Future<bool> _rescheduleAll() async {
     try {
-      // Timezone should already be initialized from main.dart
-      // Ensure it's still available (safe re-call, idempotent)
+      // Background isolate: initialize everything ourselves.
       await TimezoneService.ensureInitialized();
+      await NotificationService.instance.init();
 
       final prefs = await SharedPreferences.getInstance();
+      var lat = prefs.getDouble(prefsLat);
+      var lng = prefs.getDouble(prefsLng);
+      final manual = prefs.getBool(prefsLocationManual) ?? false;
+      final savedAt = prefs.getInt(prefsLocationSavedAt);
+      final age = savedAt == null
+          ? null
+          : DateTime.now().difference(
+              DateTime.fromMillisecondsSinceEpoch(savedAt),
+            );
+      final stale =
+          !manual && (age == null || age > maxLocationAge) && lat != null;
 
-      // Get location (cached or fresh GPS)
-      final lat = prefs.getDouble(prefsLat);
-      final lng = prefs.getDouble(prefsLng);
-
-      double latitude, longitude;
-      if (lat != null && lng != null) {
-        latitude = lat;
-        longitude = lng;
-        AppLogger.locationCache(hit: true, ageSecs: 0);
-      } else {
+      if (lat == null || lng == null || stale) {
         try {
-          AppLogger.bgTaskStart('FetchGPS-Background');
           final pos = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.low,
               timeLimit: Duration(seconds: 10),
             ),
           );
-          latitude = pos.latitude;
-          longitude = pos.longitude;
-          await cacheLastLocation(latitude, longitude);
-          AppLogger.bgTaskComplete('FetchGPS-Background', durationMs: 0);
+          lat = pos.latitude;
+          lng = pos.longitude;
+          await cacheLastLocation(lat, lng);
+          // Fresh position may be a new country: drop the cached one so
+          // the method is re-resolved on next foreground load; until
+          // then '' (MWL) is safer than a wrong official method.
+          await prefs.remove(LocationUtils.countryCodePrefsKey);
         } catch (e) {
-          AppLogger.locationCache(hit: false, ageSecs: 0);
-          dev.log('[BackgroundReschedule] No location — cannot reschedule: $e');
+          if (lat == null || lng == null) {
+            dev.log('[BackgroundReschedule] No location: $e');
+            return false;
+          }
+          // Stale GPS location and no fresh fix: do not keep adhan-ing
+          // for a city the user may have left. Flag for the UI instead.
+          await prefs.setBool(prefsLocationStale, true);
+          dev.log('[BackgroundReschedule] Location stale, skipping: $e');
           return false;
         }
       }
 
-      // Get cached country code + timezone
       final countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? 'US';
-      final ianaTimezone =
-          prefs.getString(TimezoneResolver.ianaTimezonePrefsKey) ??
-          TimezoneResolver.fromCountryCode(countryCode);
+          prefs.getString(LocationUtils.countryCodePrefsKey) ?? '';
+      final ianaTimezone = TimezoneResolver.fromCoordinates(lat, lng);
       final azanEnabled = prefs.getBool(_prefsAzanKey) ?? false;
+      final settings = await PrayerSettingsService.load(forceReload: true);
 
-      // Calculate prayer times using sync method (no network)
-      final location = tz.getLocation(ianaTimezone);
-      final todayCalcDate = TimezoneResolver.todayAt(ianaTimezone);
-      final tomorrowCalcDate = todayCalcDate.add(const Duration(days: 1));
+      final prayerDays = buildPrayerDays(
+        latitude: lat,
+        longitude: lng,
+        countryCode: countryCode,
+        ianaTimezone: ianaTimezone,
+        settings: settings,
+        days: kDaysToSchedule,
+      );
 
-      Map<String, tz.TZDateTime> buildDayMap(DateTime calcDate) {
-        final result = AdhanPrayerService.calculatePrayerTimesSync(
-          latitude: latitude,
-          longitude: longitude,
-          countryCode: countryCode,
-          ianaTimezone: ianaTimezone,
-          date: calcDate,
-        );
-
-        String fmt(DateTime? utc) =>
-            TimezoneResolver.formatHhMm(utc, ianaTimezone);
-        tz.TZDateTime toScheduleDateTime(String hhmm) {
-          final parts = hhmm.split(':');
-          final h = int.tryParse(parts[0]) ?? 0;
-          final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-          final localNow = tz.TZDateTime.now(location);
-          return tz.TZDateTime(
-            location,
-            localNow.year,
-            localNow.month,
-            localNow.day,
-            h,
-            m,
-          );
-        }
-
-        return {
-          'Fajr': toScheduleDateTime(fmt(result.prayerTimes.fajr)),
-          'Dhuhr': toScheduleDateTime(fmt(result.prayerTimes.dhuhr)),
-          'Asr': toScheduleDateTime(fmt(result.prayerTimes.asr)),
-          'Maghrib': toScheduleDateTime(fmt(result.prayerTimes.maghrib)),
-          'Isha': toScheduleDateTime(fmt(result.prayerTimes.isha)),
-        };
-      }
-
-      final todayMap = buildDayMap(todayCalcDate);
-
-      final tomorrowLocal = tz.TZDateTime.now(
-        location,
-      ).add(const Duration(days: 1));
-      Map<String, tz.TZDateTime> buildTomorrowMap() {
-        final result = AdhanPrayerService.calculatePrayerTimesSync(
-          latitude: latitude,
-          longitude: longitude,
-          countryCode: countryCode,
-          ianaTimezone: ianaTimezone,
-          date: tomorrowCalcDate,
-        );
-
-        String fmt(DateTime? utc) =>
-            TimezoneResolver.formatHhMm(utc, ianaTimezone);
-        tz.TZDateTime toScheduleDateTime(String hhmm) {
-          final parts = hhmm.split(':');
-          final h = int.tryParse(parts[0]) ?? 0;
-          final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-          return tz.TZDateTime(
-            location,
-            tomorrowLocal.year,
-            tomorrowLocal.month,
-            tomorrowLocal.day,
-            h,
-            m,
-          );
-        }
-
-        return {
-          'Fajr': toScheduleDateTime(fmt(result.prayerTimes.fajr)),
-          'Dhuhr': toScheduleDateTime(fmt(result.prayerTimes.dhuhr)),
-          'Asr': toScheduleDateTime(fmt(result.prayerTimes.asr)),
-          'Maghrib': toScheduleDateTime(fmt(result.prayerTimes.maghrib)),
-          'Isha': toScheduleDateTime(fmt(result.prayerTimes.isha)),
-        };
-      }
-
-      final prayerDays = [todayMap, buildTomorrowMap()];
-
-      // Use the foreground NotificationService singleton to schedule notifications
-      // This reuses the already-initialized plugin and channels
       await NotificationService.instance.schedulePrayerNotifications(
         prayerDays,
         azanEnabled: azanEnabled,
         ianaTimezone: ianaTimezone,
       );
-
       AppLogger.notifSchedule(
         'AllPrayers',
-        count: prayerDays.length * 5,
+        count: prayerDays.length * kMaxPrayers,
         timezone: ianaTimezone,
-      );
-      dev.log(
-        '[BackgroundReschedule] Done — scheduled prayers, azan=${azanEnabled ? "on" : "off"}, tz=$ianaTimezone',
       );
       return true;
     } catch (e, st) {
@@ -256,262 +203,121 @@ class BackgroundRescheduleService {
     }
   }
 
-  /// Prefetches prayer times for multiple days and caches them for offline support.
-  ///
-  /// BACKGROUND SYNC: Runs periodically (e.g., every 6 hours) to ensure future
-  /// prayer times are cached and available for offline notification scheduling.
-  /// Uses API-first strategy with fallback to local calculation.
-  ///
-  /// This enables the app to schedule notifications for 7-30 days in advance,
-  /// even if the user never opens the app again.
-  ///
-  /// Parameters:
-  /// - [daysToPreload] — how many days to prefetch (default 7, configurable up to 30)
-  /// - [networkRequired] — if true, skips prefetch when no network (only local calc)
-  ///
-  /// Returns true if prefetch succeeded, false otherwise (not a hard failure).
+  /// Builds [days] of notification maps (incl. Sunrise) by local
+  /// calculation. Shared by background, azan toggle and settings.
+  static List<Map<String, tz.TZDateTime>> buildPrayerDays({
+    required double latitude,
+    required double longitude,
+    required String countryCode,
+    required String ianaTimezone,
+    required PrayerSettings settings,
+    int days = kDaysToSchedule,
+  }) {
+    final location = tz.getLocation(ianaTimezone);
+    final today = TimezoneResolver.todayAt(ianaTimezone);
+    final result = <Map<String, tz.TZDateTime>>[];
+    for (var i = 0; i < days; i++) {
+      final calcDate = today.add(Duration(days: i));
+      final calc = AdhanPrayerService.calculatePrayerTimesSync(
+        latitude: latitude,
+        longitude: longitude,
+        countryCode: countryCode,
+        ianaTimezone: ianaTimezone,
+        date: calcDate,
+        settings: settings,
+      );
+      tz.TZDateTime at(DateTime utc) {
+        // Keep the real instant (polar Maghrib/Isha can fall after
+        // midnight on the next calendar day), rounded up to the minute
+        // to match the displayed times.
+        var local = tz.TZDateTime.from(utc, location);
+        if (local.second > 0 || local.millisecond > 0) {
+          local = local.add(
+            Duration(
+              seconds: 60 - local.second,
+              milliseconds: -local.millisecond,
+            ),
+          );
+        }
+        return local;
+      }
+
+      result.add({
+        'Fajr': at(calc.prayerTimes.fajr),
+        'Sunrise': at(calc.prayerTimes.sunrise),
+        'Dhuhr': at(calc.prayerTimes.dhuhr),
+        'Asr': at(calc.prayerTimes.asr),
+        'Maghrib': at(calc.prayerTimes.maghrib),
+        'Isha': at(calc.prayerTimes.isha),
+      });
+    }
+    return result;
+  }
+
+  /// Locally calculates and caches upcoming days (no network).
+  /// Kept for API compatibility with earlier callers.
   static Future<bool> prefetchMultipleDaysPrayers({
     int daysToPreload = 7,
     bool networkRequired = false,
   }) async {
     try {
-      AppLogger.bgTaskStart(
-        'PrefetchMultipleDays',
-        details: 'days=$daysToPreload',
-      );
-
-      // Timezone should be initialized from main.dart
       await TimezoneService.ensureInitialized();
-
       final prefs = await SharedPreferences.getInstance();
-
-      // Get cached location
       final lat = prefs.getDouble(prefsLat);
       final lng = prefs.getDouble(prefsLng);
-
-      if (lat == null || lng == null) {
-        AppLogger.bgTaskFailure(
-          'PrefetchMultipleDays',
-          error: 'No cached location available',
-        );
-        return false; // Can't prefetch without location
-      }
-
+      if (lat == null || lng == null) return false;
       final countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? 'US';
-      final ianaTimezone =
-          prefs.getString(TimezoneResolver.ianaTimezonePrefsKey) ??
-          TimezoneResolver.fromCountryCode(countryCode);
-
-      // Limit daysToPreload to reasonable range
-      final safeDaysToPreload = daysToPreload.clamp(1, 30);
-
-      // Try to fetch from API (multiple days)
+          prefs.getString(LocationUtils.countryCodePrefsKey) ?? '';
+      final ianaTimezone = TimezoneResolver.fromCoordinates(lat, lng);
+      final settings = await PrayerSettingsService.load(forceReload: true);
+      final safeDays = daysToPreload.clamp(1, 30);
       final startDate = TimezoneResolver.todayAt(ianaTimezone);
-
       final results = <AladhanPrayerTimesModel>[];
-      final startTime = DateTime.now();
-
-      for (int i = 0; i < safeDaysToPreload; i++) {
+      for (var i = 0; i < safeDays; i++) {
         final date = startDate.add(Duration(days: i));
-
-        try {
-          // Try API first for this date
-          final apiResult = await PrayerApiService.fetchPrayerTimes(
+        final calc = AdhanPrayerService.calculatePrayerTimesSync(
+          latitude: lat,
+          longitude: lng,
+          countryCode: countryCode,
+          ianaTimezone: ianaTimezone,
+          date: date,
+          settings: settings,
+        );
+        results.add(
+          AladhanPrayerTimesModel.fromPrayerCalculationResult(
+            result: calc,
             latitude: lat,
             longitude: lng,
-            altitude: 0,
             countryCode: countryCode,
-            ianaTimezone: ianaTimezone,
             date: date,
-          );
-          results.add(apiResult);
-          AppLogger.apiSuccess('AlAdhan-API', statusCode: 200, durationMs: 0);
-        } catch (e) {
-          if (networkRequired) {
-            AppLogger.bgTaskFailure(
-              'PrefetchMultipleDays',
-              error: 'Network required but API fetch failed for $date: $e',
-            );
-            return false;
-          }
-
-          // Fall back to local calculation for this date
-          try {
-            final calcResult = AdhanPrayerService.calculatePrayerTimesSync(
-              latitude: lat,
-              longitude: lng,
-              countryCode: countryCode,
-              ianaTimezone: ianaTimezone,
-              date: date,
-            );
-
-            final fallbackPrayer =
-                AladhanPrayerTimesModel.fromPrayerCalculationResult(
-                  result: calcResult,
-                  latitude: lat,
-                  longitude: lng,
-                  countryCode: countryCode,
-                  date: date,
-                );
-            results.add(fallbackPrayer);
-          } catch (calcE) {
-            AppLogger.bgTaskFailure(
-              'PrefetchMultipleDays',
-              error: 'Failed for date ${date.toString().split(' ')[0]}: $calcE',
-            );
-            // Continue with other dates — partial success is acceptable
-          }
-        }
-      }
-
-      if (results.isEmpty) {
-        AppLogger.bgTaskFailure(
-          'PrefetchMultipleDays',
-          error: 'No prayer times obtained for any date',
+            settingsKey: settings.cacheKeyFragment,
+          ),
         );
-        return false;
       }
-
-      // Cache all fetched/calculated prayer times
       await PrayerCacheService.saveMultipleDayPrayerTimes(
         prayerTimes: results,
         countryCode: countryCode,
         ianaTimezone: ianaTimezone,
       );
-
-      // Optionally clear cache older than 30 days
-      final thirtyDaysAgo = DateTime.now().subtract(const Duration(days: 30));
-      await PrayerCacheService.clearOldMultiDayCache(thirtyDaysAgo);
-
-      final elapsed = DateTime.now().difference(startTime).inMilliseconds;
-      AppLogger.bgTaskComplete('PrefetchMultipleDays', durationMs: elapsed);
-
-      dev.log(
-        '[BackgroundReschedule] Prefetched $safeDaysToPreload days, cached ${results.length} days',
+      await PrayerCacheService.clearOldMultiDayCache(
+        DateTime.now().subtract(const Duration(days: 30)),
       );
-      return true;
+      return results.isNotEmpty;
     } catch (e, st) {
       AppLogger.bgTaskFailure(
         'PrefetchMultipleDays',
         error: e.toString(),
-        stackTrace: st,
-      );
-      dev.log(
-        '[BackgroundReschedule] Prefetch exception: $e',
-        error: e,
         stackTrace: st,
       );
       return false;
     }
   }
 
-  /// Reschedules notifications for multiple days (more than just today + tomorrow).
-  ///
-  /// Uses local calculation (sync method) for offline reliability.
-  /// Call this after prefetching to ensure future notifications are scheduled.
-  ///
-  /// Parameters:
-  /// - [daysToSchedule] — how many days to schedule notifications (default 7)
   static Future<bool> rescheduleMultipleDaysNotifications({
-    int daysToSchedule = 7,
+    int daysToSchedule = kDaysToSchedule,
   }) async {
-    try {
-      AppLogger.bgTaskStart(
-        'RescheduleMultipleDays',
-        details: 'days=$daysToSchedule',
-      );
-
-      await TimezoneService.ensureInitialized();
-
-      final prefs = await SharedPreferences.getInstance();
-      final lat = prefs.getDouble(prefsLat);
-      final lng = prefs.getDouble(prefsLng);
-
-      if (lat == null || lng == null) {
-        return false;
-      }
-
-      final countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? 'US';
-      final ianaTimezone =
-          prefs.getString(TimezoneResolver.ianaTimezonePrefsKey) ??
-          TimezoneResolver.fromCountryCode(countryCode);
-      final azanEnabled = prefs.getBool(_prefsAzanKey) ?? false;
-
-      final location = tz.getLocation(ianaTimezone);
-      final safeDaysToSchedule = daysToSchedule.clamp(1, 2);
-      // NotificationService currently supports canceling and rescheduling up to
-      // two days worth of prayer notifications reliably.
-
-      // Build prayer maps for each day
-      final prayerDays = <Map<String, tz.TZDateTime>>[];
-
-      for (int dayIdx = 0; dayIdx < safeDaysToSchedule; dayIdx++) {
-        final calcDate = TimezoneResolver.todayAt(
-          ianaTimezone,
-        ).add(Duration(days: dayIdx));
-
-        final result = AdhanPrayerService.calculatePrayerTimesSync(
-          latitude: lat,
-          longitude: lng,
-          countryCode: countryCode,
-          ianaTimezone: ianaTimezone,
-          date: calcDate,
-        );
-
-        String fmt(DateTime? utc) =>
-            TimezoneResolver.formatHhMm(utc, ianaTimezone);
-
-        tz.TZDateTime toScheduleDateTime(String hhmm, int dayOffset) {
-          final parts = hhmm.split(':');
-          final h = int.tryParse(parts[0]) ?? 0;
-          final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-          final baseDay = tz.TZDateTime.now(location);
-          return tz.TZDateTime(
-            location,
-            baseDay.year,
-            baseDay.month,
-            baseDay.day + dayOffset,
-            h,
-            m,
-          );
-        }
-
-        prayerDays.add({
-          'Fajr': toScheduleDateTime(fmt(result.prayerTimes.fajr), dayIdx),
-          'Dhuhr': toScheduleDateTime(fmt(result.prayerTimes.dhuhr), dayIdx),
-          'Asr': toScheduleDateTime(fmt(result.prayerTimes.asr), dayIdx),
-          'Maghrib': toScheduleDateTime(
-            fmt(result.prayerTimes.maghrib),
-            dayIdx,
-          ),
-          'Isha': toScheduleDateTime(fmt(result.prayerTimes.isha), dayIdx),
-        });
-      }
-
-      // Schedule all notifications
-      await NotificationService.instance.schedulePrayerNotifications(
-        prayerDays,
-        azanEnabled: azanEnabled,
-        ianaTimezone: ianaTimezone,
-      );
-
-      AppLogger.notifSchedule(
-        'MultiDayPrayers',
-        count: prayerDays.length * 5,
-        timezone: ianaTimezone,
-      );
-
-      AppLogger.bgTaskComplete('RescheduleMultipleDays', durationMs: 0);
-      return true;
-    } catch (e, st) {
-      AppLogger.bgTaskFailure(
-        'RescheduleMultipleDays',
-        error: e.toString(),
-        stackTrace: st,
-      );
-      return false;
-    }
+    // The horizon is capped by the iOS pending-notification limit;
+    // _rescheduleAll already schedules the full safe horizon.
+    return _rescheduleAll();
   }
 }

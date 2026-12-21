@@ -28,6 +28,7 @@ dependencies:
   geolocator: ^14.0.2
   google_nav_bar: ^5.0.7
   hive_flutter: ^1.1.0
+  lat_lng_to_timezone: ^0.2.0
   pretty_dio_logger: ^1.4.0
   shared_preferences: ^2.3.2
   skeletonizer: ^2.1.3

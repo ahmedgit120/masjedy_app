@@ -8,6 +8,7 @@ import 'package:mosques_app/features/more/views/change_location_screen.dart';
 import 'package:mosques_app/features/more/views/contact_us_screen.dart';
 import 'package:mosques_app/features/more/views/localization_screen.dart';
 import 'package:mosques_app/features/more/views/theme_screen.dart';
+import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
 import 'package:mosques_app/features/mosque_details/repo/mosque_details_repo.dart';
@@ -42,6 +43,8 @@ class AppRouter {
         return _createRoute(const SupportCenterScreen());
       case Routes.changeLocation:
         return _createRoute(const ChangeLocationScreen());
+      case Routes.prayerSettings:
+        return _createRoute(const PrayerSettingsScreen());
       case Routes.mosqueDetails:
         final args = settings.arguments;
         final preview = args is MosqueModel ? args : null;

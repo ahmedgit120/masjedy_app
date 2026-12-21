@@ -51,6 +51,15 @@ const kLegacyChannelIds = <String>[
 // ── Per-prayer configs ────────────────────────────────────────────────────────
 
 const kPrayerConfigs = <String, PrayerNotificationConfig>{
+  'Sunrise': PrayerNotificationConfig(
+    callChannelId: 'prayer_sunrise_call_v1',
+    azanChannelId: 'prayer_sunrise_call_v1',
+    channelName: 'Sunrise Time',
+    channelDescription: 'Notification for Sunrise time',
+    callSound: 'fajr_call',
+    azanSound: 'fajr_call',
+    alwaysCallOnly: true,
+  ),
   'Fajr': PrayerNotificationConfig(
     callChannelId: 'prayer_fajr_call_v1',
     azanChannelId: 'prayer_fajr_azan_v1',
@@ -103,18 +112,31 @@ const kFallbackPrayerConfig = PrayerNotificationConfig(
   azanSound: 'fajr_azan',
 );
 
-/// Notification IDs.
-/// Pre-alert : 100–111  (today: 100–105, tomorrow: 106–111)
-/// At-time   : 200–211  (today: 200–205, tomorrow: 206–211)
-/// (Old azan IDs 300–305 are cancelled once during migration.)
+/// Notification IDs (deterministic per day index and prayer order).
+/// 6 prayers incl. Sunrise x 5 days x (pre-alert + at-time) = 60 pending,
+/// safely under the iOS limit of 64. Background rescheduling rolls the
+/// horizon forward, so 5 days is a floor, not the effective coverage.
+/// (Old azan IDs 300-305 are cancelled once during migration.)
 const kPreAlertBaseId = 100;
 const kAtTimeBaseId = 200;
-const kMaxPrayers = 5;
-const kDaysToSchedule = 2;
+const kMaxPrayers = 6;
+const kDaysToSchedule = 5;
+
+/// Canonical scheduling order; IDs are assigned in this order every time,
+/// regardless of map iteration order at call sites.
+const kPrayerOrder = <String>[
+  'Fajr',
+  'Sunrise',
+  'Dhuhr',
+  'Asr',
+  'Maghrib',
+  'Isha',
+];
 
 /// Arabic prayer names for notification titles.
 const kArabicNames = <String, String>{
   'Fajr': 'الفجر',
+  'Sunrise': 'الشروق',
   'Dhuhr': 'الظهر',
   'Asr': 'العصر',
   'Maghrib': 'المغرب',

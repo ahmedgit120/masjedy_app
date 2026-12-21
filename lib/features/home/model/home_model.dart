@@ -1,7 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:mosques_app/core/services/adhan_prayer_service.dart';
-import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 import 'package:mosques_app/core/utils/timezone_resolver.dart';
 
 class PrayerModel {
@@ -34,6 +33,8 @@ class AladhanPrayerTimesModel {
   final DateTime date;
   final String countryCode;
   final String methodName;
+  final String methodId;
+  final String settingsKey;
   final String ianaTimezone;
   final String source;
 
@@ -50,6 +51,8 @@ class AladhanPrayerTimesModel {
     required this.date,
     required this.countryCode,
     required this.methodName,
+    this.methodId = '',
+    this.settingsKey = '',
     required this.ianaTimezone,
     this.source = 'local',
   });
@@ -62,6 +65,7 @@ class AladhanPrayerTimesModel {
     double altitude = 0,
     String source = 'local',
     DateTime? date,
+    String settingsKey = '',
   }) {
     final tzName = result.ianaTimezone;
     final localDate = date ?? TimezoneResolver.nowAt(tzName);
@@ -77,7 +81,9 @@ class AladhanPrayerTimesModel {
       altitude: altitude,
       date: DateTime.utc(localDate.year, localDate.month, localDate.day),
       countryCode: countryCode.toUpperCase(),
-      methodName: PrayerMethodMapper.methodNameForCountry(countryCode),
+      methodName: result.methodName,
+      methodId: result.methodId,
+      settingsKey: settingsKey,
       ianaTimezone: tzName,
       source: source,
     );
@@ -93,20 +99,49 @@ class AladhanPrayerTimesModel {
     required String methodName,
     required String source,
     required Map<String, String> timings,
+    String methodId = '',
+    String settingsKey = '',
   }) {
+    // Strict validation: a missing or malformed prayer must reject the
+    // whole response, never become a silent '00:00' that gets cached
+    // and scheduled.
+    String require(String key) {
+      final v = _stripTimeString(timings[key]);
+      if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(v)) {
+        throw FormatException('Invalid or missing $key time: ${timings[key]}');
+      }
+      return v;
+    }
+
+    final fajr = require('Fajr');
+    final sunrise = require('Sunrise');
+    final dhuhr = require('Dhuhr');
+    final asr = require('Asr');
+    final maghrib = require('Maghrib');
+    final isha = require('Isha');
+    int mins(String t) =>
+        int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+    final ordered = [fajr, sunrise, dhuhr, asr, maghrib].map(mins).toList();
+    for (var i = 1; i < ordered.length; i++) {
+      if (ordered[i] <= ordered[i - 1]) {
+        throw const FormatException('Prayer times are not chronological');
+      }
+    }
     return AladhanPrayerTimesModel(
-      fajr: _stripTimeString(timings['Fajr']),
-      sunrise: _stripTimeString(timings['Sunrise']),
-      dhuhr: _stripTimeString(timings['Dhuhr']),
-      asr: _stripTimeString(timings['Asr']),
-      maghrib: _stripTimeString(timings['Maghrib']),
-      isha: _stripTimeString(timings['Isha']),
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
       latitude: latitude,
       longitude: longitude,
       altitude: altitude,
       date: DateTime.utc(date.year, date.month, date.day),
       countryCode: countryCode.toUpperCase(),
       methodName: methodName,
+      methodId: methodId,
+      settingsKey: settingsKey,
       ianaTimezone: ianaTimezone,
       source: source,
     );
@@ -125,31 +160,43 @@ class AladhanPrayerTimesModel {
     'date': date.toIso8601String(),
     'countryCode': countryCode,
     'methodName': methodName,
+    'methodId': methodId,
+    'settingsKey': settingsKey,
     'ianaTimezone': ianaTimezone,
     'source': source,
   };
 
   factory AladhanPrayerTimesModel.fromJson(Map<String, dynamic> json) {
+    String reqTime(String key) {
+      final v = json[key];
+      if (v is! String || !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(v)) {
+        throw FormatException('Corrupt cached $key: $v');
+      }
+      return v;
+    }
+
     return AladhanPrayerTimesModel(
-      fajr: json['fajr'] as String,
-      sunrise: json['sunrise'] as String,
-      dhuhr: json['dhuhr'] as String,
-      asr: json['asr'] as String,
-      maghrib: json['maghrib'] as String,
-      isha: json['isha'] as String,
+      fajr: reqTime('fajr'),
+      sunrise: reqTime('sunrise'),
+      dhuhr: reqTime('dhuhr'),
+      asr: reqTime('asr'),
+      maghrib: reqTime('maghrib'),
+      isha: reqTime('isha'),
       latitude: (json['latitude'] as num).toDouble(),
       longitude: (json['longitude'] as num).toDouble(),
       altitude: (json['altitude'] as num?)?.toDouble() ?? 0.0,
       date: DateTime.parse(json['date'] as String).toUtc(),
-      countryCode: (json['countryCode'] as String).toUpperCase(),
-      methodName: json['methodName'] as String,
+      countryCode: ((json['countryCode'] as String?) ?? '').toUpperCase(),
+      methodName: (json['methodName'] as String?) ?? '',
+      methodId: (json['methodId'] as String?) ?? '',
+      settingsKey: (json['settingsKey'] as String?) ?? '',
       ianaTimezone: json['ianaTimezone'] as String,
-      source: json['source'] as String,
+      source: (json['source'] as String?) ?? 'local',
     );
   }
 
   static String _stripTimeString(String? raw) {
-    if (raw == null) return '00:00';
+    if (raw == null) return '';
     return raw.split(' ').first.trim();
   }
 

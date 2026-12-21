@@ -1,116 +1,81 @@
+import 'package:lat_lng_to_timezone/lat_lng_to_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-/// Resolves IANA timezone names for prayer locations and converts
-/// adhan_dart UTC DateTimes to the location's local wall-clock time.
+import '../services/timezone_service.dart';
+
+/// Timezone resolution for prayer locations.
 ///
-/// Saudi Arabia, Kuwait, Qatar, Bahrain, and the UAE use a single
-/// timezone each, so country-level resolution is deterministic for
-/// the most common Muslim-majority countries. For multi-zone countries
-/// (US, Canada, India, Indonesia), the default major timezone is
-/// returned — callers should prefer coordinate-based resolution when
-/// accuracy matters.
+/// The timezone always comes from the coordinates themselves (offline
+/// polygon lookup) or, for the user's own GPS position, the device
+/// timezone. It is NEVER derived from the country: multi-zone countries
+/// (US, AU, ID, BR...) and border cities were silently wrong before.
 class TimezoneResolver {
   TimezoneResolver._();
 
   static const ianaTimezonePrefsKey = 'cached_iana_timezone';
 
-  /// Maps ISO-3166-1 alpha-2 country codes to their primary IANA timezone.
-  /// Covers every country used by [PrayerMethodMapper] plus common
-  /// Muslim-majority countries.
-  static const _countryToTimezone = <String, String>{
-    'SA': 'Asia/Riyadh',
-    'KW': 'Asia/Kuwait',
-    'AE': 'Asia/Dubai',
-    'QA': 'Asia/Qatar',
-    'BH': 'Asia/Bahrain',
-    'EG': 'Africa/Cairo',
-    'PK': 'Asia/Karachi',
-    'IN': 'Asia/Kolkata',
-    'BD': 'Asia/Dhaka',
-    'MY': 'Asia/Kuala_Lumpur',
-    'ID': 'Asia/Jakarta',
-    'SG': 'Asia/Singapore',
-    'TR': 'Europe/Istanbul',
-    'US': 'America/New_York',
-    'CA': 'America/Toronto',
-    'IQ': 'Asia/Baghdad',
-    'JO': 'Asia/Amman',
-    'LB': 'Asia/Beirut',
-    'SY': 'Asia/Damascus',
-    'PS': 'Asia/Hebron',
-    'OM': 'Asia/Muscat',
-    'YE': 'Asia/Aden',
-    'SD': 'Africa/Khartoum',
-    'LY': 'Africa/Tripoli',
-    'TN': 'Africa/Tunis',
-    'DZ': 'Africa/Algiers',
-    'MA': 'Africa/Casablanca',
-    'IR': 'Asia/Tehran',
-    'GB': 'Europe/London',
-    'FR': 'Europe/Paris',
-    'DE': 'Europe/Berlin',
-    'NL': 'Europe/Amsterdam',
-    'ES': 'Europe/Madrid',
-    'IT': 'Europe/Rome',
-    'AU': 'Australia/Sydney',
-    'NZ': 'Pacific/Auckland',
-  };
-
-  /// Returns the IANA timezone name for a given country code.
-  /// Falls back to [defaultTimezone] ('Asia/Riyadh' by default)
-  /// for unknown or multi-zone countries.
-  static String fromCountryCode(
-    String code, {
-    String defaultTimezone = 'Asia/Riyadh',
-  }) {
-    return _countryToTimezone[code.toUpperCase()] ?? defaultTimezone;
+  /// IANA timezone for a coordinate pair, resolved fully offline.
+  /// Falls back to the device timezone if the lookup ever fails.
+  static String fromCoordinates(double latitude, double longitude) {
+    try {
+      final name = latLngToTimezoneString(latitude, longitude);
+      // Validate against the tz database before trusting it.
+      tz.getLocation(name);
+      return name;
+    } catch (_) {
+      return TimezoneService.deviceTimezone;
+    }
   }
 
-  /// Converts a UTC [DateTime] produced by adhan_dart into the local
-  /// wall-clock time at [ianaTimezone].
-  ///
-  /// Requires the timezone database to be initialized via
-  /// `tz.initializeTimeZones()`.
+  /// Legacy shim for old callers. Country-derived timezones were removed;
+  /// this now returns the device timezone and must not be used to decide
+  /// prayer times for a location — use [fromCoordinates].
+  @Deprecated('Use fromCoordinates(lat, lng)')
+  static String fromCountryCode(String code, {String defaultTimezone = 'UTC'}) {
+    final device = TimezoneService.deviceTimezone;
+    return device == 'UTC' ? defaultTimezone : device;
+  }
+
   static DateTime utcToLocationLocal(DateTime utcTime, String ianaTimezone) {
     final location = tz.getLocation(ianaTimezone);
     return tz.TZDateTime.from(utcTime, location);
   }
 
-  /// Returns the current date/time at [ianaTimezone] as a [TZDateTime].
-  /// Useful for determining "today" in the prayer location's timezone
-  /// rather than the device's timezone.
   static tz.TZDateTime nowAt(String ianaTimezone) {
     final location = tz.getLocation(ianaTimezone);
     return tz.TZDateTime.now(location);
   }
 
-  /// Returns the "today" date in the prayer location's timezone,
-  /// as a plain [DateTime] suitable for passing to adhan_dart's
-  /// [PrayerTimes] constructor (which expects a local date).
-  ///
-  /// Using this instead of [DateTime.now] ensures we calculate
-  /// prayer times for the correct calendar date at the target location.
+  /// "Today" in the prayer location's timezone, as a UTC-midnight
+  /// [DateTime] suitable for adhan_dart's PrayerTimes constructor.
   static DateTime todayAt(String ianaTimezone) {
     final locationNow = nowAt(ianaTimezone);
-    return DateTime.utc(
-      locationNow.year,
-      locationNow.month,
-      locationNow.day,
-    );
+    return DateTime.utc(locationNow.year, locationNow.month, locationNow.day);
   }
 
-  /// Formats a UTC [DateTime] as HH:mm in the given [ianaTimezone].
-  /// Returns '00:00' for null times.
+  static bool isSameCalendarDay(DateTime date, String ianaTimezone) {
+    final now = nowAt(ianaTimezone);
+    return date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+  }
+
+  /// Formats a UTC [DateTime] as HH:mm in [ianaTimezone], rounding UP to
+  /// the next minute whenever there are leftover seconds, so a displayed
+  /// or notified time never precedes the calculated instant.
   static String formatHhMm(DateTime? utcTime, String ianaTimezone) {
     if (utcTime == null) return '00:00';
-    final local = utcToLocationLocal(utcTime, ianaTimezone);
+    var local = utcToLocationLocal(utcTime, ianaTimezone);
+    if (local.second > 0 || local.millisecond > 0) {
+      local = local.add(
+        Duration(seconds: 60 - local.second, milliseconds: -local.millisecond),
+      );
+    }
     return '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
   }
 
-  /// Attempts to find a matching IANA timezone for the given UTC offset
-  /// (in minutes). Used as a last-resort fallback when geocoding and
-  /// country code are unavailable.
+  /// Last-resort representative zone for a UTC offset (device fallback).
   static String fromOffsetMinutes(int offsetMinutes) {
     const table = <int, String>{
       -720: 'Etc/GMT+12',
@@ -152,13 +117,9 @@ class TimezoneResolver {
       780: 'Pacific/Apia',
       840: 'Pacific/Kiritimati',
     };
-
     if (table.containsKey(offsetMinutes)) return table[offsetMinutes]!;
-
     final nearest = table.keys.reduce(
-      (a, b) => (a - offsetMinutes).abs() <= (b - offsetMinutes).abs()
-          ? a
-          : b,
+      (a, b) => (a - offsetMinutes).abs() <= (b - offsetMinutes).abs() ? a : b,
     );
     return table[nearest]!;
   }
