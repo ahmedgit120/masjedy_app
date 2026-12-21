@@ -296,19 +296,6 @@ class PrayerMethodMapper {
   }
 
   // Backwards-compatible helpers (existing callers).
-  static CalculationParameters fromCountry(
-    String code, {
-    double latitude = 0,
-    PrayerSettings settings = const PrayerSettings(),
-    bool isRamadan = false,
-  }) => parametersFor(
-    countryCode: code,
-    latitude: latitude,
-    settings: settings,
-    isRamadan: isRamadan,
-  );
-
-  static bool useHighLatitudeRule(double latitude) => latitude.abs() > 48;
 
   /// Aladhan method number matching the local preset for [code].
   /// Default is 3 (Muslim World League); previously this wrongly returned

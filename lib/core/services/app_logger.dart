@@ -19,42 +19,9 @@ class AppLogger {
   static const String _cubitTag = '[Cubit]';
   static const String _bgTag = '[BG]';
   static const String _notifTag = '[Notif]';
-  static const String _locationTag = '[Location]';
-  static const String _tzTag = '[TZ]';
-  static const String _perfTag = '[Perf]';
   static const String _errorTag = '[ERROR]';
 
   // ── API Logging ───────────────────────────────────────────────────────────
-
-  /// Log API call initiation with parameters.
-  ///
-  /// Example:
-  /// ```dart
-  /// AppLogger.apiCall('fetchPrayerTimes', {
-  ///   'latitude': 24.7136,
-  ///   'longitude': 46.6753,
-  ///   'method': 2,
-  /// });
-  /// ```
-  static void apiCall(String endpoint, Map<String, dynamic> params) {
-    final paramStr = params.entries
-        .map((e) => '${e.key}=${e.value}')
-        .join(', ');
-    _log('$_apiTag $endpoint($paramStr)', tag: 'api_call');
-  }
-
-  /// Log successful API response.
-  static void apiSuccess(
-    String endpoint, {
-    required int statusCode,
-    required int durationMs,
-  }) {
-    _log(
-      '$_apiTag $endpoint SUCCESS (${durationMs}ms, code=$statusCode)',
-      tag: 'api_success',
-      severity: 'success',
-    );
-  }
 
   /// Log API failure with error details.
   static void apiFailure(
@@ -79,27 +46,6 @@ class AppLogger {
     required String reason,
   }) {
     _log('$_apiTag $endpoint RETRY #$attempt: $reason', tag: 'api_retry');
-  }
-
-  /// Log fallback to cache or local calculation.
-  static void apiFallback(
-    String endpoint, {
-    required String reason,
-    required String fallbackSource,
-  }) {
-    _log(
-      '$_apiTag $endpoint FALLBACK to $fallbackSource: $reason',
-      tag: 'api_fallback',
-      severity: 'warning',
-    );
-  }
-
-  /// Log API circuit breaker state.
-  static void apiCircuitBreaker(String endpoint, {required String state}) {
-    _log(
-      '$_apiTag $endpoint CIRCUIT_BREAKER: $state',
-      tag: 'api_circuit_breaker',
-    );
   }
 
   // ── Cubit Logging ─────────────────────────────────────────────────────────
@@ -189,41 +135,9 @@ class AppLogger {
 
   // ── Location Logging ──────────────────────────────────────────────────────
 
-  /// Log GPS fetch.
-  static void locationFetch({required int durationMs, String? status}) {
-    final msg = status != null ? '($status)' : '';
-    _log('$_locationTag GPS fetch ${durationMs}ms $msg', tag: 'location_fetch');
-  }
-
-  /// Log location cache hit/miss.
-  static void locationCache({required bool hit, required int ageSecs}) {
-    final msg = hit ? 'HIT' : 'MISS';
-    _log('$_locationTag Cache $msg (age=${ageSecs}s)', tag: 'location_cache');
-  }
-
   // ── Timezone Logging ──────────────────────────────────────────────────────
 
-  /// Log timezone resolution.
-  static void tzResolve({required String result, required String source}) {
-    _log('$_tzTag Resolved to $result from $source', tag: 'tz_resolve');
-  }
-
-  /// Log timezone initialization.
-  static void tzInit({required String status}) {
-    _log('$_tzTag Init: $status', tag: 'tz_init');
-  }
-
   // ── Performance Logging ───────────────────────────────────────────────────
-
-  /// Log performance metric.
-  static void perfMeasure(
-    String operation, {
-    required int durationMs,
-    String? details,
-  }) {
-    final msg = details != null ? '$operation: $details' : operation;
-    _log('$_perfTag $msg (${durationMs}ms)', tag: 'perf_measure');
-  }
 
   // ── Error Logging ─────────────────────────────────────────────────────────
 
@@ -249,12 +163,10 @@ class AppLogger {
     String severity = 'info',
     StackTrace? stackTrace,
   }) {
-    // In debug mode, print to console
-    if (kDebugMode) {
-      debugPrint('[$severity] $message');
-    }
-
-    // Always log via dev.log for structured logging
+    // Debug builds only: release builds emit no logs at all, so no
+    // location, timing, or error details leak into device logs.
+    if (!kDebugMode) return;
+    debugPrint('[$severity] $message');
     dev.log(
       message,
       name: tag,

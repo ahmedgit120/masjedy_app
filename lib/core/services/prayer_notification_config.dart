@@ -112,15 +112,52 @@ const kFallbackPrayerConfig = PrayerNotificationConfig(
   azanSound: 'fajr_azan',
 );
 
+/// How far ahead notifications are pre-scheduled, per platform.
+///
+/// The horizon is the real guarantee when the app is not opened:
+/// background maintenance (WorkManager/BGTask) is best-effort and can
+/// be deferred or killed, so coverage must not depend on it running.
+///
+/// - Android has no 64-notification cap: 30 days x 6 prayers x
+///   (15-min pre-alert + at-time) = 360 exact alarm-clock alarms.
+///   Opening the app once covers a month of absence.
+/// - iOS keeps only the soonest 64 pending notifications, so the
+///   at-time adhan is prioritised over the pre-alert: at-time for
+///   8 days (48) + pre-alerts for the nearest 2 days (12) = 60,
+///   safely under 64. Opening the app once covers a week of absence
+///   with adhan intact; pre-alerts resume on the next open/background
+///   refresh.
+class NotificationHorizonPolicy {
+  final int atTimeDays;
+  final int preAlertDays;
+
+  const NotificationHorizonPolicy({
+    required this.atTimeDays,
+    required this.preAlertDays,
+  });
+
+  static const android = NotificationHorizonPolicy(
+    atTimeDays: 30,
+    preAlertDays: 30,
+  );
+  static const ios = NotificationHorizonPolicy(atTimeDays: 8, preAlertDays: 2);
+
+  factory NotificationHorizonPolicy.forPlatform({required bool isIOS}) =>
+      isIOS ? ios : android;
+
+  /// Worst-case pending notifications (full future days).
+  int get maxPending => kMaxPrayers * (atTimeDays + preAlertDays);
+}
+
 /// Notification IDs (deterministic per day index and prayer order).
-/// 6 prayers incl. Sunrise x 5 days x (pre-alert + at-time) = 60 pending,
-/// safely under the iOS limit of 64. Background rescheduling rolls the
-/// horizon forward, so 5 days is a floor, not the effective coverage.
-/// (Old azan IDs 300-305 are cancelled once during migration.)
-const kPreAlertBaseId = 100;
-const kAtTimeBaseId = 200;
+/// Bases are spaced for the 30-day Android horizon (180 IDs per kind)
+/// with no overlap between kinds. Legacy IDs (pre 100-129, at-time
+/// 200-229, azan 300-305 from the old 5-day scheme) are cancelled
+/// once during migration.
+const kPreAlertBaseId = 1000;
+const kAtTimeBaseId = 2000;
 const kMaxPrayers = 6;
-const kDaysToSchedule = 5;
+const kMaxHorizonDays = 30;
 
 /// Canonical scheduling order; IDs are assigned in this order every time,
 /// regardless of map iteration order at call sites.

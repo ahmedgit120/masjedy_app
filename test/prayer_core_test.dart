@@ -459,25 +459,23 @@ void main() {
 
     test('API verification is always on, legacy saved off is ignored', () {
       expect(const PrayerSettings().apiVerificationEnabled, isTrue);
+      expect(PrayerSettings.fromJson(const {}).apiVerificationEnabled, isTrue);
       expect(
-        PrayerSettings.fromJson(const {}).apiVerificationEnabled,
-        isTrue,
-      );
-      expect(
-        PrayerSettings.fromJson(const {'apiVerificationEnabled': false})
-            .apiVerificationEnabled,
+        PrayerSettings.fromJson(const {
+          'apiVerificationEnabled': false,
+        }).apiVerificationEnabled,
         isTrue,
       );
     });
 
-    test('notification horizon stays under the iOS 64 pending limit', () {
-      // 6 prayers x 5 days x (pre-alert + at-time)
-      expect(kMaxPrayers * kDaysToSchedule * 2, lessThanOrEqualTo(64));
+    test('notification horizons: iOS under 64, Android 30 days', () {
+      expect(NotificationHorizonPolicy.ios.maxPending, lessThanOrEqualTo(64));
+      expect(NotificationHorizonPolicy.android.atTimeDays, 30);
       expect(kPrayerOrder.length, 6);
       expect(kPrayerOrder, contains('Sunrise'));
     });
 
-    test('buildPrayerDays: 5 local days incl. Sunrise, ordered instants', () {
+    test('buildPrayerDays: 30 local days incl. Sunrise, ordered instants', () {
       final days = BackgroundRescheduleService.buildPrayerDays(
         latitude: 30.0444,
         longitude: 31.2357,
@@ -485,7 +483,7 @@ void main() {
         ianaTimezone: 'Africa/Cairo',
         settings: const PrayerSettings(),
       );
-      expect(days.length, kDaysToSchedule);
+      expect(days.length, NotificationHorizonPolicy.android.atTimeDays);
       for (final day in days) {
         expect(day.keys, containsAll(kPrayerOrder));
         final instants = kPrayerOrder.map((k) => day[k]!).toList();

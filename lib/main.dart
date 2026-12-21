@@ -1,4 +1,3 @@
-import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/adapters.dart';
@@ -80,16 +79,6 @@ void main() async {
     debugPrint('[Main] Onboarding check failed: $e');
     initialRoute = Routes.onboarding;
   }
-
-  // Log startup info
-  log("═══════════════════════════════════════════════════════════");
-  log("📱 MOSQUE APP STARTUP");
-  log("═══════════════════════════════════════════════════════════");
-  log("Date time now: ${DateTime.now()}");
-  log("Device timezone: ${TimezoneService.deviceTimezone}");
-  log("UTC offset: ${DateTime.now().timeZoneOffset}");
-  log("Initial route: $initialRoute");
-  log("═══════════════════════════════════════════════════════════");
 
   runApp(MyApp(appRouter: AppRouter(), initialRoute: initialRoute));
 }

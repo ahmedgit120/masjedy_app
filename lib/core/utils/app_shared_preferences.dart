@@ -9,11 +9,6 @@ class AppPreferences {
 
   static SharedPreferences get _prefs => _cachedPrefs!;
 
-  static Future<void> saveDouble(String key, double value) async {
-    _cachedPrefs ??= await SharedPreferences.getInstance();
-    await _prefs.setDouble(key, value);
-  }
-
   static Future<double?> getDouble(String key) async {
     _cachedPrefs ??= await SharedPreferences.getInstance();
     return _prefs.getDouble(key);

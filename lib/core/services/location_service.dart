@@ -46,10 +46,8 @@ class LocationService {
           ),
         );
     if (kDebugMode) {
-      debugPrint('[Loc] F — position=${pos.latitude},${pos.longitude}');
-      debugPrint(
-        '[Loc] G — altitude=${pos.altitude}m, accuracy=${pos.accuracy}m',
-      );
+      // Never log exact coordinates, even in debug builds.
+      debugPrint('[Loc] F — position received (accuracy=${pos.accuracy}m)');
     }
     return pos;
   }
@@ -88,11 +86,4 @@ class LocationService {
     }
   }
 
-  static Future<bool> openSettings() async {
-    try {
-      return await Geolocator.openLocationSettings();
-    } catch (_) {
-      return false;
-    }
-  }
 }

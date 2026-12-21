@@ -20,9 +20,9 @@ Map<String, dynamic> element({
     {
       'type': type,
       'id': id,
-      if (lat != null) 'lat': lat,
-      if (lng != null) 'lon': lng,
-      if (center != null) 'center': center,
+      'lat': ?lat,
+      'lon': ?lng,
+      'center': ?center,
       'tags': tags,
     };
 

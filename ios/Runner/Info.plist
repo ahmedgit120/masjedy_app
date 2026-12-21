@@ -3,9 +3,21 @@
 <plist version="1.0">
 	<dict>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>Masjidy needs your location to find nearby mosques.</string>
+		<string>We need your location to show accurate prayer times.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Masjidy needs your location to find nearby mosques.</string>
+		<string>This app needs access to your location to display prayer times based on your current location.</string>
+		<key>NSLocationAlwaysUsageDescription</key>
+		<string>This app needs access to your location to display prayer times based on your current location.</string>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>fetch</string>
+			<string>processing</string>
+		</array>
+		<key>BGTaskSchedulerPermittedIdentifiers</key>
+		<array>
+			<string>prayerNotificationDailySync</string>
+			<string>prayerNotificationReschedule</string>
+		</array>
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>
@@ -74,12 +86,6 @@
 			<string>UIInterfaceOrientationLandscapeLeft</string>
 			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
-		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>We need your location to show accurate prayer times.</string>
-		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>This app needs access to your location to display prayer times based on your current location.</string>
-		<key>NSLocationAlwaysUsageDescription</key>
-		<string>This app needs access to your location to display prayer times based on your current location.</string>
 		<key>UIStatusBarHidden</key>
 		<true/>
 		<key>UIViewControllerBasedStatusBarAppearance</key>

@@ -505,7 +505,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     return tz.TZDateTime(location, now.year, now.month, now.day, h, m);
   }
 
-  /// Schedules the full safe horizon (5 days incl. Sunrise) by local
+  /// Schedules the full platform horizon (30d Android / 8d iOS, incl. Sunrise) by local
   /// calculation. No network is involved, so this is instant and works
   /// in airplane mode.
   void _scheduleNotifications(AladhanPrayerTimesModel prayerTimes) async {

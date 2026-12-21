@@ -1,7 +1,6 @@
 import 'package:adhan_dart/adhan_dart.dart';
 import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 
-import '../utils/location_utils.dart';
 import '../utils/timezone_resolver.dart';
 import 'prayer_settings_service.dart';
 
@@ -62,24 +61,6 @@ class AdhanPrayerService {
   }
 
   static bool isRamadan(DateTime date) => hijriMonth(date) == 9;
-
-  /// Async version: resolves the country by reverse geocoding (for the
-  /// official method) and loads the user's settings.
-  static Future<PrayerCalculationResult> calculatePrayerTime({
-    required double latitude,
-    required double longitude,
-    DateTime? date,
-  }) async {
-    final countryCode = await LocationUtils.getCountryCode(latitude, longitude);
-    final settings = await PrayerSettingsService.load();
-    return calculatePrayerTimesSync(
-      latitude: latitude,
-      longitude: longitude,
-      countryCode: countryCode,
-      date: date,
-      settings: settings,
-    );
-  }
 
   /// Sync version: no network, no geocoding. Safe in background isolates.
   ///

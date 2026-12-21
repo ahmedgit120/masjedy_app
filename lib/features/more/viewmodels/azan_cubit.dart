@@ -25,6 +25,16 @@ class AzanCubit extends Cubit<AzanState> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_key, newValue);
     emit(AzanState(isAzanEnabled: newValue));
+    if (newValue) {
+      // Azan must fire on the minute: without exact-alarm permission
+      // Android 12+ silently degrades to inexact. Send the user to
+      // the system page once, at the moment they enable azan.
+      final canExact =
+          await NotificationService.instance.canScheduleExactAlarms();
+      if (!canExact) {
+        await NotificationService.instance.openExactAlarmSettings();
+      }
+    }
     await _rescheduleWithNewPreference(newValue, prefs);
   }
 

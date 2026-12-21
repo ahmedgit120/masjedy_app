@@ -37,12 +37,6 @@ class LocationUtils {
 
   static double _deg2rad(double deg) => deg * (pi / 180);
 
-  static Future<void> updateCoordinateCache(double lat, double lng) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_latKey, lat);
-    await prefs.setDouble(_lngKey, lng);
-  }
-
   /// Records a country the user picked manually (city picker), so the
   /// method matches their choice even without geocoding.
   static Future<void> saveManualCountry(

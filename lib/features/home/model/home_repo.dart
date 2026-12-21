@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:mosques_app/core/errors/failures.dart';
 import 'package:mosques_app/core/services/adhan_prayer_service.dart';
 import 'package:mosques_app/core/services/app_logger.dart';
-import 'package:mosques_app/core/services/location_service.dart';
 import 'package:mosques_app/core/services/prayer_api_service.dart';
 import 'package:mosques_app/core/services/prayer_cache_service.dart';
 import 'package:mosques_app/core/services/prayer_settings_service.dart';
@@ -130,50 +129,6 @@ class HomeRepository {
     countryOverride: countryCode,
     timezoneOverride: ianaTimezone,
   );
-
-  Future<bool> hasLocationPermission() => LocationService.hasPermission();
-
-  Future<bool> requestLocationPermission() =>
-      LocationService.requestPermission();
-
-  /// Multiple upcoming days, calculated locally (no network per day).
-  Future<Either<Failure, List<AladhanPrayerTimesModel>>>
-  getPrayerTimesForMultipleDays({
-    required double latitude,
-    required double longitude,
-    required String countryCode,
-    required String ianaTimezone,
-    required int numberOfDays,
-    double altitude = 0,
-  }) async {
-    final results = <AladhanPrayerTimesModel>[];
-    var currentDate = TimezoneResolver.todayAt(ianaTimezone);
-    for (var i = 0; i < numberOfDays; i++) {
-      final result = await _calculatePrayerTime(
-        latitude,
-        longitude,
-        altitude: altitude,
-        date: currentDate,
-        countryOverride: countryCode,
-        timezoneOverride: ianaTimezone,
-        useCache: i == 0,
-      );
-      result.fold(
-        (failure) => AppLogger.bgTaskFailure(
-          'getPrayerTimesForMultipleDays',
-          error: failure.message,
-        ),
-        results.add,
-      );
-      currentDate = currentDate.add(const Duration(days: 1));
-    }
-    if (results.isEmpty) {
-      return Left(
-        ServerFailure('No prayer times available for date range', 500),
-      );
-    }
-    return Right(results);
-  }
 
   Future<Either<Failure, AladhanPrayerTimesModel>> _calculatePrayerTime(
     double latitude,

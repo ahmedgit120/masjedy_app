@@ -33,10 +33,18 @@ class FavoriteRepo {
     final legacyKeys = <dynamic>[];
     final migrated = <String, Map<String, dynamic>>{};
     for (final entry in box.toMap().entries) {
-      final value = Map<String, dynamic>.from(
-        entry.value.cast<dynamic, dynamic>(),
-      );
-      final favorite = FavoriteModel.fromJson(value);
+      // A corrupt entry must not take down the whole favorites list:
+      // skip it here (and in _readFavorites) instead of throwing.
+      final FavoriteModel favorite;
+      final Map<String, dynamic> value;
+      try {
+        value = Map<String, dynamic>.from(
+          entry.value.cast<dynamic, dynamic>(),
+        );
+        favorite = FavoriteModel.fromJson(value);
+      } catch (_) {
+        continue;
+      }
       final needsMigration = entry.key != favorite.id ||
           value.containsKey('photoReference') ||
           value.containsKey('isOpen');
@@ -65,11 +73,16 @@ class FavoriteRepo {
     // Remove this entry and any legacy twin of the same mosque.
     final keysToDelete = <dynamic>[];
     for (final entry in box.toMap().entries) {
-      final stored = FavoriteModel.fromJson(
-        Map<String, dynamic>.from(
-          entry.value.cast<dynamic, dynamic>(),
-        ),
-      );
+      final FavoriteModel stored;
+      try {
+        stored = FavoriteModel.fromJson(
+          Map<String, dynamic>.from(
+            entry.value.cast<dynamic, dynamic>(),
+          ),
+        );
+      } catch (_) {
+        continue; // corrupt entry: leave it, never block removal
+      }
       if (stored.matches(
         otherId: favorite.id,
         otherLat: favorite.lat,

@@ -1,18 +1,18 @@
 import 'dart:developer' as dev;
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
-import 'package:mosques_app/features/home/model/home_model.dart';
 import '../utils/location_utils.dart';
 import '../utils/timezone_resolver.dart';
 import 'adhan_prayer_service.dart';
 import 'app_logger.dart';
 import 'initialization_guard.dart';
 import 'notification_service.dart';
-import 'prayer_cache_service.dart';
 import 'prayer_notification_config.dart';
 import 'prayer_settings_service.dart';
 import 'timezone_service.dart';
@@ -45,6 +45,29 @@ void rescheduleCallbackDispatcher() {
 }
 
 /// Background notification rescheduling (local-first).
+///
+/// Architecture decision (2026-12-21): hybrid, deliberately.
+/// - Prayer-time delivery uses flutter_local_notifications
+///   zonedSchedule with AndroidScheduleMode.alarmClock, i.e. Android
+///   AlarmManager.setAlarmClock under the hood: exact to the minute,
+///   survives Doze, shows the system alarm-clock affordance. On iOS
+///   the same call is a UNCalendarNotificationTrigger (no
+///   AlarmManager exists there).
+/// - WorkManager is used ONLY for periodic maintenance (roll the
+///   platform horizon forward, react to travel) every 6 hours. It must
+///   never deliver prayer times itself: WorkManager is inexact by
+///   design (Doze/OEM deferral, 15-minute minimum period), so an
+///   adhan routed through it could arrive minutes late.
+/// - android_alarm_manager_plus would duplicate what zonedSchedule
+///   already does natively, for extra native surface and no gain.
+///
+/// Honest limits: Android force-stop cancels alarms and WorkManager
+/// until the app is opened again (platform rule, no workaround);
+/// aggressive OEM battery killers can defer maintenance, which is
+/// why the pre-scheduled horizon, not maintenance, is the guarantee.
+/// iOS BGTask timing is entirely at the system's discretion and does
+/// not run after a user force-quit until the next open; the 8-day
+/// pre-scheduled adhan horizon covers that gap.
 ///
 /// The dispatcher runs in a SEPARATE isolate: nothing initialized in
 /// main() exists here. This service therefore initializes the timezone
@@ -143,32 +166,52 @@ class BackgroundRescheduleService {
       final stale =
           !manual && (age == null || age > maxLocationAge) && lat != null;
 
-      if (lat == null || lng == null || stale) {
+      // Travel detection: a GPS-derived location is re-checked with a
+      // fresh low-accuracy fix on every maintenance run, so flying to
+      // another city without opening the app still re-aims the adhan
+      // (new coordinates -> new timezone/method) at the next cycle.
+      // A manually picked city is never overridden. If the fix fails
+      // we keep the already-scheduled horizon untouched; we only stop
+      // extending it once the cached GPS location is older than
+      // [maxLocationAge], rather than adhan-ing for a city the user
+      // may have left. Note the pre-scheduled horizon (30d Android /
+      // 8d iOS) keeps firing regardless of this maintenance.
+      if (!manual) {
         try {
           final pos = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.low,
-              timeLimit: Duration(seconds: 10),
+              timeLimit: Duration(seconds: 8),
             ),
           );
+          final movedKm = (lat == null || lng == null)
+              ? double.infinity
+              : _distanceKm(lat, lng, pos.latitude, pos.longitude);
           lat = pos.latitude;
           lng = pos.longitude;
           await cacheLastLocation(lat, lng);
-          // Fresh position may be a new country: drop the cached one so
-          // the method is re-resolved on next foreground load; until
-          // then '' (MWL) is safer than a wrong official method.
-          await prefs.remove(LocationUtils.countryCodePrefsKey);
+          if (movedKm > 25) {
+            // New place may be a new country: drop the cached one so
+            // the method is re-resolved on next foreground load;
+            // until then '' (MWL) is safer than a wrong official
+            // method.
+            await prefs.remove(LocationUtils.countryCodePrefsKey);
+          }
         } catch (e) {
           if (lat == null || lng == null) {
             dev.log('[BackgroundReschedule] No location: $e');
             return false;
           }
-          // Stale GPS location and no fresh fix: do not keep adhan-ing
-          // for a city the user may have left. Flag for the UI instead.
-          await prefs.setBool(prefsLocationStale, true);
-          dev.log('[BackgroundReschedule] Location stale, skipping: $e');
-          return false;
+          if (stale) {
+            await prefs.setBool(prefsLocationStale, true);
+            dev.log('[BackgroundReschedule] Location stale, skipping: $e');
+            return false;
+          }
+          dev.log('[BackgroundReschedule] Fresh fix failed, using cache: $e');
         }
+      } else if (lat == null || lng == null) {
+        dev.log('[BackgroundReschedule] Manual location missing');
+        return false;
       }
 
       final countryCode =
@@ -183,7 +226,6 @@ class BackgroundRescheduleService {
         countryCode: countryCode,
         ianaTimezone: ianaTimezone,
         settings: settings,
-        days: kDaysToSchedule,
       );
 
       await NotificationService.instance.schedulePrayerNotifications(
@@ -203,20 +245,42 @@ class BackgroundRescheduleService {
     }
   }
 
+  static double _distanceKm(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    const r = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180;
+    final dLng = (lng2 - lng1) * math.pi / 180;
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180) *
+            math.cos(lat2 * math.pi / 180) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    return 2 * r * math.asin(math.sqrt(a));
+  }
+
   /// Builds [days] of notification maps (incl. Sunrise) by local
-  /// calculation. Shared by background, azan toggle and settings.
+  /// calculation. Defaults to the platform horizon (30 days Android,
+  /// 8 days iOS). Shared by background, azan toggle and settings.
   static List<Map<String, tz.TZDateTime>> buildPrayerDays({
     required double latitude,
     required double longitude,
     required String countryCode,
     required String ianaTimezone,
     required PrayerSettings settings,
-    int days = kDaysToSchedule,
+    int? days,
   }) {
+    final effectiveDays =
+        days ??
+        NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS).atTimeDays;
     final location = tz.getLocation(ianaTimezone);
     final today = TimezoneResolver.todayAt(ianaTimezone);
     final result = <Map<String, tz.TZDateTime>>[];
-    for (var i = 0; i < days; i++) {
+    for (var i = 0; i < effectiveDays; i++) {
       final calcDate = today.add(Duration(days: i));
       final calc = AdhanPrayerService.calculatePrayerTimesSync(
         latitude: latitude,
@@ -252,72 +316,5 @@ class BackgroundRescheduleService {
       });
     }
     return result;
-  }
-
-  /// Locally calculates and caches upcoming days (no network).
-  /// Kept for API compatibility with earlier callers.
-  static Future<bool> prefetchMultipleDaysPrayers({
-    int daysToPreload = 7,
-    bool networkRequired = false,
-  }) async {
-    try {
-      await TimezoneService.ensureInitialized();
-      final prefs = await SharedPreferences.getInstance();
-      final lat = prefs.getDouble(prefsLat);
-      final lng = prefs.getDouble(prefsLng);
-      if (lat == null || lng == null) return false;
-      final countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? '';
-      final ianaTimezone = TimezoneResolver.fromCoordinates(lat, lng);
-      final settings = await PrayerSettingsService.load(forceReload: true);
-      final safeDays = daysToPreload.clamp(1, 30);
-      final startDate = TimezoneResolver.todayAt(ianaTimezone);
-      final results = <AladhanPrayerTimesModel>[];
-      for (var i = 0; i < safeDays; i++) {
-        final date = startDate.add(Duration(days: i));
-        final calc = AdhanPrayerService.calculatePrayerTimesSync(
-          latitude: lat,
-          longitude: lng,
-          countryCode: countryCode,
-          ianaTimezone: ianaTimezone,
-          date: date,
-          settings: settings,
-        );
-        results.add(
-          AladhanPrayerTimesModel.fromPrayerCalculationResult(
-            result: calc,
-            latitude: lat,
-            longitude: lng,
-            countryCode: countryCode,
-            date: date,
-            settingsKey: settings.cacheKeyFragment,
-          ),
-        );
-      }
-      await PrayerCacheService.saveMultipleDayPrayerTimes(
-        prayerTimes: results,
-        countryCode: countryCode,
-        ianaTimezone: ianaTimezone,
-      );
-      await PrayerCacheService.clearOldMultiDayCache(
-        DateTime.now().subtract(const Duration(days: 30)),
-      );
-      return results.isNotEmpty;
-    } catch (e, st) {
-      AppLogger.bgTaskFailure(
-        'PrefetchMultipleDays',
-        error: e.toString(),
-        stackTrace: st,
-      );
-      return false;
-    }
-  }
-
-  static Future<bool> rescheduleMultipleDaysNotifications({
-    int daysToSchedule = kDaysToSchedule,
-  }) async {
-    // The horizon is capped by the iOS pending-notification limit;
-    // _rescheduleAll already schedules the full safe horizon.
-    return _rescheduleAll();
   }
 }
