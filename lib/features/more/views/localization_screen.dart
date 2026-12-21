@@ -14,7 +14,7 @@ class LocalizationScreen extends StatelessWidget {
       backgroundColor: AppColor.surfaceDim,
       appBar: AppBar(
         title: Text('language'.tr(), style: AppStyle.semiBold18),
-        backgroundColor: AppColor.appBarColor,
+        backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_ios_new, color: AppColor.primaryColor1, size: 20.sp),
@@ -32,7 +32,6 @@ class LocalizationScreen extends StatelessWidget {
                 color: AppColor.secondaryColor,
                 fontSize: 11.sp,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 2.0,
               ),
             ),
             SizedBox(height: 16.h),

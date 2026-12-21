@@ -6,17 +6,114 @@ import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 import '../utils/timezone_resolver.dart';
 import 'prayer_settings_service.dart';
 
-/// Optional, silent verification against the free Aladhan API.
+/// Silent verification against the free Aladhan API (always on by
+/// product decision; there is no settings toggle).
 ///
-/// Local calculation is the source of truth (local-first). This service
-/// is only called while API verification is enabled (on by default) in
-/// prayer settings, and its result never blocks or replaces the local
-/// times only through the repository's validated silent swap.
-/// Coordinates are never logged.
+/// Local calculation is shown instantly (local-first) and is never
+/// blocked by this call. A complete, validated API result may replace
+/// the displayed times only through the repository's silent swap,
+/// which also bounds how far it may differ from the local times.
+/// Coordinates are rounded before sending and never logged.
 class PrayerApiService {
   PrayerApiService._();
 
   static const _baseUrl = 'https://api.aladhan.com/v1/timings';
+
+  /// Explicit calendar-date endpoint (DD-MM-YYYY) for [date]'s
+  /// year/month/day. A Unix timestamp must NOT be used here: midnight
+  /// UTC is still the previous evening west of UTC, so Aladhan would
+  /// return the previous day's times for the Americas. The explicit
+  /// date is unambiguous in every timezone.
+  static String timingsEndpointFor(DateTime date) {
+    final d = date.day.toString().padLeft(2, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    return '$_baseUrl/$d-$m-${date.year}';
+  }
+
+  /// Rounds a coordinate to 3 decimal places (~111 m) before it leaves
+  /// the device: plenty for prayer times, far less revealing than a
+  /// raw GPS fix.
+  static double roundCoordinate(double value) =>
+      (value * 1000).roundToDouble() / 1000;
+
+  /// Cross-checks the response against what was requested, using
+  /// whatever meta the API actually returned. A field that is absent
+  /// (or in a form we do not recognise) is not held against the
+  /// response; a field that is present and contradicts the request
+  /// rejects the whole response via [FormatException].
+  static void validateResponseMeta({
+    required Map<String, dynamic> data,
+    required DateTime expectedDate,
+    required int expectedMethod,
+    required bool hanafi,
+    required String ianaTimezone,
+  }) {
+    // Date: data.date.gregorian.date is "DD-MM-YYYY".
+    final dateNode = data['date'];
+    if (dateNode is Map) {
+      final gregorian = dateNode['gregorian'];
+      if (gregorian is Map) {
+        final raw = gregorian['date'];
+        if (raw is String) {
+          final parts = raw.split('-');
+          final parsed = parts.length == 3
+              ? (
+                  int.tryParse(parts[0]),
+                  int.tryParse(parts[1]),
+                  int.tryParse(parts[2]),
+                )
+              : (null, null, null);
+          if (parsed.$1 != null && parsed.$2 != null && parsed.$3 != null) {
+            if (parsed.$1 != expectedDate.day ||
+                parsed.$2 != expectedDate.month ||
+                parsed.$3 != expectedDate.year) {
+              throw const FormatException('Date mismatch in response meta');
+            }
+          }
+        }
+      }
+    }
+
+    final meta = data['meta'];
+    if (meta is! Map) return;
+
+    final metaTz = meta['timezone'];
+    if (metaTz is String && metaTz.isNotEmpty && metaTz != ianaTimezone) {
+      throw const FormatException('Timezone mismatch in response meta');
+    }
+
+    // Method: meta.method.id (number) when present.
+    final method = meta['method'];
+    final methodId = switch (method) {
+      Map m => m['id'],
+      num n => n,
+      _ => null,
+    };
+    final methodNum = switch (methodId) {
+      num n => n.toInt(),
+      String s => int.tryParse(s),
+      _ => null,
+    };
+    if (methodNum != null && methodNum != expectedMethod) {
+      throw const FormatException('Method mismatch in response meta');
+    }
+
+    // School: 0 = Shafi/standard, 1 = Hanafi; the API has also been
+    // seen returning the strings "STANDARD"/"HANAFI".
+    final school = meta['school'];
+    final schoolHanafi = switch (school) {
+      num n => n.toInt() == 1 ? true : (n.toInt() == 0 ? false : null),
+      String s => switch (s.trim().toUpperCase()) {
+        'HANAFI' || '1' => true,
+        'STANDARD' || 'SHAFI' || '0' => false,
+        _ => null,
+      },
+      _ => null,
+    };
+    if (schoolHanafi != null && schoolHanafi != hanafi) {
+      throw const FormatException('School mismatch in response meta');
+    }
+  }
 
   static Future<AladhanPrayerTimesModel> fetchPrayerTimes({
     required double latitude,
@@ -32,7 +129,6 @@ class PrayerApiService {
     final hanafi =
         PrayerMethodMapper.resolveMadhab(countryCode, settings).name ==
         'hanafi';
-    final timestamp = effectiveDate.toUtc().millisecondsSinceEpoch ~/ 1000;
 
     // Aladhan latitudeAdjustmentMethod: 1 Middle, 2 OneSeventh, 3 AngleBased.
     final latAdj = switch (settings.highLatitudeRule) {
@@ -44,10 +140,10 @@ class PrayerApiService {
 
     try {
       final response = await DioHelper.getData(
-        endpoint: '$_baseUrl/$timestamp',
+        endpoint: timingsEndpointFor(effectiveDate),
         queryParameters: {
-          'latitude': latitude,
-          'longitude': longitude,
+          'latitude': roundCoordinate(latitude),
+          'longitude': roundCoordinate(longitude),
           'method': option.apiMethod,
           'school': hanafi ? 1 : 0,
           'timezonestring': ianaTimezone,
@@ -86,18 +182,16 @@ class PrayerApiService {
         );
       }
 
-      // Cross-check the response meta when present: a response for a
-      // different timezone must not be trusted.
-      final meta = data['meta'];
-      if (meta is Map<String, dynamic>) {
-        final metaTz = meta['timezone'];
-        if (metaTz is String && metaTz.isNotEmpty && metaTz != ianaTimezone) {
-          throw ApiException.invalidResponse(
-            'aladhan.v1.timings',
-            'Timezone mismatch in response meta',
-          );
-        }
-      }
+      // Cross-check date/timezone/method/school against the request
+      // whenever the response carries them; a response for another
+      // day or method must not be trusted.
+      validateResponseMeta(
+        data: data,
+        expectedDate: effectiveDate,
+        expectedMethod: option.apiMethod,
+        hanafi: hanafi,
+        ianaTimezone: ianaTimezone,
+      );
 
       // fromApiResponse strictly validates every prayer time and their
       // chronological order; anything incomplete throws FormatException.

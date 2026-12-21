@@ -24,12 +24,12 @@ class InitializationGuard {
     final state = _states[serviceName] ?? _InitState.notStarted;
 
     if (state == _InitState.complete) {
-      debugPrint('[InitGuard] $serviceName already initialized, skipping');
+      AppLogger.log('[InitGuard] $serviceName already initialized, skipping');
       return false;
     }
 
     if (state == _InitState.inProgress) {
-      debugPrint(
+      AppLogger.log(
         '[InitGuard] $serviceName initialization in progress, skipping',
       );
       return false;

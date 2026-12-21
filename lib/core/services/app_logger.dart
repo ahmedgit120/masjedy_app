@@ -1,7 +1,15 @@
 import 'dart:developer' as dev;
 import 'package:flutter/foundation.dart';
 
-/// Production-grade centralized logging service.
+/// Centralized logging service — the ONLY logging entry point.
+///
+/// All output is debug-build only ([kDebugMode]): release builds emit
+/// nothing, so no location, timing, payload, or error detail can leak
+/// into device logs. Messages are additionally sanitized (see
+/// [sanitize]) so even debug logs never carry full URLs with query
+/// strings (coordinates/API params), coordinate pairs, or long
+/// payloads. Callers must still not pass secrets or precise
+/// coordinates; sanitizing is a safety net, not a licence.
 ///
 /// Categorizes logs by type for filtering and analysis:
 /// - API: Aladhan API calls, retries, fallbacks
@@ -20,6 +28,15 @@ class AppLogger {
   static const String _bgTag = '[BG]';
   static const String _notifTag = '[Notif]';
   static const String _errorTag = '[ERROR]';
+
+  /// General-purpose log line for callers without a specific
+  /// category. Same guarantees as every other method here:
+  /// debug-build only and sanitized (no full URLs/query strings,
+  /// coordinate pairs, or long tokens). Prefer a categorized method
+  /// when one fits; never pass secrets or precise coordinates.
+  static void log(String message) {
+    _log(message, tag: 'app');
+  }
 
   // ── API Logging ───────────────────────────────────────────────────────────
 
@@ -133,12 +150,6 @@ class AppLogger {
     _log('$_notifTag Init: $status', tag: 'notif_init');
   }
 
-  // ── Location Logging ──────────────────────────────────────────────────────
-
-  // ── Timezone Logging ──────────────────────────────────────────────────────
-
-  // ── Performance Logging ───────────────────────────────────────────────────
-
   // ── Error Logging ─────────────────────────────────────────────────────────
 
   /// Log an exception.
@@ -163,16 +174,39 @@ class AppLogger {
     String severity = 'info',
     StackTrace? stackTrace,
   }) {
-    // Debug builds only: release builds emit no logs at all, so no
-    // location, timing, or error details leak into device logs.
     if (!kDebugMode) return;
-    debugPrint('[$severity] $message');
+    final safe = sanitize(message);
+    debugPrint('[$severity] $safe');
     dev.log(
-      message,
+      safe,
       name: tag,
       level: _severityToLevel(severity),
       stackTrace: stackTrace,
     );
+  }
+
+  static final RegExp _urlPattern = RegExp(r'https?://[^\s)\]]+');
+  static final RegExp _coordinatePair = RegExp(
+    r'-?\d{1,3}\.\d{4,}\s*[,/ ]\s*-?\d{1,3}\.\d{4,}',
+  );
+  static final RegExp _longToken = RegExp(r'[A-Za-z0-9_\-]{40,}');
+
+  /// Strips anything that must never reach a log line: URL query
+  /// strings/fragments (they carry coordinates and API parameters),
+  /// precise coordinate pairs, and long opaque tokens (keys/payload
+  /// blobs). The result is length-capped. Pure and unit-testable.
+  static String sanitize(String message) {
+    var out = message.replaceAllMapped(_urlPattern, (m) {
+      final uri = Uri.tryParse(m.group(0)!);
+      if (uri == null) return '<url>';
+      // Scheme + host + path only: no query, no fragment, no userinfo.
+      return '${uri.scheme}://${uri.host}${uri.path}';
+    });
+    out = out.replaceAll(_coordinatePair, '<coords>');
+    out = out.replaceAll(_longToken, '<redacted>');
+    const maxLength = 300;
+    if (out.length > maxLength) out = '${out.substring(0, maxLength)}…';
+    return out;
   }
 
   static int _severityToLevel(String severity) {

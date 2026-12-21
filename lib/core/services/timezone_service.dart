@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -45,12 +46,12 @@ class TimezoneService {
       _deviceTimezone = name;
       _initialized = true;
       if (kDebugMode) {
-        debugPrint('[TimezoneService] Initialized with device tz: $name');
+        AppLogger.log('[TimezoneService] Initialized with device tz: $name');
       }
       return;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint(
+        AppLogger.log(
           '[TimezoneService] FlutterTimezone failed ($e) — trying offset',
         );
       }
@@ -64,7 +65,7 @@ class TimezoneService {
       _deviceTimezone = name;
       _initialized = true;
       if (kDebugMode) {
-        debugPrint(
+        AppLogger.log(
           '[TimezoneService] Fallback tz: $name '
           '(offset ${offset.inMinutes} min)',
         );
@@ -74,7 +75,7 @@ class TimezoneService {
 
     // 3 — last resort
     if (kDebugMode) {
-      debugPrint('[TimezoneService] WARNING: using UTC');
+      AppLogger.log('[TimezoneService] WARNING: using UTC');
     }
     tz.setLocalLocation(tz.UTC);
     _deviceTimezone = 'UTC';

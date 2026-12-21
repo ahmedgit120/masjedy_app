@@ -49,10 +49,12 @@ class GlassNavBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: List.generate(
                 _items.length,
-                (i) => NavItemWidget(
-                  item: _items[i],
-                  isActive: currentIndex == i,
-                  onTap: () => onTap(i),
+                (i) => Expanded(
+                  child: NavItemWidget(
+                    item: _items[i],
+                    isActive: currentIndex == i,
+                    onTap: () => onTap(i),
+                  ),
                 ),
               ),
             ),
@@ -83,7 +85,7 @@ class NavItemWidget extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeInOut,
-        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 8.h),
         decoration: BoxDecoration(
           color: isActive
               ? AppColor.primaryColor1.withValues(alpha: 0.15)
@@ -108,13 +110,20 @@ class NavItemWidget extends StatelessWidget {
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 200),
               style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
                 fontSize: 10.sp,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
                 color: isActive
                     ? AppColor.primaryColor1
                     : AppColor.onSurfaceVariant,
               ),
-              child: Text(item.label.tr()),
+              child: Text(
+                item.label.tr(),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
             ),
           ],
         ),

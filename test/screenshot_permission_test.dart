@@ -82,9 +82,10 @@ void main() {
         backgroundColor: AppColor.primaryColor,
         body: PermissionDeniedView(
           message:
-              'اقبل صلاحية الموقع عشان تشوف مواعيد الصلاة لمكانك الحالي.',
+              'اقبل صلاحية الموقع عشان تشوف مواعيد الصلاة لمكانك الحالي. ولو اخترت «السماح مرة واحدة» هنطلبها منك كل مرة تفتح التطبيق. التطبيق يتحقق من موقعك في الخلفية كل 6 ساعات لتحديث الأذان لو سافرت، ويمكنك بدلًا من ذلك اختيار مدينتك يدويًا دون مشاركة موقعك.',
           onRetry: () {},
           onOpenSettings: () {},
+          onPickCity: () {},
         ),
       ),
       'goldens/masjedy-permission-denied.png',

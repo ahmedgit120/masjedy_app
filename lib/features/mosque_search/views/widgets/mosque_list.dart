@@ -76,6 +76,7 @@ class MosqueList extends StatelessWidget {
                   itemCount: mosques.length,
                   separatorBuilder: (_, _) => SizedBox(height: 12.h),
                   itemBuilder: (_, i) => MosqueCard(
+                    key: ValueKey(mosques[i].id),
                     mosque: mosques[i],
                     imageProvider: imageProviderFor?.call(mosques[i]),
                     onTap: () => onMosqueTap(mosques[i]),

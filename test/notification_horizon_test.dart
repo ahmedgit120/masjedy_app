@@ -1,9 +1,14 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
 import 'package:mosques_app/core/services/prayer_notification_config.dart';
 import 'package:mosques_app/core/services/prayer_settings_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 
 /// Horizon guarantees when the app is not opened for days.
@@ -56,10 +61,66 @@ void main() {
       final ids = plan.map((e) => e.id).toList();
       expect(ids.toSet(), hasLength(ids.length));
       expect(ids, hasLength(360));
-      for (final id in ids) {
-        expect(NotificationService.isManagedNotificationId(id), isTrue);
-        expect(id, greaterThanOrEqualTo(1000));
+      for (final entry in plan) {
+        expect(NotificationService.isManagedNotificationId(entry.id), isTrue);
+        expect(isEpochDayNotificationId(entry.id), isTrue);
+        expect(entry.id, greaterThanOrEqualTo(kNotificationIdBase));
+        // ID decodes back to the entry's absolute epoch-day.
+        expect(
+          (entry.id - kNotificationIdBase) ~/ kNotificationSlotsPerDay,
+          entry.epochDay,
+        );
       }
+    });
+
+    test('epoch-day IDs: same prayer/date same ID, any roll start', () {
+      // Plan starting Jun 2 vs starting Jun 5: the overlapping
+      // Jun 5.. prayers must keep identical IDs (the old relative
+      // scheme renumbered everything on every roll-forward).
+      final a = NotificationService.planNotifications(
+        daysFrom(DateTime(2026, 6, 2, 4), 40),
+        DateTime(2026, 6, 1),
+        policy: NotificationHorizonPolicy.android,
+      );
+      final b = NotificationService.planNotifications(
+        daysFrom(DateTime(2026, 6, 5, 4), 40),
+        DateTime(2026, 6, 4),
+        policy: NotificationHorizonPolicy.android,
+      );
+      final aByKey = {
+        for (final e in a)
+          '${e.epochDay}|${e.prayerName}|${e.isPreAlert}': e.id,
+      };
+      var overlap = 0;
+      for (final e in b) {
+        final key = '${e.epochDay}|${e.prayerName}|${e.isPreAlert}';
+        if (aByKey.containsKey(key)) {
+          overlap++;
+          expect(e.id, aByKey[key], reason: key);
+        }
+      }
+      expect(overlap, 27 * 12); // Jun 5..Jul 1 shared horizon
+
+      // Non-overlapping date ranges never share an ID, even a year
+      // apart, and IDs stay in signed 32-bit range.
+      final c = NotificationService.planNotifications(
+        daysFrom(DateTime(2027, 6, 2, 4), 40),
+        DateTime(2027, 6, 1),
+        policy: NotificationHorizonPolicy.android,
+      );
+      expect(
+        a.map((e) => e.id).toSet().intersection(c.map((e) => e.id).toSet()),
+        isEmpty,
+      );
+      expect(c.every((e) => e.id <= 0x7fffffff), isTrue);
+      expect(
+        notificationIdForEpochDay(
+          epochDay: epochDayForDate(2026, 6, 2),
+          prayerIndex: 0,
+          isPreAlert: false,
+        ),
+        a.first.id,
+      );
     });
   });
 
@@ -182,9 +243,11 @@ void main() {
 
     test('rolling forward one day only adds the new tail day', () {
       final before = sigs(NotificationHorizonPolicy.android);
-      // Next day: same absolute times shift by one day-index, so IDs
-      // are reused with new signatures; the diff must reschedule the
-      // shifted set but cancel nothing that is still desired.
+      // Next day the horizon starts Jun 3 instead of Jun 2. With
+      // absolute epoch-day IDs the 29 overlapping days keep ID and
+      // signature, so the real diff is exactly: schedule the new
+      // tail day (12) and cancel the elapsed day (12) — not
+      // recreate all 360 as the relative-ID scheme did.
       final after = sigs(
         NotificationHorizonPolicy.android,
         firstDay: DateTime(2026, 6, 3, 4),
@@ -194,8 +257,14 @@ void main() {
         storedSignatures: before,
         pendingIds: before.keys.toSet(),
       );
-      expect(diff.stale, isEmpty);
-      expect(diff.toSchedule, isNotEmpty);
+      expect(diff.toSchedule, hasLength(12));
+      expect(diff.stale, hasLength(12));
+      int epochDayOf(int id) =>
+          (id - kNotificationIdBase) ~/ kNotificationSlotsPerDay;
+      expect(diff.stale.map(epochDayOf).toSet(), {epochDayForDate(2026, 6, 2)});
+      expect(diff.toSchedule.map(epochDayOf).toSet(), {
+        epochDayForDate(2026, 7, 2),
+      });
     });
 
     test('travel/timezone change reschedules, azan toggle spares pre', () {
@@ -226,9 +295,25 @@ void main() {
       final diff = NotificationService.diffPlan(
         desiredSignatures: desired,
         storedSignatures: const {},
-        pendingIds: {100, 129, 200, 229, 300, 305, 9999},
+        // Old 5-day scheme + previous relative-day scheme (1000s/2000s).
+        pendingIds: {
+          100,
+          129,
+          200,
+          229,
+          300,
+          305,
+          1000,
+          1179,
+          2000,
+          2179,
+          9999,
+        },
       );
-      expect(diff.stale, containsAll([100, 129, 200, 229, 300, 305]));
+      expect(
+        diff.stale,
+        containsAll([100, 129, 200, 229, 300, 305, 1000, 1179, 2000, 2179]),
+      );
       expect(diff.stale, isNot(contains(9999))); // not ours
       expect(diff.toSchedule, hasLength(desired.length));
     });
@@ -254,6 +339,215 @@ void main() {
       );
       expect(retry.toSchedule, {1001});
       expect(retry.stale, isEmpty);
+    });
+  });
+
+  group('permission action', () {
+    test('enabled -> none, never asked -> request, denied -> settings', () {
+      expect(
+        NotificationService.permissionActionFor(
+          enabled: true,
+          hasRequestedBefore: true,
+        ),
+        NotificationPermissionAction.none,
+      );
+      expect(
+        NotificationService.permissionActionFor(
+          enabled: false,
+          hasRequestedBefore: false,
+        ),
+        NotificationPermissionAction.request,
+      );
+      expect(
+        NotificationService.permissionActionFor(
+          enabled: false,
+          hasRequestedBefore: true,
+        ),
+        NotificationPermissionAction.openSettings,
+      );
+    });
+  });
+
+  group('localized notification text', () {
+    test('Arabic for ar, English otherwise, Sunrise is not a prayer', () {
+      final ar = NotificationService.notificationText(
+        prayerName: 'Fajr',
+        isPreAlert: false,
+        timeLabel: '05:12',
+        languageCode: 'ar',
+      );
+      expect(ar.title, contains('الفجر'));
+      expect(ar.title, isNot(contains('Fajr')));
+      expect(ar.body, contains('05:12'));
+      final arPre = NotificationService.notificationText(
+        prayerName: 'Maghrib',
+        isPreAlert: true,
+        timeLabel: '18:30',
+        languageCode: 'ar',
+      );
+      expect(arPre.title, contains('المغرب'));
+      expect(arPre.title, contains('15'));
+      final en = NotificationService.notificationText(
+        prayerName: 'Fajr',
+        isPreAlert: false,
+        timeLabel: '05:12',
+        languageCode: 'en',
+      );
+      expect(en.title, contains('Fajr'));
+      final sunrise = NotificationService.notificationText(
+        prayerName: 'Sunrise',
+        isPreAlert: false,
+        timeLabel: '06:40',
+        languageCode: 'en',
+      );
+      expect(sunrise.title, isNot(contains('prayer time')));
+      final sunriseAr = NotificationService.notificationText(
+        prayerName: 'Sunrise',
+        isPreAlert: false,
+        timeLabel: '06:40',
+        languageCode: 'ar',
+      );
+      expect(sunriseAr.title, isNot(contains('صلاة')));
+    });
+  });
+
+  group('background country resolution', () {
+    String resolve({
+      String cached = 'EG',
+      String geocoded = '',
+      bool movedFar = false,
+      bool manual = false,
+    }) => BackgroundRescheduleService.resolveCountryForBackground(
+      cachedCountry: cached,
+      geocodedCountry: geocoded,
+      movedFar: movedFar,
+      manual: manual,
+    );
+
+    test('travel + failed geocode never pins the old country', () {
+      expect(resolve(movedFar: true), '');
+      expect(resolve(movedFar: true, geocoded: 'KW'), 'KW');
+    });
+
+    test('no travel + failed geocode keeps cached country', () {
+      expect(resolve(), 'EG');
+      expect(resolve(cached: '', geocoded: 'SA'), 'SA');
+      expect(resolve(cached: ''), '');
+    });
+
+    test('manual city country is never overridden by GPS geocode', () {
+      expect(resolve(manual: true, geocoded: 'KW', movedFar: true), 'EG');
+    });
+  });
+
+  group('AppLogger sanitizing', () {
+    test('strips URL query, coordinates and long tokens', () {
+      final out = AppLogger.sanitize(
+        'GET https://api.example.com/v1/timings?latitude=30.0444201'
+        '&longitude=31.2357123&method=5 at 30.0444201, 31.2357123 '
+        'key=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ',
+      );
+      expect(out, isNot(contains('latitude')));
+      expect(out, isNot(contains('30.0444')));
+      expect(out, isNot(contains('31.2357')));
+      expect(out, isNot(contains('abcdefghijklmnopqrstuvwxyz')));
+      expect(out, contains('https://api.example.com/v1/timings'));
+      AppLogger.log('sanitize smoke test'); // debug-only, must not throw
+    });
+  });
+
+  group('cached location rounding', () {
+    test('coordinates stored at 4 decimal places (~11 m)', () async {
+      SharedPreferences.setMockInitialValues({});
+      await BackgroundRescheduleService.cacheLastLocation(
+        30.0444201,
+        31.2357123,
+        manual: true,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getDouble(BackgroundRescheduleService.prefsLat), 30.0444);
+      expect(prefs.getDouble(BackgroundRescheduleService.prefsLng), 31.2357);
+      expect(BackgroundRescheduleService.roundCoordinate(-0.1277583), -0.1278);
+    });
+  });
+
+  group('cancelAllPrayerNotifications', () {
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final cancelled = <int>[];
+    var failCancelFor = <int>{};
+
+    setUp(() {
+      // No generated plugin registrant in unit tests: register the
+      // method-channel implementation so pending/cancel hit the mock.
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      cancelled.clear();
+      failCancelFor = {};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            switch (call.method) {
+              case 'pendingNotificationRequests':
+                return [
+                  {'id': 1250000, 'title': 'a', 'body': 'b', 'payload': 'x'},
+                  {'id': 1000, 'title': 'legacy', 'body': 'b', 'payload': 'x'},
+                  {'id': 9999, 'title': 'foreign', 'body': 'b', 'payload': 'x'},
+                ];
+              case 'cancel':
+                final args = call.arguments;
+                final id = args is Map ? args['id'] as int : args as int;
+                if (failCancelFor.contains(id)) {
+                  throw PlatformException(code: 'cancel_failed');
+                }
+                cancelled.add(id);
+                return null;
+              default:
+                return null;
+            }
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test(
+      'cancels managed + stored, spares foreign, clears signatures',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'scheduled_notification_signatures_v1': jsonEncode({
+            '1250000': 'sig-a',
+            '1250001': 'sig-b', // stored but no longer pending
+            '2000': 'sig-legacy',
+          }),
+        });
+        final ok = await NotificationService.instance
+            .cancelAllPrayerNotifications();
+        expect(ok, isTrue);
+        expect(cancelled.toSet(), {1250000, 1250001, 1000, 2000});
+        expect(cancelled, isNot(contains(9999)));
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        expect(prefs.getString('scheduled_notification_signatures_v1'), isNull);
+      },
+    );
+
+    test('failed cancel reports false and keeps that signature', () async {
+      failCancelFor = {1250001};
+      SharedPreferences.setMockInitialValues({
+        'scheduled_notification_signatures_v1': jsonEncode({
+          '1250000': 'sig-a',
+          '1250001': 'sig-b',
+        }),
+      });
+      final ok = await NotificationService.instance
+          .cancelAllPrayerNotifications();
+      expect(ok, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final kept =
+          jsonDecode(prefs.getString('scheduled_notification_signatures_v1')!)
+              as Map<String, dynamic>;
+      expect(kept.keys, ['1250001']);
     });
   });
 

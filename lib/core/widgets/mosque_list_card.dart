@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
+import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
 
 class MosqueListCard extends StatefulWidget {
   final String name;
@@ -57,8 +58,8 @@ class _MosqueListCardState extends State<MosqueListCard> {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap == null ? null : _handleTap,
-        splashColor: AppColor.primaryColor.withValues(alpha: 0.08),
-        highlightColor: AppColor.primaryColor.withValues(alpha: 0.04),
+        splashColor: AppColor.primaryColor1.withValues(alpha: 0.08),
+        highlightColor: AppColor.primaryColor1.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(20.r),
         child: Ink(
           padding: EdgeInsets.all(12.w),
@@ -123,9 +124,11 @@ class _MosqueIconBox extends StatelessWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => _fallbackIcon(),
               )
-            : imageUrl != null
+            : MosqueImage.isAllowedImageUrl(imageUrl)
             ? CachedNetworkImage(
                 imageUrl: imageUrl!,
+                memCacheWidth: 228,
+                maxWidthDiskCache: 228,
                 // Wikimedia requires a descriptive User-Agent;
                 // generic clients can be throttled/rejected.
                 httpHeaders: const {
@@ -144,7 +147,7 @@ class _MosqueIconBox extends StatelessWidget {
   Widget _fallbackIcon() => Center(
     child: Icon(
       Icons.mosque_rounded,
-      color: AppColor.primaryColor,
+      color: AppColor.primaryColor1,
       size: 36.sp,
     ),
   );
@@ -269,7 +272,6 @@ class _Chip extends StatelessWidget {
           color: color,
           fontSize: 10.sp,
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.5,
         ),
       ),
     );

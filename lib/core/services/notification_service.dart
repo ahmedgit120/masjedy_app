@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -12,20 +12,18 @@ import 'timezone_service.dart';
 import 'app_logger.dart';
 import 'initialization_guard.dart';
 
-/// Singleton service for scheduling local prayer notifications.
-///
-/// Each prayer has two Android channels (call-only / call+azan merged).
-/// [schedulePrayerNotifications] picks the right channel based on [azanEnabled],
-/// so a single call is all callers need — no separate azan scheduling.
-///
-/// Notifications are scheduled using [ianaTimezone] (the prayer location's
-/// timezone) so they fire at the correct wall-clock time regardless of the
-/// device's timezone setting.
 /// One desired notification in a horizon plan.
 class PlannedNotification {
   final int id;
   final String prayerName;
+
+  /// Index into the caller's prayer-days list (0 = first day).
   final int dayIndex;
+
+  /// Absolute calendar day (days since 1970-01-01, in the prayer
+  /// location's timezone) this notification belongs to. The [id] is
+  /// derived from it, so it is stable across horizon roll-forwards.
+  final int epochDay;
   final bool isPreAlert;
   final DateTime time;
 
@@ -33,10 +31,36 @@ class PlannedNotification {
     required this.id,
     required this.prayerName,
     required this.dayIndex,
+    this.epochDay = 0,
     required this.isPreAlert,
     required this.time,
   });
 }
+
+/// What the user can still do about a denied notification permission.
+enum NotificationPermissionAction {
+  /// Already enabled: nothing to do.
+  none,
+
+  /// Never asked (or askable again): show the system request.
+  request,
+
+  /// Asked before and still disabled: the system will not show the
+  /// request again (iOS never, Android after repeated denial), so
+  /// the only actionable route is the app's system settings page.
+  openSettings,
+}
+
+/// Singleton service for scheduling local prayer notifications.
+///
+/// Each prayer has two Android channels (call-only / call+azan merged).
+/// [schedulePrayerNotifications] picks the right channel based on
+/// `azanEnabled`, so a single call is all callers need — no separate
+/// azan scheduling.
+///
+/// Notifications are scheduled using the `ianaTimezone` argument (the
+/// prayer location's timezone) so they fire at the correct wall-clock
+/// time regardless of the device's timezone setting.
 
 class NotificationService {
   NotificationService._();
@@ -205,12 +229,14 @@ class NotificationService {
     List<Map<String, DateTime>> prayerDays, {
     required bool azanEnabled,
     String? ianaTimezone,
+    bool requestPermission = true,
   }) {
     final run = _scheduleQueue.then(
       (_) => _scheduleNow(
         prayerDays,
         azanEnabled: azanEnabled,
         ianaTimezone: ianaTimezone,
+        requestPermission: requestPermission,
       ),
     );
     // Keep the queue alive even if one run fails.
@@ -218,10 +244,124 @@ class NotificationService {
     return run;
   }
 
+  /// Cancels every scheduled prayer notification this service owns
+  /// (current epoch-day IDs and all legacy schemes) and clears the
+  /// stored signatures. For "delete my data": afterwards nothing
+  /// prayer-related remains pending and the next schedule starts
+  /// from a clean diff.
+  ///
+  /// Serialized through the same queue as scheduling, so a schedule
+  /// already in flight finishes first instead of resurrecting
+  /// notifications after the delete. A schedule requested *after*
+  /// this call will of course schedule again — callers must stop
+  /// triggering schedules (logout/delete flow) themselves.
+  ///
+  /// Returns true only when the pending list was readable and every
+  /// cancellation succeeded, in which case signatures are removed.
+  /// Otherwise returns false and keeps the signatures of IDs that
+  /// could not be confirmed cancelled, so a retry still knows them.
+  Future<bool> cancelAllPrayerNotifications() {
+    final run = _scheduleQueue.then((_) => _cancelAllNow());
+    _scheduleQueue = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  Future<bool> _cancelAllNow() async {
+    if (!_initialized && (Platform.isAndroid || Platform.isIOS)) {
+      try {
+        await init();
+      } catch (e) {
+        // Still try to cancel/clear below: delete-my-data must not
+        // give up just because channel setup failed.
+        AppLogger.exception('NotificationService.cancelAll.init', e);
+      }
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final storedSignatures = _readStoredSignatures(prefs);
+
+    var pendingKnown = true;
+    var pendingIds = <int>{};
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      pendingIds = {for (final r in pending) r.id};
+    } catch (_) {
+      pendingKnown = false;
+    }
+
+    final toCancel = managedIdsToCancel(
+      pendingIds: pendingIds,
+      storedIds: storedSignatures.keys.toSet(),
+    );
+    final cancelFailed = <int>{};
+    await Future.wait([
+      for (final id in toCancel)
+        _plugin.cancel(id).catchError((Object _) {
+          cancelFailed.add(id);
+        }),
+    ]);
+
+    final complete = pendingKnown && cancelFailed.isEmpty;
+    try {
+      if (complete) {
+        await prefs.remove(_prefsScheduledSignatures);
+      } else {
+        // Keep signatures for anything not confirmed cancelled (and,
+        // when pending was unreadable, for everything stored) so a
+        // retry can still find those IDs.
+        final keep = <int, String>{
+          for (final e in storedSignatures.entries)
+            if (!pendingKnown || cancelFailed.contains(e.key)) e.key: e.value,
+        };
+        if (keep.isEmpty) {
+          await prefs.remove(_prefsScheduledSignatures);
+        } else {
+          await prefs.setString(
+            _prefsScheduledSignatures,
+            jsonEncode({for (final e in keep.entries) '${e.key}': e.value}),
+          );
+        }
+      }
+    } catch (e) {
+      AppLogger.exception('NotificationService.cancelAll.prefs', e);
+      return false;
+    }
+    lastScheduleReport = null;
+    AppLogger.notifInit(
+      status:
+          'cancelAll: ${toCancel.length - cancelFailed.length}/'
+          '${toCancel.length} cancelled, complete=$complete',
+    );
+    return complete;
+  }
+
+  Map<int, String> _readStoredSignatures(SharedPreferences prefs) {
+    try {
+      final raw = prefs.getString(_prefsScheduledSignatures);
+      if (raw == null) return {};
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        for (final e in decoded.entries)
+          if (int.tryParse(e.key) != null && e.value is String)
+            int.parse(e.key): e.value as String,
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
   /// Pure planning step (unit-testable): every desired notification
   /// for [prayerDays] as of [now] under [policy]. Past prayers and
-  /// pre-alerts whose 15-minute window already passed are excluded;
-  /// IDs are deterministic and collision-free across the horizon.
+  /// pre-alerts whose 15-minute window already passed are excluded.
+  ///
+  /// [prayerDays] must be consecutive calendar days in the prayer
+  /// location's timezone (as built by
+  /// `BackgroundRescheduleService.buildPrayerDays`). IDs are derived
+  /// from each day's absolute epoch-day, NOT from its index relative
+  /// to today: rolling the horizon forward one day keeps every
+  /// overlapping prayer's ID (and signature) unchanged, so the diff
+  /// only schedules the new tail day and cancels the elapsed one.
   /// At-time entries come first (adhan priority), then pre-alerts.
   static List<PlannedNotification> planNotifications(
     List<Map<String, DateTime>> prayerDays,
@@ -233,6 +373,7 @@ class NotificationService {
     final days = prayerDays.length > effective.atTimeDays
         ? prayerDays.sublist(0, effective.atTimeDays)
         : prayerDays;
+    final anchorEpochDay = _anchorEpochDay(days, now);
     final atTime = <PlannedNotification>[];
     final preAlerts = <PlannedNotification>[];
     for (var dayIndex = 0; dayIndex < days.length; dayIndex++) {
@@ -240,12 +381,18 @@ class NotificationService {
         final name = kPrayerOrder[i];
         final time = days[dayIndex][name];
         if (time == null) continue;
+        final epochDay = anchorEpochDay + dayIndex;
         if (time.isAfter(now)) {
           atTime.add(
             PlannedNotification(
-              id: kAtTimeBaseId + dayIndex * kMaxPrayers + i,
+              id: notificationIdForEpochDay(
+                epochDay: epochDay,
+                prayerIndex: i,
+                isPreAlert: false,
+              ),
               prayerName: name,
               dayIndex: dayIndex,
+              epochDay: epochDay,
               isPreAlert: false,
               time: time,
             ),
@@ -255,9 +402,14 @@ class NotificationService {
             time.subtract(const Duration(minutes: 15)).isAfter(now)) {
           preAlerts.add(
             PlannedNotification(
-              id: kPreAlertBaseId + dayIndex * kMaxPrayers + i,
+              id: notificationIdForEpochDay(
+                epochDay: epochDay,
+                prayerIndex: i,
+                isPreAlert: true,
+              ),
               prayerName: name,
               dayIndex: dayIndex,
+              epochDay: epochDay,
               isPreAlert: true,
               time: time.subtract(const Duration(minutes: 15)),
             ),
@@ -292,20 +444,101 @@ class NotificationService {
   /// signature and forces exactly that notification to be recreated.
   /// Pre-alerts ignore [azanEnabled] so toggling azan does not
   /// recreate them.
+  /// Bump when notification title/body/sound/channel content changes,
+  /// so already-scheduled notifications are recreated with new content
+  /// instead of keeping the old one for up to 30 days.
+  // v3: notification texts follow the user's app language.
+  static const int contentVersion = 3;
+
   static String signatureFor(
     PlannedNotification entry, {
     required bool azanEnabled,
     required String? ianaTimezone,
     required AndroidScheduleMode mode,
+    String languageCode = 'en',
   }) {
     final azanPart = entry.isPreAlert ? '-' : (azanEnabled ? 'azan' : 'call');
-    return '${entry.isPreAlert ? 'pre' : 'at'}|'
+    return 'v$contentVersion|${entry.isPreAlert ? 'pre' : 'at'}|'
         '${entry.time.millisecondsSinceEpoch}|$azanPart|'
-        '${ianaTimezone ?? ''}|${mode.name}';
+        '${ianaTimezone ?? ''}|${mode.name}|$languageCode';
   }
 
-  /// True for IDs this service owns (current + legacy schemes).
+  /// Notification title/body in the user's app language (pure,
+  /// unit-testable). Arabic when [languageCode] is 'ar', English
+  /// otherwise. Sunrise is not a prayer, so it never gets
+  /// "prayer time" wording in either language.
+  static ({String title, String body}) notificationText({
+    required String prayerName,
+    required bool isPreAlert,
+    required String timeLabel,
+    required String languageCode,
+  }) {
+    final arabicName = kArabicNames[prayerName] ?? prayerName;
+    if (languageCode == 'ar') {
+      if (isPreAlert) {
+        return (
+          title: '🕌 $arabicName بعد 15 دقيقة',
+          body: prayerName == 'Sunrise'
+              ? 'استعد — الشروق في $timeLabel.'
+              : 'استعد — تبدأ صلاة $arabicName في $timeLabel.',
+        );
+      }
+      return (
+        title: prayerName == 'Sunrise'
+            ? '🕌 حان وقت الشروق'
+            : '🕌 حان وقت صلاة $arabicName',
+        body: prayerName == 'Sunrise'
+            ? 'الشروق الآن — $timeLabel.'
+            : 'حان الآن وقت صلاة $arabicName — $timeLabel.',
+      );
+    }
+    if (isPreAlert) {
+      return (
+        title: '🕌 $prayerName ($arabicName) in 15 minutes',
+        body: 'Get ready — $prayerName starts at $timeLabel.',
+      );
+    }
+    return (
+      title: prayerName == 'Sunrise'
+          ? '🕌 Sunrise ($arabicName)'
+          : '🕌 $prayerName ($arabicName) prayer time',
+      body: prayerName == 'Sunrise'
+          ? 'Sunrise is now — $timeLabel.'
+          : "It's time for $prayerName prayer — $timeLabel.",
+    );
+  }
+
+  /// Epoch-day of the first day in [days]. Anchored on a midday
+  /// prayer (Dhuhr first) because Fajr/Isha can legitimately fall on
+  /// the neighbouring calendar date at high latitudes, while Dhuhr
+  /// is always on the calculation date; anchoring per-entry on its
+  /// own clock date would let two consecutive days' Isha collide on
+  /// one ID when it crosses midnight between them.
+  static int _anchorEpochDay(List<Map<String, DateTime>> days, DateTime now) {
+    if (days.isNotEmpty) {
+      for (final name in const [
+        'Dhuhr',
+        'Asr',
+        'Sunrise',
+        'Maghrib',
+        'Fajr',
+        'Isha',
+      ]) {
+        final time = days.first[name];
+        if (time != null) {
+          return epochDayForDate(time.year, time.month, time.day);
+        }
+      }
+    }
+    return epochDayForDate(now.year, now.month, now.day);
+  }
+
+  /// True for IDs this service owns: the current epoch-day scheme
+  /// plus every legacy scheme (relative-day 1000s/2000s and the old
+  /// 5-day 100/200/300 ranges), so migration and delete-my-data can
+  /// cancel notifications scheduled by older app versions.
   static bool isManagedNotificationId(int id) =>
+      isEpochDayNotificationId(id) ||
       (id >= kPreAlertBaseId &&
           id < kPreAlertBaseId + kMaxPrayers * kMaxHorizonDays) ||
       (id >= kAtTimeBaseId &&
@@ -313,6 +546,19 @@ class NotificationService {
       (id >= 100 && id < 130) ||
       (id >= 200 && id < 230) ||
       (id >= 300 && id < 306);
+
+  /// IDs [cancelAllPrayerNotifications] must cancel: every managed
+  /// pending ID, plus every ID with a stored signature (ours by
+  /// construction, even if it is no longer pending). Foreign pending
+  /// IDs are left alone.
+  static Set<int> managedIdsToCancel({
+    required Set<int> pendingIds,
+    required Set<int> storedIds,
+  }) => {
+    for (final id in pendingIds)
+      if (isManagedNotificationId(id)) id,
+    ...storedIds,
+  };
 
   /// Pure diff: which desired IDs must be (re)scheduled and which
   /// managed pending IDs are stale and should be cancelled.
@@ -369,17 +615,31 @@ class NotificationService {
   ({int scheduled, int failed, int desired})? lastScheduleReport;
 
   bool _permissionRequested = false;
+  static const _prefsPermissionRequested = 'notif_permission_requested';
 
-  /// Requests notification permission once, in context (first
-  /// schedule), instead of cold at app start. Safe in the background
-  /// isolate: failures are swallowed and scheduling continues.
-  Future<void> _ensurePermissionRequested() async {
-    if (_permissionRequested) return;
+  /// Pure decision (unit-testable): what can still be done about the
+  /// notification permission in its current state.
+  static NotificationPermissionAction permissionActionFor({
+    required bool enabled,
+    required bool hasRequestedBefore,
+  }) {
+    if (enabled) return NotificationPermissionAction.none;
+    return hasRequestedBefore
+        ? NotificationPermissionAction.openSettings
+        : NotificationPermissionAction.request;
+  }
+
+  Future<bool> _hasRequestedPermissionBefore() async {
+    if (_permissionRequested) return true;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_prefsPermissionRequested) ?? false;
+  }
+
+  /// Shows the system permission request and records that it ran.
+  /// Returns whether notifications are enabled afterwards.
+  Future<bool> _requestPermissionFromSystem() async {
     _permissionRequested = true;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool('notif_permission_requested') ?? false) return;
-      await prefs.setBool('notif_permission_requested', true);
       final android = _plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
@@ -390,13 +650,27 @@ class NotificationService {
             IOSFlutterLocalNotificationsPlugin
           >();
       await ios?.requestPermissions(alert: true, badge: false, sound: true);
+      // Only burn the one-shot flag after the system request ran.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsPermissionRequested, true);
     } catch (e) {
       AppLogger.exception('NotificationService.requestPermission', e);
     }
+    return areNotificationsEnabled();
+  }
+
+  /// Requests notification permission once, in context (first
+  /// foreground schedule), instead of cold at app start. Never call
+  /// from a background isolate: the dialog cannot show there and
+  /// would burn the one shot (callers pass requestPermission: false).
+  Future<void> _ensurePermissionRequested() async {
+    if (await _hasRequestedPermissionBefore()) return;
+    await _requestPermissionFromSystem();
   }
 
   /// Whether notifications are currently enabled for the app
-  /// (Android 13+ runtime permission / iOS authorization).
+  /// (Android 13+ runtime permission / iOS authorization). Unknown
+  /// platform state reports false rather than claiming enabled.
   Future<bool> areNotificationsEnabled() async {
     try {
       final android = _plugin
@@ -413,6 +687,46 @@ class NotificationService {
       final options = await ios?.checkPermissions();
       return options?.isEnabled ?? false;
     } catch (_) {
+      return false;
+    }
+  }
+
+  /// Actionable permission state for UI: enabled, askable, or
+  /// denied-and-only-settings-can-fix-it.
+  Future<NotificationPermissionAction> notificationPermissionAction() async {
+    return permissionActionFor(
+      enabled: await areNotificationsEnabled(),
+      hasRequestedBefore: await _hasRequestedPermissionBefore(),
+    );
+  }
+
+  /// Explicit user action (e.g. enabling azan, tapping a "notifications
+  /// are off" affordance): requests permission if the system will
+  /// still show the dialog, otherwise opens the app's system settings
+  /// page where the notification toggle lives. Returns whether
+  /// notifications are enabled at the end; when settings were opened
+  /// that is still false until the user returns and re-checks with
+  /// [areNotificationsEnabled]. Never call this automatically on
+  /// schedule/resume — yanking the user into Settings unprompted is
+  /// worse than the denied state.
+  Future<bool> requestNotificationPermissionOrOpenSettings() async {
+    switch (await notificationPermissionAction()) {
+      case NotificationPermissionAction.none:
+        return true;
+      case NotificationPermissionAction.request:
+        return _requestPermissionFromSystem();
+      case NotificationPermissionAction.openSettings:
+        await openNotificationSettings();
+        return areNotificationsEnabled();
+    }
+  }
+
+  /// Opens the app's system settings page (notification toggle).
+  Future<bool> openNotificationSettings() async {
+    try {
+      return await Geolocator.openAppSettings();
+    } catch (e) {
+      AppLogger.exception('NotificationService.openSettings', e);
       return false;
     }
   }
@@ -464,12 +778,13 @@ class NotificationService {
     List<Map<String, DateTime>> prayerDays, {
     required bool azanEnabled,
     String? ianaTimezone,
+    bool requestPermission = true,
   }) async {
     if (!_initialized) {
       await init();
     }
     if (!_initialized) {
-      debugPrint('[NotificationService] Init failed — cannot schedule');
+      AppLogger.exception('NotificationService.schedule', 'init failed');
       return;
     }
 
@@ -482,11 +797,21 @@ class NotificationService {
       }
     }
 
-    await _ensurePermissionRequested();
+    if (requestPermission) await _ensurePermissionRequested();
     final canExact = await canScheduleExactAlarms();
     final scheduleMode = scheduleModeFor(canExact: canExact);
     final now = DateTime.now();
     final policy = NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    // App language as saved by easy_localization ('locale' pref,
+    // e.g. 'ar' / 'en'). Read here, not from a BuildContext, so
+    // background maintenance schedules in the same language. It is
+    // part of the signature, so switching language re-creates the
+    // horizon with texts in the new language.
+    final languageCode = (prefs.getString('locale') ?? 'en').startsWith('ar')
+        ? 'ar'
+        : 'en';
     final entries = planNotifications(prayerDays, now, policy: policy);
     final desiredSignatures = <int, String>{
       for (final e in entries)
@@ -495,24 +820,10 @@ class NotificationService {
           azanEnabled: azanEnabled,
           ianaTimezone: ianaTimezone,
           mode: scheduleMode,
+          languageCode: languageCode,
         ),
     };
-
-    final prefs = await SharedPreferences.getInstance();
-    var storedSignatures = <int, String>{};
-    try {
-      final raw = prefs.getString(_prefsScheduledSignatures);
-      if (raw != null) {
-        final decoded = jsonDecode(raw) as Map<String, dynamic>;
-        storedSignatures = {
-          for (final e in decoded.entries)
-            if (int.tryParse(e.key) != null && e.value is String)
-              int.parse(e.key): e.value as String,
-        };
-      }
-    } catch (_) {
-      storedSignatures = {};
-    }
+    final storedSignatures = _readStoredSignatures(prefs);
 
     Set<int> pendingIds;
     var pendingKnown = true;
@@ -524,6 +835,17 @@ class NotificationService {
       // cancel only what stored signatures say is stale.
       pendingKnown = false;
       pendingIds = {};
+    }
+
+    if (entries.isEmpty && (storedSignatures.isNotEmpty)) {
+      // An empty plan (caller bug / all-past input) must not cancel a
+      // working horizon into total silence.
+      lastScheduleReport = (scheduled: 0, failed: 1, desired: 0);
+      AppLogger.exception(
+        'NotificationService.emptyPlanGuard',
+        'empty desired plan with ${storedSignatures.length} stored; keeping existing notifications',
+      );
+      return;
     }
 
     final diff = diffPlan(
@@ -541,19 +863,25 @@ class NotificationService {
       final prayerTime = entry.isPreAlert
           ? entry.time.add(const Duration(minutes: 15))
           : entry.time;
+      final text = notificationText(
+        prayerName: entry.prayerName,
+        isPreAlert: entry.isPreAlert,
+        timeLabel: _fmt(prayerTime),
+        languageCode: languageCode,
+      );
       try {
         await _zonedSchedule(
           entry.id,
-          entry.isPreAlert
-              ? '🕌 ${entry.prayerName} (${_arabic(entry.prayerName)}) in 15 minutes'
-              : '🕌 ${entry.prayerName} (${_arabic(entry.prayerName)}) prayer time',
-          entry.isPreAlert
-              ? 'Get ready — ${entry.prayerName} starts at ${_fmt(prayerTime)}.'
-              : "It's time for ${entry.prayerName} prayer — ${_fmt(prayerTime)}.",
+          text.title,
+          text.body,
           tz.TZDateTime.from(entry.time, location),
           entry.isPreAlert
-              ? _preAlertDetails(entry.prayerName)
-              : _atTimeDetails(entry.prayerName, azanEnabled: azanEnabled),
+              ? _preAlertDetails(text)
+              : _atTimeDetails(
+                  entry.prayerName,
+                  azanEnabled: azanEnabled,
+                  text: text,
+                ),
           mode: scheduleMode,
           payload:
               '${entry.isPreAlert ? 'pre_alert' : 'at_time'}:${entry.prayerName}',
@@ -569,15 +897,20 @@ class NotificationService {
     }
 
     // Cancel stale IDs only after new ones are in place. When the
-    // pending list was readable this also migrates legacy-scheme IDs.
+    // pending list was readable this also cancels legacy-scheme IDs
+    // (relative-day and older) left by previous app versions.
     final stale = pendingKnown
         ? diff.stale
         : {
             for (final id in storedSignatures.keys)
               if (!desiredSignatures.containsKey(id)) id,
           };
+    final cancelFailed = <int>{};
     await Future.wait([
-      for (final id in stale) _plugin.cancel(id).catchError((Object _) {}),
+      for (final id in stale)
+        _plugin.cancel(id).catchError((Object _) {
+          cancelFailed.add(id);
+        }),
     ]);
 
     final merged = mergeStoredSignatures(
@@ -586,6 +919,12 @@ class NotificationService {
       succeededIds: succeeded,
       alreadyCorrectIds: alreadyCorrect,
     );
+    // IDs whose cancel failed keep their stored signature so the next
+    // run retries cancelling them instead of leaving a ghost adhan.
+    for (final id in cancelFailed) {
+      final sig = storedSignatures[id];
+      if (sig != null) merged[id] = sig;
+    }
     try {
       await prefs.setString(
         _prefsScheduledSignatures,
@@ -598,11 +937,13 @@ class NotificationService {
       failed: failed,
       desired: desiredSignatures.length,
     );
-    debugPrint(
-      '[NotificationService] Horizon ${policy.atTimeDays}d at-time / '
-      '${policy.preAlertDays}d pre-alert: ${desiredSignatures.length} desired, '
-      '${succeeded.length} (re)scheduled, ${alreadyCorrect.length} kept, '
-      '$failed failed, azan=${azanEnabled ? "on" : "off"}, tz=$ianaTimezone',
+    AppLogger.notifSchedule(
+      'horizon ${policy.atTimeDays}d/${policy.preAlertDays}d '
+      'desired=${desiredSignatures.length} '
+      'scheduled=${succeeded.length} kept=${alreadyCorrect.length} '
+      'failed=$failed azan=${azanEnabled ? "on" : "off"}',
+      count: desiredSignatures.length,
+      timezone: ianaTimezone ?? 'device',
     );
   }
 
@@ -612,10 +953,15 @@ class NotificationService {
   Future<bool> canScheduleExactAlarms() async {
     if (!Platform.isAndroid) return true;
     try {
-      const ch = MethodChannel('com.example.mosques_app/system');
-      return await ch.invokeMethod<bool>('canScheduleExactAlarms') ?? true;
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      // Fail closed: unknown means inexact scheduling (still fires),
+      // never a false claim that exact alarms are permitted.
+      return await android?.canScheduleExactNotifications() ?? false;
     } catch (_) {
-      return true;
+      return false;
     }
   }
 
@@ -633,35 +979,40 @@ class NotificationService {
 
   // ── Notification details ──────────────────────────────────────────────────
 
-  NotificationDetails _preAlertDetails(String name) => NotificationDetails(
-    android: AndroidNotificationDetails(
-      kPreAlertChannelId,
-      kPreAlertChannelName,
-      channelDescription: kPreAlertChannelDesc,
-      importance: Importance.high,
-      priority: Priority.high,
-      category: AndroidNotificationCategory.reminder,
-      visibility: NotificationVisibility.public,
-      icon: 'notification_logo',
-      color: const Color(0xFF84D5C5),
-      colorized: true,
-      styleInformation: BigTextStyleInformation(
-        'Get ready — $name prayer is in 15 minutes.',
-        contentTitle: '🕌 $name (${_arabic(name)}) in 15 min',
-      ),
-    ),
-    iOS: DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: false,
-      presentSound: true,
-      interruptionLevel: InterruptionLevel.timeSensitive,
-      attachments: _iosImagePath != null
-          ? [DarwinNotificationAttachment(_iosImagePath!)]
-          : null,
-    ),
-  );
+  NotificationDetails _preAlertDetails(({String title, String body}) text) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          kPreAlertChannelId,
+          kPreAlertChannelName,
+          channelDescription: kPreAlertChannelDesc,
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.reminder,
+          visibility: NotificationVisibility.public,
+          icon: 'notification_logo',
+          color: const Color(0xFF84D5C5),
+          colorized: true,
+          styleInformation: BigTextStyleInformation(
+            text.body,
+            contentTitle: text.title,
+          ),
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: false,
+          presentSound: true,
+          interruptionLevel: InterruptionLevel.timeSensitive,
+          attachments: _iosImagePath != null
+              ? [DarwinNotificationAttachment(_iosImagePath!)]
+              : null,
+        ),
+      );
 
-  NotificationDetails _atTimeDetails(String name, {required bool azanEnabled}) {
+  NotificationDetails _atTimeDetails(
+    String name, {
+    required bool azanEnabled,
+    required ({String title, String body}) text,
+  }) {
     final config = kPrayerConfigs[name] ?? kFallbackPrayerConfig;
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -679,8 +1030,8 @@ class NotificationService {
           config.sound(azanEnabled: azanEnabled),
         ),
         styleInformation: BigTextStyleInformation(
-          "It's time for $name prayer.",
-          contentTitle: '🕌 $name (${_arabic(name)})',
+          text.body,
+          contentTitle: text.title,
         ),
       ),
       iOS: DarwinNotificationDetails(
@@ -705,12 +1056,13 @@ class NotificationService {
   // ── Private helpers ───────────────────────────────────────────────────────
 
   static void _onTap(NotificationResponse response) {
-    debugPrint('[NotificationService] Tapped: ${response.payload}');
+    // Payload is our own 'at_time:Fajr'-style tag; still never log it
+    // raw — AppLogger is debug-only and sanitizes, and the action id
+    // is all diagnostics need.
+    AppLogger.notifInit(status: 'tapped action=${response.actionId}');
   }
 
   String _fmt(DateTime dt) =>
       '${dt.hour.toString().padLeft(2, '0')}:'
       '${dt.minute.toString().padLeft(2, '0')}';
-
-  String _arabic(String name) => kArabicNames[name] ?? name;
 }

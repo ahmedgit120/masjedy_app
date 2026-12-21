@@ -19,8 +19,7 @@ class MosqueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return MosqueListCard(
       name: mosque.name,
-      distanceLabel:
-          '${mosque.distanceLabel} · ${mosque.bearingLabelKey.tr()}',
+      distanceLabel: '${mosque.distanceLabel} · ${mosque.bearingLabelKey.tr()}',
       subtitle: mosque.address.isEmpty ? null : mosque.address,
       statusLabel: mosque.openingHours,
       amenities: mosque.amenities,

@@ -1,10 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
-import 'package:mosques_app/core/services/prayer_settings_service.dart';
-import 'package:mosques_app/core/utils/location_utils.dart';
-import 'package:mosques_app/core/utils/timezone_resolver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'azan_state.dart';
 
@@ -12,61 +9,100 @@ class AzanCubit extends Cubit<AzanState> {
   static const _key = 'azan_enabled';
 
   AzanCubit() : super(const AzanState()) {
-    _load();
+    _loadFuture = _load();
   }
 
+  late final Future<void> _loadFuture;
+  bool _loaded = false;
+  bool _toggling = false;
+
+  /// Taps that arrived while a toggle was in flight. Only parity
+  /// matters: an even number cancels out, an odd number means one
+  /// more flip is owed. Rapid taps are never swallowed and never
+  /// race two reschedules against each other.
+  int _queuedTaps = 0;
+
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    emit(AzanState(isAzanEnabled: prefs.getBool(_key) ?? false));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _loaded = true;
+      if (isClosed) return;
+      emit(AzanState(isAzanEnabled: prefs.getBool(_key) ?? false));
+    } catch (e, st) {
+      _loaded = true;
+      AppLogger.exception('AzanCubit.load', e, stackTrace: st);
+    }
   }
 
   Future<void> toggleAzan() async {
-    final newValue = !state.isAzanEnabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_key, newValue);
-    emit(AzanState(isAzanEnabled: newValue));
-    if (newValue) {
-      // Azan must fire on the minute: without exact-alarm permission
-      // Android 12+ silently degrades to inexact. Send the user to
-      // the system page once, at the moment they enable azan.
-      final canExact =
-          await NotificationService.instance.canScheduleExactAlarms();
-      if (!canExact) {
-        await NotificationService.instance.openExactAlarmSettings();
-      }
+    if (isClosed) return;
+    if (_toggling) {
+      _queuedTaps++;
+      return;
     }
-    await _rescheduleWithNewPreference(newValue, prefs);
+    _toggling = true;
+    try {
+      // A tap before the initial load finishes must flip the stored
+      // value, not the default false — and must not be overwritten
+      // by the load's emit landing afterwards.
+      if (!_loaded) await _loadFuture;
+      do {
+        _queuedTaps = 0;
+        await _toggleOnce();
+        // Taps queued during _toggleOnce: flip again only if odd.
+      } while (!isClosed && _queuedTaps.isOdd);
+    } finally {
+      _toggling = false;
+      _queuedTaps = 0;
+    }
   }
 
-  /// Reschedules the full horizon by local calculation for the last
-  /// known location. No network, no unvalidated cache: times are always
-  /// recomputed for today onward with the current settings.
-  Future<void> _rescheduleWithNewPreference(
-    bool enabled,
-    SharedPreferences prefs,
-  ) async {
+  Future<void> _toggleOnce() async {
     try {
-      final lat = prefs.getDouble(BackgroundRescheduleService.prefsLat);
-      final lng = prefs.getDouble(BackgroundRescheduleService.prefsLng);
-      if (lat == null || lng == null) return;
-      final countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? '';
-      final ianaTimezone = TimezoneResolver.fromCoordinates(lat, lng);
-      final settings = await PrayerSettingsService.load();
-      final prayerDays = BackgroundRescheduleService.buildPrayerDays(
-        latitude: lat,
-        longitude: lng,
-        countryCode: countryCode,
-        ianaTimezone: ianaTimezone,
-        settings: settings,
-      );
-      await NotificationService.instance.schedulePrayerNotifications(
-        prayerDays,
-        azanEnabled: enabled,
-        ianaTimezone: ianaTimezone,
-      );
-    } catch (e) {
-      debugPrint('[AzanCubit] Reschedule failed: $e');
+      final newValue = !state.isAzanEnabled;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_key, newValue);
+      if (!isClosed) emit(AzanState(isAzanEnabled: newValue));
+      if (newValue) {
+        // Enabling azan is the explicit user action where a denied
+        // notification permission is actionable: request it if the
+        // system will still show the dialog, otherwise open the
+        // app's system settings page. Without this the toggle would
+        // silently schedule notifications that can never appear.
+        var enabled = await NotificationService.instance
+            .areNotificationsEnabled();
+        if (!enabled) {
+          enabled = await NotificationService.instance
+              .requestNotificationPermissionOrOpenSettings();
+        }
+        if (enabled) {
+          // Azan must fire on the minute: without exact-alarm
+          // permission Android 12+ silently degrades to inexact.
+          // Send the user to the system page once, at the moment
+          // they enable azan. Skipped while notifications are off,
+          // so the user is not bounced through two settings pages.
+          final canExact = await NotificationService.instance
+              .canScheduleExactAlarms();
+          if (!canExact) {
+            await NotificationService.instance.openExactAlarmSettings();
+          }
+        }
+      }
+      // Unified reschedule path (same as background maintenance and
+      // prayer-settings changes): fresh location/country handling,
+      // current settings, and today's API-verified times preserved.
+      // The old local copy recomputed from cached coordinates only
+      // and could overwrite API-verified times / a travelled-to
+      // country's method. It reads the azan preference just saved.
+      final ok = await BackgroundRescheduleService.rescheduleNow();
+      if (!ok) {
+        AppLogger.exception(
+          'AzanCubit.reschedule',
+          'rescheduleNow reported failure; existing horizon kept',
+        );
+      }
+    } catch (e, st) {
+      AppLogger.exception('AzanCubit.toggleAzan', e, stackTrace: st);
     }
   }
 }

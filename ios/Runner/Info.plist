@@ -3,11 +3,7 @@
 <plist version="1.0">
 	<dict>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>We need your location to show accurate prayer times.</string>
-		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>This app needs access to your location to display prayer times based on your current location.</string>
-		<key>NSLocationAlwaysUsageDescription</key>
-		<string>This app needs access to your location to display prayer times based on your current location.</string>
+		<string>Masjidy uses your location while you use the app to calculate prayer times for your current place and find nearby mosques. / يستخدم مسجدي موقعك أثناء استخدام التطبيق لحساب مواعيد الصلاة لمكانك الحالي والعثور على المساجد القريبة.</string>
 		<key>UIBackgroundModes</key>
 		<array>
 			<string>fetch</string>

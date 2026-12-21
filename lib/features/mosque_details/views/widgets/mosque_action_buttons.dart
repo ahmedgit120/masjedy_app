@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/directions_launcher.dart';
+import '../../../mosque_search/models/osm_links.dart';
 import '../../models/mosque_detail_model.dart';
 
 class MosqueActionButtons extends StatefulWidget {
@@ -34,6 +35,10 @@ class _MosqueActionButtonsState extends State<MosqueActionButtons> {
   @override
   Widget build(BuildContext context) {
     final mosque = widget.mosque;
+    // OSM tags are untrusted: only a sanitized tel:/https URI is
+    // ever shown or launched.
+    final telUri = OsmLinks.telUri(mosque.phoneNumber);
+    final websiteUri = OsmLinks.sanitizeWebsite(mosque.website);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w),
       child: Row(
@@ -48,23 +53,20 @@ class _MosqueActionButtonsState extends State<MosqueActionButtons> {
             ),
           ),
           SizedBox(width: 10.w),
-          if (mosque.phoneNumber != null) ...[
+          if (telUri != null) ...[
             Expanded(
               flex: 2,
               child: _SecondaryActionButton(
                 icon: Icons.call_rounded,
                 label: 'call'.tr(),
                 onTap: () => _guarded(
-                  () => launchUrl(
-                    Uri.parse('tel:${mosque.phoneNumber}'),
-                    mode: LaunchMode.externalApplication,
-                  ),
+                  () => launchUrl(telUri, mode: LaunchMode.externalApplication),
                 ),
               ),
             ),
             SizedBox(width: 10.w),
           ],
-          if (mosque.website != null)
+          if (websiteUri != null)
             Expanded(
               flex: 2,
               child: _SecondaryActionButton(
@@ -72,7 +74,7 @@ class _MosqueActionButtonsState extends State<MosqueActionButtons> {
                 label: 'website'.tr(),
                 onTap: () => _guarded(
                   () => launchUrl(
-                    Uri.parse(mosque.website!),
+                    websiteUri,
                     mode: LaunchMode.externalApplication,
                   ),
                 ),
@@ -178,8 +180,8 @@ class _SecondaryActionButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(50.r),
-        splashColor: AppColor.primaryColor.withValues(alpha: 0.10),
-        highlightColor: AppColor.primaryColor.withValues(alpha: 0.05),
+        splashColor: AppColor.primaryColor1.withValues(alpha: 0.10),
+        highlightColor: AppColor.primaryColor1.withValues(alpha: 0.05),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(50.r),
           child: BackdropFilter(

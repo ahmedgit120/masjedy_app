@@ -1,6 +1,7 @@
 import 'package:mosques_app/features/mosque_details/models/mosque_detail_model.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
+import 'package:mosques_app/features/mosque_search/models/osm_links.dart';
 
 /// A saved mosque, identified by its OSM id when available, otherwise
 /// by a deterministic legacy id (name + coordinates). Legacy Google
@@ -18,6 +19,8 @@ class FavoriteModel {
   final String? osmType;
   final int? osmId;
   final String? openingHours;
+  final String? phoneNumber;
+  final String? website;
   final MosqueImage? image;
 
   const FavoriteModel({
@@ -33,6 +36,8 @@ class FavoriteModel {
     this.osmType,
     this.osmId,
     this.openingHours,
+    this.phoneNumber,
+    this.website,
     this.image,
   });
 
@@ -43,6 +48,46 @@ class FavoriteModel {
   String get distanceLabel {
     if (distanceMeters < 1000) return '${distanceMeters.round()} m';
     return '${(distanceMeters / 1000).toStringAsFixed(1)} km';
+  }
+
+  FavoriteModel copyWith({double? distanceMeters, double? bearingDegrees}) {
+    return FavoriteModel(
+      id: id,
+      name: name,
+      arabicName: arabicName,
+      address: address,
+      distanceMeters: distanceMeters ?? this.distanceMeters,
+      bearingDegrees: bearingDegrees ?? this.bearingDegrees,
+      amenities: amenities,
+      lat: lat,
+      lng: lng,
+      osmType: osmType,
+      osmId: osmId,
+      openingHours: openingHours,
+      phoneNumber: phoneNumber,
+      website: website,
+      image: image,
+    );
+  }
+
+  /// Distance/bearing recomputed from the current position, so a
+  /// favorite saved in another city never shows a stale distance.
+  FavoriteModel withDistanceFrom(double currentLat, double currentLng) {
+    if (!MosqueModel.isValidCoordinates(currentLat, currentLng)) return this;
+    return copyWith(
+      distanceMeters: MosqueModel.haversineMeters(
+        currentLat,
+        currentLng,
+        lat,
+        lng,
+      ),
+      bearingDegrees: MosqueModel.initialBearingDegrees(
+        currentLat,
+        currentLng,
+        lat,
+        lng,
+      ),
+    );
   }
 
   factory FavoriteModel.fromMosqueDetails(MosqueDetailModel mosque) {
@@ -59,6 +104,8 @@ class FavoriteModel {
       osmType: mosque.osmType,
       osmId: mosque.osmId,
       openingHours: mosque.openingHours,
+      phoneNumber: mosque.phoneNumber,
+      website: mosque.website,
       image: mosque.image,
     );
   }
@@ -77,6 +124,8 @@ class FavoriteModel {
       osmType: mosque.osmType,
       osmId: mosque.osmId,
       openingHours: mosque.openingHours,
+      phoneNumber: mosque.phoneNumber,
+      website: mosque.website,
       image: mosque.image,
     );
   }
@@ -85,47 +134,70 @@ class FavoriteModel {
   /// entries keep name/address/coordinates and gain a legacy id, so
   /// no saved mosque is lost in the migration.
   factory FavoriteModel.fromJson(Map<String, dynamic> json) {
-    final lat = (json['lat'] as num).toDouble();
-    final lng = (json['lng'] as num).toDouble();
-    final name = json['name'] as String? ?? 'Mosque';
-    final rawId = json['id'] as String? ?? '';
+    final lat = (json['lat'] as num?)?.toDouble();
+    final lng = (json['lng'] as num?)?.toDouble();
+    if (!MosqueModel.isValidCoordinates(lat, lng)) {
+      throw const FormatException('Favorite has invalid coordinates');
+    }
+    final name =
+        MosqueModel.truncateNullable(json['name'], MosqueModel.maxNameLength) ??
+        'Mosque';
+    final rawId = json['id'] is String ? json['id'] as String : '';
     final imageJson = json['image'];
     return FavoriteModel(
-      id: rawId.startsWith('osm:') || rawId.startsWith('legacy:')
+      id:
+          (rawId.startsWith('osm:') || rawId.startsWith('legacy:')) &&
+              rawId.length <= 200
           ? rawId
-          : MosqueModel.legacyId(name: name, lat: lat, lng: lng),
+          : MosqueModel.legacyId(name: name, lat: lat!, lng: lng!),
       name: name,
-      arabicName: json['arabicName'] as String?,
-      address: json['address'] as String? ?? '',
-      distanceMeters: (json['distanceMeters'] as num?)?.toDouble() ?? 0,
-      bearingDegrees: (json['bearingDegrees'] as num?)?.toDouble() ?? 0,
-      amenities: List<String>.from(json['amenities'] as List? ?? const []),
-      lat: lat,
-      lng: lng,
-      osmType: json['osmType'] as String?,
+      arabicName: MosqueModel.truncateNullable(
+        json['arabicName'],
+        MosqueModel.maxNameLength,
+      ),
+      address:
+          MosqueModel.truncateNullable(
+            json['address'],
+            MosqueModel.maxAddressLength,
+          ) ??
+          '',
+      distanceMeters: MosqueModel.sanitizeDistance(json['distanceMeters']),
+      bearingDegrees: MosqueModel.sanitizeBearing(json['bearingDegrees']),
+      amenities: MosqueModel.sanitizeAmenities(json['amenities']),
+      lat: lat!,
+      lng: lng!,
+      osmType: MosqueModel.truncateNullable(json['osmType'], 20),
       osmId: (json['osmId'] as num?)?.toInt(),
-      openingHours: json['openingHours'] as String?,
+      openingHours: MosqueModel.truncateNullable(json['openingHours'], 120),
+      phoneNumber: OsmLinks.sanitizePhone(
+        json['phoneNumber'] is String ? json['phoneNumber'] as String : null,
+      ),
+      website: OsmLinks.sanitizeWebsite(
+        json['website'] is String ? json['website'] as String : null,
+      )?.toString(),
       image: imageJson is Map
-          ? MosqueImage.fromJson(Map<String, dynamic>.from(imageJson))
+          ? MosqueImage.tryFromJson(Map<String, dynamic>.from(imageJson))
           : null,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'arabicName': arabicName,
-        'address': address,
-        'distanceMeters': distanceMeters,
-        'bearingDegrees': bearingDegrees,
-        'amenities': amenities,
-        'lat': lat,
-        'lng': lng,
-        'osmType': osmType,
-        'osmId': osmId,
-        'openingHours': openingHours,
-        'image': image?.toJson(),
-      };
+    'id': id,
+    'name': name,
+    'arabicName': arabicName,
+    'address': address,
+    'distanceMeters': distanceMeters,
+    'bearingDegrees': bearingDegrees,
+    'amenities': amenities,
+    'lat': lat,
+    'lng': lng,
+    'osmType': osmType,
+    'osmId': osmId,
+    'openingHours': openingHours,
+    'phoneNumber': phoneNumber,
+    'website': website,
+    'image': image?.toJson(),
+  };
 
   MosqueModel toMosqueModel() {
     return MosqueModel(
@@ -141,22 +213,27 @@ class FavoriteModel {
       osmType: osmType,
       osmId: osmId,
       openingHours: openingHours,
+      phoneNumber: phoneNumber,
+      website: website,
       image: image,
     );
   }
 
   /// Same physical mosque? Matches by id, or by proximity + name so a
   /// legacy Places favorite is recognised as the OSM mosque.
-  bool matches({required String otherId, double? otherLat, double? otherLng, String? otherName}) {
+  bool matches({
+    required String otherId,
+    double? otherLat,
+    double? otherLng,
+    String? otherName,
+  }) {
     if (id == otherId) return true;
     if (otherLat == null || otherLng == null) return false;
-    final distance =
-        MosqueModel.haversineMeters(lat, lng, otherLat, otherLng);
+    final distance = MosqueModel.haversineMeters(lat, lng, otherLat, otherLng);
     if (distance > 75) return false;
     if (otherName == null) return distance <= 25;
     return name.trim().toLowerCase() == otherName.trim().toLowerCase() ||
         (arabicName != null &&
-            arabicName!.trim().toLowerCase() ==
-                otherName.trim().toLowerCase());
+            arabicName!.trim().toLowerCase() == otherName.trim().toLowerCase());
   }
 }

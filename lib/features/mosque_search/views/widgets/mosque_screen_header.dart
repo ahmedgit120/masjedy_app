@@ -14,7 +14,6 @@ class MosqueScreenHeader extends StatelessWidget {
         color: AppColor.appBarTextColor,
         fontSize: 22.sp,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
       ),
     );
   }

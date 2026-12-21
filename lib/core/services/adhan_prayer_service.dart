@@ -85,13 +85,33 @@ class AdhanPrayerService {
       settings: settings,
       isRamadan: isRamadan(resolvedDate),
     );
+    final prayerTimes = PrayerTimes(
+      coordinates: Coordinates(latitude, longitude),
+      date: resolvedDate,
+      calculationParameters: params,
+      precision: true,
+    );
+    // Reject a broken local result (polar edge cases, extreme
+    // adjustments) instead of displaying/scheduling nonsense times.
+    // Instants are compared, so a post-midnight Isha is naturally
+    // after Maghrib here.
+    final instants = [
+      prayerTimes.fajr,
+      prayerTimes.sunrise,
+      prayerTimes.dhuhr,
+      prayerTimes.asr,
+      prayerTimes.maghrib,
+      prayerTimes.isha,
+    ];
+    for (var i = 1; i < instants.length; i++) {
+      if (!instants[i].isAfter(instants[i - 1])) {
+        throw StateError(
+          'Local prayer calculation produced non-chronological times',
+        );
+      }
+    }
     return PrayerCalculationResult(
-      prayerTimes: PrayerTimes(
-        coordinates: Coordinates(latitude, longitude),
-        date: resolvedDate,
-        calculationParameters: params,
-        precision: true,
-      ),
+      prayerTimes: prayerTimes,
       ianaTimezone: resolvedTimezone,
       countryCode: countryCode.toUpperCase(),
       methodId: option.id,

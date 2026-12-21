@@ -63,7 +63,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 16.sp, color: AppColor.primaryColor),
+        Icon(icon, size: 16.sp, color: AppColor.primaryColor1),
         SizedBox(width: 8.w),
         Text(
           title,

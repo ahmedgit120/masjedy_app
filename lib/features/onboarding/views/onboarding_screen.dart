@@ -7,8 +7,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/data/cities_data.dart';
 import 'package:mosques_app/core/routing/routes.dart';
-import 'package:mosques_app/core/services/location_service.dart';
-import 'package:mosques_app/core/services/notification_service.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_state.dart';
 
@@ -27,13 +25,15 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<OnboardingCubit, OnboardingState>(
-      listener: (context, state) async {
+      listener: (context, state) {
         if (state is OnboardingDone) {
-          await LocationService.requestPermission();
-          await NotificationService.instance.init();
-          if (context.mounted) {
-            Navigator.of(context).pushReplacementNamed(Routes.bottomNavScreen);
-          }
+          // No permission request here: a manual-city user must not
+          // be asked for location at all, and for GPS users the
+          // HomeCubit permission gate is the single place that asks
+          // (asking here too meant a duplicate prompt). Notification
+          // init likewise belongs to app startup / first schedule,
+          // and must never block navigation if it fails.
+          Navigator.of(context).pushReplacementNamed(Routes.bottomNavScreen);
         }
       },
       builder: (context, state) {

@@ -275,6 +275,11 @@ class PrayerMethodMapper {
   }) {
     final option = resolve(countryCode, settings);
     final params = option.parameters();
+    // Inside the polar circle sunrise/sunset may not occur for weeks;
+    // without a resolution strategy adhan_dart returns invalid times.
+    // AqrabBalad (nearest latitude where the sun rises/sets) keeps
+    // the actual date and season. No effect outside polar regions.
+    params.polarCircleResolution = PolarCircleResolution.aqrabBalad;
     params.madhab = resolveMadhab(countryCode, settings);
     params.highLatitudeRule = resolveHighLatitudeRule(latitude, settings);
     if (option.id == 'ummAlQura' && isRamadan) {

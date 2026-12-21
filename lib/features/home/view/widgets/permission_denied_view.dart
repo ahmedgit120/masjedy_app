@@ -15,6 +15,7 @@ class PermissionDeniedView extends StatelessWidget {
   final bool permanentlyDenied;
   final VoidCallback onRetry;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onPickCity;
 
   const PermissionDeniedView({
     super.key,
@@ -22,6 +23,7 @@ class PermissionDeniedView extends StatelessWidget {
     this.permanentlyDenied = false,
     required this.onRetry,
     required this.onOpenSettings,
+    this.onPickCity,
   });
 
   @override
@@ -35,6 +37,8 @@ class PermissionDeniedView extends StatelessWidget {
       retryLabel: permanentlyDenied
           ? 'permission_denied_open_settings'.tr()
           : 'permission_denied_action'.tr(),
+      onSecondary: onPickCity,
+      secondaryLabel: 'pick_city_manually'.tr(),
     );
   }
 }

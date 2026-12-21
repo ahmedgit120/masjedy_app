@@ -149,15 +149,55 @@ class NotificationHorizonPolicy {
   int get maxPending => kMaxPrayers * (atTimeDays + preAlertDays);
 }
 
-/// Notification IDs (deterministic per day index and prayer order).
-/// Bases are spaced for the 30-day Android horizon (180 IDs per kind)
-/// with no overlap between kinds. Legacy IDs (pre 100-129, at-time
-/// 200-229, azan 300-305 from the old 5-day scheme) are cancelled
-/// once during migration.
+/// Legacy relative-day notification IDs. The old scheme assigned
+/// `base + dayIndex * kMaxPrayers + prayerIndex`, where dayIndex was
+/// relative to the day the horizon was (re)scheduled: the same ID
+/// meant a different calendar day after every roll-forward, so each
+/// new day invalidated every stored signature and recreated the
+/// whole horizon. These bases are kept ONLY so pending notifications
+/// from that scheme (and the even older pre 100-129 / at-time
+/// 200-229 / azan 300-305 5-day scheme) are recognised as ours and
+/// cancelled during migration. Never schedule with them again.
 const kPreAlertBaseId = 1000;
 const kAtTimeBaseId = 2000;
 const kMaxPrayers = 6;
 const kMaxHorizonDays = 30;
+
+/// Absolute epoch-day notification IDs (current scheme).
+///
+/// `id = kNotificationIdBase + epochDay * 12 + slot`, where epochDay
+/// is whole days since 1970-01-01 for the prayer's calendar date in
+/// the prayer location's timezone, and slot is prayerIndex (0-5) for
+/// the at-time notification or prayerIndex + 6 for its pre-alert.
+/// The same prayer on the same calendar date therefore keeps the
+/// same ID no matter which day the horizon is rolled forward from,
+/// and different dates/prayers/kinds can never collide. IDs stay
+/// far inside the signed 32-bit range Android requires
+/// (epochDay ~21000 in 2027 gives ids around 1.25M).
+const kNotificationIdBase = 1000000;
+const kNotificationSlotsPerDay = 2 * kMaxPrayers;
+
+/// Whole days from 1970-01-01 to the given calendar date.
+int epochDayForDate(int year, int month, int day) =>
+    DateTime.utc(year, month, day).difference(DateTime.utc(1970)).inDays;
+
+/// Absolute notification ID for one prayer on one calendar date.
+int notificationIdForEpochDay({
+  required int epochDay,
+  required int prayerIndex,
+  required bool isPreAlert,
+}) {
+  assert(epochDay >= 0);
+  assert(prayerIndex >= 0 && prayerIndex < kMaxPrayers);
+  return kNotificationIdBase +
+      epochDay * kNotificationSlotsPerDay +
+      (isPreAlert ? kMaxPrayers : 0) +
+      prayerIndex;
+}
+
+/// True for IDs in the current epoch-day scheme.
+bool isEpochDayNotificationId(int id) =>
+    id >= kNotificationIdBase && id <= 0x7fffffff;
 
 /// Canonical scheduling order; IDs are assigned in this order every time,
 /// regardless of map iteration order at call sites.

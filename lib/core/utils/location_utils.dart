@@ -32,7 +32,10 @@ class LocationUtils {
             cos(_deg2rad(lat2)) *
             sin(dLon / 2) *
             sin(dLon / 2);
-    return r * 2 * atan2(sqrt(a), sqrt(1 - a));
+    // Clamp: floating point can push `a` past 1 near antipodal points,
+    // which would make sqrt(1 - a) NaN.
+    final clamped = a.clamp(0.0, 1.0);
+    return r * 2 * atan2(sqrt(clamped), sqrt(1 - clamped));
   }
 
   static double _deg2rad(double deg) => deg * (pi / 180);

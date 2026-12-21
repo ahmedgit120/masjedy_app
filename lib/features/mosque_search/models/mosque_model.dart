@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'mosque_image.dart';
+import 'osm_links.dart';
 
 /// Provider-neutral mosque model. Data comes from OpenStreetMap via
 /// Overpass; photos (when present) are freely licensed Wikimedia
@@ -44,6 +45,54 @@ class MosqueModel {
     this.image,
   });
 
+  static const int maxNameLength = 120;
+  static const int maxAddressLength = 240;
+  static const int maxTagLength = 200;
+  static const int maxAmenities = 10;
+
+  /// Coordinates must be finite and inside the valid WGS84 range;
+  /// anything else from Overpass/cache is corrupt or hostile.
+  static bool isValidCoordinates(double? lat, double? lng) =>
+      lat != null &&
+      lng != null &&
+      lat.isFinite &&
+      lng.isFinite &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180;
+
+  static String truncateText(String value, int max) {
+    final trimmed = value.trim();
+    return trimmed.length <= max ? trimmed : trimmed.substring(0, max);
+  }
+
+  static String? truncateNullable(Object? value, int max) {
+    if (value is! String) return null;
+    final trimmed = truncateText(value, max);
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static List<String> sanitizeAmenities(Object? value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<String>()
+        .map((e) => truncateText(e, 60))
+        .where((e) => e.isNotEmpty)
+        .take(maxAmenities)
+        .toList();
+  }
+
+  static double sanitizeDistance(Object? value) {
+    final d = value is num ? value.toDouble() : 0.0;
+    return (d.isFinite && d >= 0) ? d : 0;
+  }
+
+  static double sanitizeBearing(Object? value) {
+    final b = value is num ? value.toDouble() : 0.0;
+    return b.isFinite ? b % 360 : 0;
+  }
+
   String? get imageUrl => image?.url;
 
   String get distanceLabel {
@@ -54,9 +103,14 @@ class MosqueModel {
   /// Compass point key (translation key) for [bearingDegrees].
   String get bearingLabelKey {
     const keys = [
-      'direction_north', 'direction_northeast', 'direction_east',
-      'direction_southeast', 'direction_south', 'direction_southwest',
-      'direction_west', 'direction_northwest',
+      'direction_north',
+      'direction_northeast',
+      'direction_east',
+      'direction_southeast',
+      'direction_south',
+      'direction_southwest',
+      'direction_west',
+      'direction_northwest',
     ];
     final index = ((bearingDegrees % 360) / 45).round() % 8;
     return keys[index];
@@ -88,50 +142,59 @@ class MosqueModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'arabicName': arabicName,
-        'address': address,
-        'distanceMeters': distanceMeters,
-        'bearingDegrees': bearingDegrees,
-        'amenities': amenities,
-        'lat': lat,
-        'lng': lng,
-        'osmType': osmType,
-        'osmId': osmId,
-        'openingHours': openingHours,
-        'phoneNumber': phoneNumber,
-        'website': website,
-        'image': image?.toJson(),
-      };
+    'id': id,
+    'name': name,
+    'arabicName': arabicName,
+    'address': address,
+    'distanceMeters': distanceMeters,
+    'bearingDegrees': bearingDegrees,
+    'amenities': amenities,
+    'lat': lat,
+    'lng': lng,
+    'osmType': osmType,
+    'osmId': osmId,
+    'openingHours': openingHours,
+    'phoneNumber': phoneNumber,
+    'website': website,
+    'image': image?.toJson(),
+  };
 
   /// Reads both the current cache format and legacy Google Places-era
   /// cache entries (photo references are dropped, never reused).
   factory MosqueModel.fromCache(Map<String, dynamic> json) {
-    final lat = (json['lat'] as num).toDouble();
-    final lng = (json['lng'] as num).toDouble();
-    final name = json['name'] as String? ?? 'Mosque';
-    final rawId = json['id'] as String? ?? '';
+    final lat = (json['lat'] as num?)?.toDouble();
+    final lng = (json['lng'] as num?)?.toDouble();
+    if (!isValidCoordinates(lat, lng)) {
+      throw const FormatException('Cached mosque has invalid coordinates');
+    }
+    final name = truncateNullable(json['name'], maxNameLength) ?? 'Mosque';
+    final rawId = json['id'] is String ? json['id'] as String : '';
     final imageJson = json['image'];
     return MosqueModel(
-      id: rawId.startsWith('osm:') || rawId.startsWith('legacy:')
+      id:
+          (rawId.startsWith('osm:') || rawId.startsWith('legacy:')) &&
+              rawId.length <= 200
           ? rawId
-          : legacyId(name: name, lat: lat, lng: lng),
+          : legacyId(name: name, lat: lat!, lng: lng!),
       name: name,
-      arabicName: json['arabicName'] as String?,
-      address: json['address'] as String? ?? '',
-      distanceMeters: (json['distanceMeters'] as num?)?.toDouble() ?? 0,
-      bearingDegrees: (json['bearingDegrees'] as num?)?.toDouble() ?? 0,
-      amenities: List<String>.from(json['amenities'] as List? ?? const []),
-      lat: lat,
-      lng: lng,
-      osmType: json['osmType'] as String?,
+      arabicName: truncateNullable(json['arabicName'], maxNameLength),
+      address: truncateNullable(json['address'], maxAddressLength) ?? '',
+      distanceMeters: sanitizeDistance(json['distanceMeters']),
+      bearingDegrees: sanitizeBearing(json['bearingDegrees']),
+      amenities: sanitizeAmenities(json['amenities']),
+      lat: lat!,
+      lng: lng!,
+      osmType: truncateNullable(json['osmType'], 20),
       osmId: (json['osmId'] as num?)?.toInt(),
-      openingHours: json['openingHours'] as String?,
-      phoneNumber: json['phoneNumber'] as String?,
-      website: json['website'] as String?,
+      openingHours: truncateNullable(json['openingHours'], 120),
+      phoneNumber: OsmLinks.sanitizePhone(
+        json['phoneNumber'] is String ? json['phoneNumber'] as String : null,
+      ),
+      website: OsmLinks.sanitizeWebsite(
+        json['website'] is String ? json['website'] as String : null,
+      )?.toString(),
       image: imageJson is Map
-          ? MosqueImage.fromJson(Map<String, dynamic>.from(imageJson))
+          ? MosqueImage.tryFromJson(Map<String, dynamic>.from(imageJson))
           : null,
     );
   }
@@ -144,42 +207,61 @@ class MosqueModel {
     required double userLng,
   }) {
     final center = element['center'] as Map<String, dynamic>?;
-    final lat = (element['lat'] as num?)?.toDouble() ??
+    final lat =
+        (element['lat'] as num?)?.toDouble() ??
         (center?['lat'] as num?)?.toDouble();
-    final lng = (element['lon'] as num?)?.toDouble() ??
+    final lng =
+        (element['lon'] as num?)?.toDouble() ??
         (center?['lon'] as num?)?.toDouble();
-    if (lat == null || lng == null) return null;
+    if (!isValidCoordinates(lat, lng)) return null;
+    final mLat = lat!;
+    final mLng = lng!;
 
     final tags = Map<String, dynamic>.from(
       (element['tags'] as Map?) ?? const {},
     );
-    String? tag(String key) {
-      final v = tags[key]?.toString().trim();
-      return (v == null || v.isEmpty) ? null : v;
+    String? tag(String key, [int max = maxTagLength]) {
+      final raw = tags[key];
+      if (raw is! String && raw is! num) return null;
+      final v = truncateText(raw.toString(), max);
+      return v.isEmpty ? null : v;
     }
 
-    final arabicName = tag('name:ar');
-    final name = arabicName ?? tag('name') ?? tag('name:en') ?? 'Mosque';
-    final type = element['type'] as String? ?? 'node';
+    final arabicName = tag('name:ar', maxNameLength);
+    final name =
+        arabicName ??
+        tag('name', maxNameLength) ??
+        tag('name:en', maxNameLength) ??
+        'Mosque';
+    final rawType = element['type'] as String? ?? 'node';
+    final type = const {'node', 'way', 'relation'}.contains(rawType)
+        ? rawType
+        : 'node';
     final osmId = (element['id'] as num?)?.toInt();
 
     return MosqueModel(
       id: osmId != null
           ? 'osm:$type/$osmId'
-          : legacyId(name: name, lat: lat, lng: lng),
+          : legacyId(name: name, lat: mLat, lng: mLng),
       name: name,
       arabicName: arabicName,
-      address: _addressFromTags(tag),
-      distanceMeters: haversineMeters(userLat, userLng, lat, lng),
-      bearingDegrees: initialBearingDegrees(userLat, userLng, lat, lng),
+      address: truncateText(_addressFromTags(tag), maxAddressLength),
+      distanceMeters: haversineMeters(userLat, userLng, mLat, mLng),
+      bearingDegrees: initialBearingDegrees(userLat, userLng, mLat, mLng),
       amenities: _amenitiesFromTags(tag),
-      lat: lat,
-      lng: lng,
+      lat: mLat,
+      lng: mLng,
       osmType: type,
       osmId: osmId,
-      openingHours: tag('opening_hours'),
-      phoneNumber: tag('phone') ?? tag('contact:phone'),
-      website: tag('website') ?? tag('contact:website'),
+      openingHours: tag('opening_hours', 120),
+      phoneNumber: OsmLinks.sanitizePhone(
+        tag('phone', OsmLinks.maxPhoneLength) ??
+            tag('contact:phone', OsmLinks.maxPhoneLength),
+      ),
+      website: OsmLinks.sanitizeWebsite(
+        tag('website', OsmLinks.maxWebsiteLength) ??
+            tag('contact:website', OsmLinks.maxWebsiteLength),
+      )?.toString(),
     );
   }
 
@@ -188,9 +270,10 @@ class MosqueModel {
     if (full != null) return full;
     final parts = <String>[
       if (tag('addr:street') != null)
-        [tag('addr:street'), tag('addr:housenumber')]
-            .whereType<String>()
-            .join(' '),
+        [
+          tag('addr:street'),
+          tag('addr:housenumber'),
+        ].whereType<String>().join(' '),
       if (tag('addr:neighbourhood') != null) tag('addr:neighbourhood')!,
       if (tag('addr:district') != null) tag('addr:district')!,
       if (tag('addr:suburb') != null) tag('addr:suburb')!,
@@ -216,7 +299,10 @@ class MosqueModel {
     required double lat,
     required double lng,
   }) {
-    final normalized = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final normalized = name.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
     return 'legacy:${lat.toStringAsFixed(5)},${lng.toStringAsFixed(5)}:$normalized';
   }
 
@@ -229,7 +315,8 @@ class MosqueModel {
     const earthRadius = 6371000.0;
     final dLat = _rad(lat2 - lat1);
     final dLng = _rad(lng2 - lng1);
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(_rad(lat1)) *
             math.cos(_rad(lat2)) *
             math.sin(dLng / 2) *
@@ -245,7 +332,8 @@ class MosqueModel {
   ) {
     final dLng = _rad(lng2 - lng1);
     final y = math.sin(dLng) * math.cos(_rad(lat2));
-    final x = math.cos(_rad(lat1)) * math.sin(_rad(lat2)) -
+    final x =
+        math.cos(_rad(lat1)) * math.sin(_rad(lat2)) -
         math.sin(_rad(lat1)) * math.cos(_rad(lat2)) * math.cos(dLng);
     return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
   }

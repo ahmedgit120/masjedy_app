@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
   Future<Position> getCurrentLocation() async {
-    if (kDebugMode) debugPrint('[Loc] A — isLocationServiceEnabled?');
+    AppLogger.log('[Loc] A — isLocationServiceEnabled?');
     final serviceEnabled = await Geolocator.isLocationServiceEnabled().timeout(
       const Duration(seconds: 5),
     );
-    if (kDebugMode) debugPrint('[Loc] B — serviceEnabled=$serviceEnabled');
+    AppLogger.log('[Loc] B — serviceEnabled=$serviceEnabled');
     if (!serviceEnabled) {
       throw Exception(
         'Location services are disabled. '
@@ -15,11 +16,11 @@ class LocationService {
       );
     }
 
-    if (kDebugMode) debugPrint('[Loc] C — checkPermission');
+    AppLogger.log('[Loc] C — checkPermission');
     final permission = await Geolocator.checkPermission().timeout(
       const Duration(seconds: 5),
     );
-    if (kDebugMode) debugPrint('[Loc] D — permission=$permission');
+    AppLogger.log('[Loc] D — permission=$permission');
 
     // Only guard; permission requesting belongs to HomeCubit / the caller.
     if (permission == LocationPermission.denied ||
@@ -31,7 +32,7 @@ class LocationService {
     }
 
     if (kDebugMode) {
-      debugPrint('[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)');
+      AppLogger.log('[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)');
     }
     final pos =
         await Geolocator.getCurrentPosition(
@@ -47,7 +48,7 @@ class LocationService {
         );
     if (kDebugMode) {
       // Never log exact coordinates, even in debug builds.
-      debugPrint('[Loc] F — position received (accuracy=${pos.accuracy}m)');
+      AppLogger.log('[Loc] F — position received (accuracy=${pos.accuracy}m)');
     }
     return pos;
   }

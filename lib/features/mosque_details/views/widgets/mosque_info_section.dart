@@ -47,10 +47,7 @@ class _ExtraChipsRow extends StatelessWidget {
             color: AppColor.primaryColor1,
           ),
         for (final amenity in mosque.amenities)
-          _GlassBadge(
-            label: amenity.tr(),
-            color: AppColor.onSurfaceVariant,
-          ),
+          _GlassBadge(label: amenity.tr(), color: AppColor.onSurfaceVariant),
       ],
     );
   }
@@ -79,9 +76,14 @@ class _StatChipsRow extends StatelessWidget {
 
   String _bearingKey(double degrees) {
     const keys = [
-      'direction_north', 'direction_northeast', 'direction_east',
-      'direction_southeast', 'direction_south', 'direction_southwest',
-      'direction_west', 'direction_northwest',
+      'direction_north',
+      'direction_northeast',
+      'direction_east',
+      'direction_southeast',
+      'direction_south',
+      'direction_southwest',
+      'direction_west',
+      'direction_northwest',
     ];
     return keys[((degrees % 360) / 45).round() % 8];
   }
@@ -146,7 +148,7 @@ class _StatChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14.sp, color: AppColor.primaryColor),
+          Icon(icon, size: 14.sp, color: AppColor.primaryColor1),
           SizedBox(width: 5.w),
           Text(
             label,

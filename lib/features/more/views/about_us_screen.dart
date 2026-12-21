@@ -14,7 +14,7 @@ class AboutUsScreen extends StatelessWidget {
       backgroundColor: AppColor.surfaceDim,
       appBar: AppBar(
         title: Text('about_app'.tr(), style: AppStyle.semiBold18),
-        backgroundColor: AppColor.appBarColor,
+        backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
           icon: Icon(

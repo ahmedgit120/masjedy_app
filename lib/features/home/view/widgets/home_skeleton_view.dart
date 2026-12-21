@@ -54,10 +54,7 @@ class HomeSkeletonView extends StatelessWidget {
               // Sunrise / Sunset cards
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _SunCardSkeleton(),
-                  _SunCardSkeleton(),
-                ],
+                children: [_SunCardSkeleton(), _SunCardSkeleton()],
               ),
               SizedBox(height: 16.h),
 

@@ -11,7 +11,11 @@ class AppPreferences {
 
   static Future<double?> getDouble(String key) async {
     _cachedPrefs ??= await SharedPreferences.getInstance();
-    return _prefs.getDouble(key);
+    try {
+      return _prefs.getDouble(key);
+    } catch (_) {
+      return null; // corrupt/wrong-type stored value
+    }
   }
 
   static Future<void> saveString(String key, String value) async {
@@ -21,7 +25,11 @@ class AppPreferences {
 
   static Future<String?> getString(String key) async {
     _cachedPrefs ??= await SharedPreferences.getInstance();
-    return _prefs.getString(key);
+    try {
+      return _prefs.getString(key);
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> saveBool(String key, {required bool value}) async {
@@ -31,7 +39,11 @@ class AppPreferences {
 
   static Future<bool?> getBool(String key) async {
     _cachedPrefs ??= await SharedPreferences.getInstance();
-    return _prefs.getBool(key);
+    try {
+      return _prefs.getBool(key);
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> remove(String key) async {

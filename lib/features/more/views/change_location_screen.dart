@@ -196,6 +196,27 @@ class _Body extends StatelessWidget {
                             ),
                           ),
                   ),
+                  SizedBox(height: 12.h),
+
+                  // Explicit return to GPS after a manual city.
+                  OutlinedButton.icon(
+                    onPressed: isSaving ? null : () => cubit.skipWithGps(),
+                    icon: const Icon(Icons.my_location_rounded),
+                    label: Text(
+                      'use_current_location'.tr(),
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                  ),
                   SizedBox(height: 24.h),
                 ],
               ),

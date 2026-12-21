@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -7,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
 import 'package:mosques_app/core/routing/routes.dart';
+import 'package:mosques_app/core/services/delete_my_data_service.dart';
 import 'package:mosques_app/core/utils/app_shared_preferences.dart';
 import 'package:mosques_app/features/more/viewmodels/azan_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/azan_state.dart';
@@ -22,7 +22,6 @@ class MoreScreen extends StatelessWidget {
       create: (_) => AzanCubit(),
       child: Scaffold(
         backgroundColor: AppColor.surfaceDim,
-        extendBodyBehindAppBar: true,
         appBar: AppBar(
           automaticallyImplyLeading: false,
           title: Text(
@@ -32,36 +31,20 @@ class MoreScreen extends StatelessWidget {
               fontSize: 24.sp,
               fontWeight: FontWeight.w700,
               fontFamily: 'IBMPlexSansArabic',
-              letterSpacing: -0.5,
             ),
           ),
           centerTitle: true,
-          backgroundColor: AppColor.appBarColor.withValues(alpha: 0.8),
+          backgroundColor: AppColor.surfaceDim,
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          flexibleSpace: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColor.appBarColor.withValues(alpha: 0.8),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      blurRadius: 40,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ),
         body: Container(
           decoration: const BoxDecoration(
             gradient: RadialGradient(
               center: Alignment(0, -0.3),
               radius: 1.2,
-              colors: [Color(0xFF192120), AppColor.surfaceDim],
+              colors: [AppColor.surfaceDim, AppColor.surfaceDim],
             ),
           ),
           child: SafeArea(
@@ -100,7 +83,6 @@ class _HeaderSection extends StatelessWidget {
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 32.sp,
             fontWeight: FontWeight.w800,
-            letterSpacing: -1.5,
             color: AppColor.onSurface,
             height: 1.1,
           ),
@@ -130,7 +112,6 @@ class _SectionLabel extends StatelessWidget {
           color: AppColor.secondaryColor,
           fontSize: 11.sp,
           fontWeight: FontWeight.w700,
-          letterSpacing: 2.0,
         ),
       ),
     );
@@ -522,6 +503,18 @@ class _HelpInfoGroup extends StatelessWidget {
             ),
             _DividerLine(),
             _SettingsRow(
+              icon: Icons.delete_forever_outlined,
+              title: 'delete_my_data'.tr(),
+              iconColor: Colors.redAccent,
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppColor.outlineVariant,
+                size: 20.sp,
+              ),
+              onTap: () => _confirmDeleteMyData(context),
+            ),
+            _DividerLine(),
+            _SettingsRow(
               icon: Icons.policy_outlined,
               title: 'privacy_policy'.tr(),
               iconColor: AppColor.accentTeal,
@@ -557,11 +550,15 @@ class _VersionFooterState extends State<_VersionFooter> {
   }
 
   Future<void> _loadVersion() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    if (mounted) {
-      setState(() {
-        _versionString = 'v${packageInfo.version}';
-      });
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _versionString = 'v${packageInfo.version}';
+        });
+      }
+    } catch (_) {
+      // Version footer is cosmetic; never crash settings over it.
     }
   }
 
@@ -575,7 +572,6 @@ class _VersionFooterState extends State<_VersionFooter> {
             color: AppColor.onSurfaceVariant.withValues(alpha: 0.6),
             fontSize: 11.sp,
             fontWeight: FontWeight.w500,
-            letterSpacing: 2.5,
           ),
         ),
         SizedBox(height: 4.h),
@@ -661,4 +657,32 @@ class _AzanSwitch extends StatelessWidget {
       ),
     );
   }
+}
+
+
+Future<void> _confirmDeleteMyData(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('delete_my_data'.tr()),
+      content: Text('delete_my_data_body'.tr()),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text('cancel'.tr()),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text('delete_my_data_confirm'.tr()),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  await DeleteMyDataService.deleteAll();
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text('delete_my_data_done'.tr())));
 }

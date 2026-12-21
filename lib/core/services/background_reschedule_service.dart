@@ -1,4 +1,3 @@
-import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -13,6 +12,8 @@ import 'adhan_prayer_service.dart';
 import 'app_logger.dart';
 import 'initialization_guard.dart';
 import 'notification_service.dart';
+import 'prayer_cache_service.dart';
+import '../../features/home/model/prayer_method_mapper.dart';
 import 'prayer_notification_config.dart';
 import 'prayer_settings_service.dart';
 import 'timezone_service.dart';
@@ -38,7 +39,6 @@ void rescheduleCallbackDispatcher() {
         error: e.toString(),
         stackTrace: st,
       );
-      dev.log('[BackgroundReschedule] FAILED: $e', error: e, stackTrace: st);
       return false;
     }
   });
@@ -90,6 +90,34 @@ class BackgroundRescheduleService {
   /// Manually picked cities never expire.
   static const Duration maxLocationAge = Duration(days: 7);
 
+  /// Moving further than this from the cached GPS location means the
+  /// cached country (and therefore the official calculation method)
+  /// can no longer be trusted: it is dropped and re-geocoded.
+  static const double countryReResolveDistanceKm = 10;
+
+  /// Pure country decision for background maintenance
+  /// (unit-testable). Rules:
+  /// - A manually picked city keeps its user-chosen country; GPS
+  ///   geocoding must never override it.
+  /// - A successful geocode wins.
+  /// - After travelling, a failed geocode yields '' (unknown ->
+  ///   global default method), NEVER the previous place's country:
+  ///   pinning the old official method to a new country is a silent
+  ///   wrong answer, while '' is retried on the next run.
+  /// - Without travel, a failed geocode keeps the cached country,
+  ///   which still describes the same place.
+  static String resolveCountryForBackground({
+    required String cachedCountry,
+    required String geocodedCountry,
+    required bool movedFar,
+    required bool manual,
+  }) {
+    if (manual) return cachedCountry;
+    if (geocodedCountry.isNotEmpty) return geocodedCountry;
+    if (movedFar) return '';
+    return cachedCountry;
+  }
+
   static Future<void> registerTasks() async {
     if (!InitializationGuard.tryInit('BackgroundRescheduleService')) {
       return;
@@ -124,25 +152,48 @@ class BackgroundRescheduleService {
     }
   }
 
+  /// Caches a location for background scheduling.
+  ///
+  /// [manual] is tri-state: pass true/false only for an explicit user
+  /// choice (picked city vs GPS mode). Omitting it preserves the stored
+  /// flag — previously every cache write reset it to false, so a
+  /// manually picked city was silently overridden by GPS maintenance.
+  /// Rounds a coordinate to 4 decimal places (~11 m). Prayer times
+  /// do not change at that precision, and the stored location is
+  /// not a precise GPS trace of the user's home.
+  static double roundCoordinate(double value) =>
+      (value * 10000).roundToDouble() / 10000;
+
   static Future<void> cacheLastLocation(
     double lat,
     double lng, {
-    bool manual = false,
+    bool? manual,
   }) async {
+    if (!isValidCoordinate(lat, lng)) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(prefsLat, lat);
-      await prefs.setDouble(prefsLng, lng);
+      await prefs.setDouble(prefsLat, roundCoordinate(lat));
+      await prefs.setDouble(prefsLng, roundCoordinate(lng));
       await prefs.setInt(
         prefsLocationSavedAt,
         DateTime.now().millisecondsSinceEpoch,
       );
-      await prefs.setBool(prefsLocationManual, manual);
+      if (manual != null) {
+        await prefs.setBool(prefsLocationManual, manual);
+      }
       await prefs.setBool(prefsLocationStale, false);
     } catch (e) {
       AppLogger.exception('cacheLastLocation', e);
     }
   }
+
+  static bool isValidCoordinate(double lat, double lng) =>
+      lat.isFinite &&
+      lng.isFinite &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180;
 
   /// Public entry used after settings/location changes in the foreground.
   static Future<bool> rescheduleNow() => _rescheduleAll();
@@ -154,6 +205,7 @@ class BackgroundRescheduleService {
       await NotificationService.instance.init();
 
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       var lat = prefs.getDouble(prefsLat);
       var lng = prefs.getDouble(prefsLng);
       final manual = prefs.getBool(prefsLocationManual) ?? false;
@@ -163,8 +215,15 @@ class BackgroundRescheduleService {
           : DateTime.now().difference(
               DateTime.fromMillisecondsSinceEpoch(savedAt),
             );
+      if (lat != null && lng != null && !isValidCoordinate(lat, lng)) {
+        lat = null;
+        lng = null;
+      }
+      // Negative age (device clock moved backwards) is not trustworthy.
       final stale =
-          !manual && (age == null || age > maxLocationAge) && lat != null;
+          !manual &&
+          (age == null || age.isNegative || age > maxLocationAge) &&
+          lat != null;
 
       // Travel detection: a GPS-derived location is re-checked with a
       // fresh low-accuracy fix on every maintenance run, so flying to
@@ -176,6 +235,8 @@ class BackgroundRescheduleService {
       // [maxLocationAge], rather than adhan-ing for a city the user
       // may have left. Note the pre-scheduled horizon (30d Android /
       // 8d iOS) keeps firing regardless of this maintenance.
+      var freshFix = false;
+      var movedFar = false;
       if (!manual) {
         try {
           final pos = await Geolocator.getCurrentPosition(
@@ -184,38 +245,81 @@ class BackgroundRescheduleService {
               timeLimit: Duration(seconds: 8),
             ),
           );
+          if (pos.accuracy > 5000 ||
+              DateTime.now().difference(pos.timestamp) >
+                  const Duration(hours: 1)) {
+            throw Exception('Background fix too inaccurate or stale');
+          }
           final movedKm = (lat == null || lng == null)
               ? double.infinity
               : _distanceKm(lat, lng, pos.latitude, pos.longitude);
-          lat = pos.latitude;
-          lng = pos.longitude;
-          await cacheLastLocation(lat, lng);
-          if (movedKm > 25) {
-            // New place may be a new country: drop the cached one so
-            // the method is re-resolved on next foreground load;
-            // until then '' (MWL) is safer than a wrong official
-            // method.
+          movedFar = movedKm > countryReResolveDistanceKm;
+          if (movedFar) {
+            // New place may be a new country. Drop the cached country
+            // BEFORE caching the new coordinates: if the process dies
+            // between the two writes, the next run must see "new
+            // place, unknown country" (and re-geocode), not "new
+            // place, previous country's official method" pinned
+            // forever because the move then looks like ~0 km.
             await prefs.remove(LocationUtils.countryCodePrefsKey);
           }
+          lat = pos.latitude;
+          lng = pos.longitude;
+          freshFix = true;
+          await cacheLastLocation(lat, lng, manual: false);
         } catch (e) {
           if (lat == null || lng == null) {
-            dev.log('[BackgroundReschedule] No location: $e');
+            AppLogger.exception('BackgroundReschedule.noLocation', e);
             return false;
           }
           if (stale) {
             await prefs.setBool(prefsLocationStale, true);
-            dev.log('[BackgroundReschedule] Location stale, skipping: $e');
+            AppLogger.exception('BackgroundReschedule.staleLocation', e);
             return false;
           }
-          dev.log('[BackgroundReschedule] Fresh fix failed, using cache: $e');
+          AppLogger.exception('BackgroundReschedule.usingCachedLocation', e);
         }
       } else if (lat == null || lng == null) {
-        dev.log('[BackgroundReschedule] Manual location missing');
+        AppLogger.exception(
+          'BackgroundReschedule.manualLocationMissing',
+          'manual mode with no cached coordinates',
+        );
         return false;
       }
 
-      final countryCode =
+      var countryCode =
           prefs.getString(LocationUtils.countryCodePrefsKey) ?? '';
+      if (!manual && freshFix && (movedFar || countryCode.isEmpty)) {
+        // Re-resolve the country here in maintenance instead of
+        // waiting for a foreground load that may not happen for
+        // days. Also retries while the country is unknown, so a
+        // failed geocode after travel does not pin ''/MWL forever —
+        // and, via resolveCountryForBackground, never resurrects
+        // the previous place's country/method either.
+        var geocoded = '';
+        try {
+          geocoded = await LocationUtils.getCountryCode(
+            lat,
+            lng,
+            forceRefresh: true,
+          );
+        } catch (e) {
+          AppLogger.exception('BackgroundReschedule.geocode', e);
+        }
+        countryCode = resolveCountryForBackground(
+          cachedCountry: countryCode,
+          geocodedCountry: geocoded,
+          movedFar: movedFar,
+          manual: manual,
+        );
+        if (countryCode.isEmpty) {
+          // Make sure no stale country remains cached to be read
+          // back as if it described this place on the next run.
+          await prefs.remove(LocationUtils.countryCodePrefsKey);
+        }
+        // On success LocationUtils has already cached the new
+        // country with its anchor coordinates.
+      }
       final ianaTimezone = TimezoneResolver.fromCoordinates(lat, lng);
       final azanEnabled = prefs.getBool(_prefsAzanKey) ?? false;
       final settings = await PrayerSettingsService.load(forceReload: true);
@@ -228,19 +332,38 @@ class BackgroundRescheduleService {
         settings: settings,
       );
 
+      // Preserve today's API-verified times: maintenance must not
+      // overwrite the silently-swapped displayed times with the local
+      // calculation, or adhan would disagree with the screen.
+      await _mergeApiVerifiedToday(
+        prayerDays,
+        latitude: lat,
+        longitude: lng,
+        countryCode: countryCode,
+        ianaTimezone: ianaTimezone,
+        settings: settings,
+      );
       await NotificationService.instance.schedulePrayerNotifications(
         prayerDays,
         azanEnabled: azanEnabled,
         ianaTimezone: ianaTimezone,
+        // Never request notification permission from a background
+        // isolate: the dialog cannot show and would burn the one shot.
+        requestPermission: false,
       );
+      final report = NotificationService.instance.lastScheduleReport;
       AppLogger.notifSchedule(
         'AllPrayers',
-        count: prayerDays.length * kMaxPrayers,
+        count: report?.desired ?? 0,
         timezone: ianaTimezone,
       );
-      return true;
+      return report != null && report.failed == 0 && report.desired > 0;
     } catch (e, st) {
-      dev.log('[BackgroundReschedule] Exception: $e', error: e, stackTrace: st);
+      AppLogger.bgTaskFailure(
+        'BackgroundReschedule',
+        error: e.toString(),
+        stackTrace: st,
+      );
       return false;
     }
   }
@@ -260,7 +383,56 @@ class BackgroundRescheduleService {
             math.cos(lat2 * math.pi / 180) *
             math.sin(dLng / 2) *
             math.sin(dLng / 2);
-    return 2 * r * math.asin(math.sqrt(a));
+    return 2 * r * math.asin(math.sqrt(a.clamp(0.0, 1.0)));
+  }
+
+  static Future<void> _mergeApiVerifiedToday(
+    List<Map<String, tz.TZDateTime>> prayerDays, {
+    required double latitude,
+    required double longitude,
+    required String countryCode,
+    required String ianaTimezone,
+    required PrayerSettings settings,
+  }) async {
+    if (prayerDays.isEmpty) return;
+    try {
+      final option = PrayerMethodMapper.resolve(countryCode, settings);
+      final cached = await PrayerCacheService.loadValidCachedPrayerTimes(
+        latitude: latitude,
+        longitude: longitude,
+        ianaTimezone: ianaTimezone,
+        methodId: option.id,
+        settingsKey: settings.cacheKeyFragment,
+      );
+      if (cached == null || cached.source != 'api-verification') return;
+      final location = tz.getLocation(ianaTimezone);
+      tz.TZDateTime at(String hhmm, {bool afterMaghrib = false}) {
+        final parts = hhmm.split(':');
+        var dt = tz.TZDateTime(
+          location,
+          cached.date.year,
+          cached.date.month,
+          cached.date.day,
+          int.parse(parts[0]),
+          int.parse(parts[1]),
+        );
+        if (afterMaghrib && !dt.isAfter(prayerDays.first['Maghrib']!)) {
+          dt = dt.add(const Duration(days: 1));
+        }
+        return dt;
+      }
+
+      prayerDays[0] = {
+        'Fajr': at(cached.fajr),
+        'Sunrise': at(cached.sunrise),
+        'Dhuhr': at(cached.dhuhr),
+        'Asr': at(cached.asr),
+        'Maghrib': at(cached.maghrib),
+        'Isha': at(cached.isha, afterMaghrib: true),
+      };
+    } catch (e) {
+      AppLogger.exception('BackgroundReschedule.mergeApiToday', e);
+    }
   }
 
   /// Builds [days] of notification maps (incl. Sunrise) by local

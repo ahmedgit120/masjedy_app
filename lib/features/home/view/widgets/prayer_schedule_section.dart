@@ -8,31 +8,19 @@ import 'package:mosques_app/core/extensions/time_format_helper.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 
 class PrayerScheduleSection extends StatelessWidget {
+  /// Real prayer rows in 24-hour "HH:mm" (TimeFormatHelper's input
+  /// contract). Null/empty renders only the header.
   final List<PrayerModel>? prayers;
 
   const PrayerScheduleSection({super.key, this.prayers});
-
-  // Computed inside build so .tr() runs after EasyLocalization is ready and
-  // reacts correctly to locale changes.
-  List<PrayerModel> _fallbackPrayers() => [
-    PrayerModel(name: 'fajr'.tr(), time: '05:22 AM', icon: Icons.wb_twilight),
-    PrayerModel(name: 'sunrise'.tr(), time: '06:54 AM', icon: Icons.wb_sunny),
-    PrayerModel(
-      name: 'dhuhr'.tr(),
-      time: '01:12 PM',
-      icon: Icons.wb_sunny,
-      isHighlighted: true,
-    ),
-    PrayerModel(name: 'asr'.tr(), time: '04:38 PM', icon: Icons.wb_sunny),
-    PrayerModel(name: 'maghrib'.tr(), time: '07:22 PM', icon: Icons.wb_twilight),
-    PrayerModel(name: 'isha'.tr(), time: '08:44 PM', icon: Icons.nights_stay),
-  ];
 
   @override
   Widget build(BuildContext context) {
     // Single watch here — one rebuild instead of six independent ones.
     final use24Hour = context.watch<TimeFormatCubit>().state.is24Hour;
-    final effectivePrayers = prayers ?? _fallbackPrayers();
+    // No fabricated fallback times: without real prayers the
+    // section renders nothing rather than plausible-looking lies.
+    final effectivePrayers = prayers ?? const <PrayerModel>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,7 +125,10 @@ class _PrayerRow extends StatelessWidget {
               ),
             ),
 
-            if (theme.showActiveDot) ...[const _ActiveDot(), SizedBox(width: 8.w)],
+            if (theme.showActiveDot) ...[
+              const _ActiveDot(),
+              SizedBox(width: 8.w),
+            ],
 
             Text(
               formattedTime,

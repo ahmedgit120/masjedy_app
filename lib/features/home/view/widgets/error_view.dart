@@ -28,7 +28,9 @@ class ErrorView extends StatelessWidget {
       iconColor: Colors.red,
       title: 'prayer_times_error'.tr(),
       message: message,
-      subtitle: statusCode != null ? '${'prayer_times_error_code'.tr()}$statusCode' : null,
+      subtitle: statusCode != null
+          ? '${'prayer_times_error_code'.tr()}$statusCode'
+          : null,
       onRetry: onRetry,
     );
   }

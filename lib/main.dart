@@ -17,6 +17,18 @@ import 'app_bloc_observer.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    AppLogger.exception(
+      'FlutterError',
+      details.exception,
+      stackTrace: details.stack,
+    );
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    AppLogger.exception('PlatformDispatcher', error, stackTrace: stack);
+    return true;
+  };
 
   // ════════════════════════════════════════════════════════════════════════
   // PHASE 1: Core Initialization (Order matters!)
@@ -33,7 +45,7 @@ void main() async {
 
     AppLogger.bgTaskComplete('Phase1a-Init', durationMs: 0);
   } catch (e, st) {
-    debugPrint('[Main] Phase 1a init failed: $e');
+    AppLogger.log('[Main] Phase 1a init failed: $e');
     AppLogger.exception('Phase1a-Init', e, stackTrace: st);
   }
 
@@ -45,26 +57,26 @@ void main() async {
   // PHASE 2: Service Initialization (SEQUENTIAL to prevent race conditions)
   // ════════════════════════════════════════════════════════════════════════
 
+  // Each service gets its own try: a notification-plugin failure must
+  // not prevent Workmanager registration (and vice versa).
   try {
-    // CRITICAL: Initialize NotificationService BEFORE Workmanager
-    // Both create notification channels — must avoid parallel initialization
     AppLogger.notifInit(status: 'Starting');
     await NotificationService.instance.init();
     AppLogger.notifInit(status: 'Complete');
-
-    // NOW initialize Workmanager (channels already exist)
+  } catch (e, st) {
+    AppLogger.log('[Main] NotificationService init failed: $e');
+    AppLogger.exception('NotificationService-Init', e, stackTrace: st);
+  }
+  try {
     AppLogger.bgTaskStart('Workmanager-Init');
     await Workmanager().initialize(rescheduleCallbackDispatcher);
     AppLogger.bgTaskComplete('Workmanager-Init', durationMs: 0);
-
-    // Register background tasks
     AppLogger.bgTaskStart('RegisterBackgroundTasks');
     await BackgroundRescheduleService.registerTasks();
     AppLogger.bgTaskComplete('RegisterBackgroundTasks', durationMs: 0);
   } catch (e, st) {
-    debugPrint('[Main] Phase 2 services init failed: $e');
-    AppLogger.exception('Phase2-Services', e, stackTrace: st);
-    // Don't crash — background tasks are not critical for first launch
+    AppLogger.log('[Main] Workmanager init failed: $e');
+    AppLogger.exception('Workmanager-Init', e, stackTrace: st);
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -76,7 +88,7 @@ void main() async {
     final onboardingDone = await OnboardingCubit.isOnboardingDone();
     initialRoute = onboardingDone ? Routes.bottomNavScreen : Routes.onboarding;
   } catch (e) {
-    debugPrint('[Main] Onboarding check failed: $e');
+    AppLogger.log('[Main] Onboarding check failed: $e');
     initialRoute = Routes.onboarding;
   }
 

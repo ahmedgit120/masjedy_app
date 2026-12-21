@@ -28,14 +28,19 @@ class HomeLoaded extends HomeState {
   final List<PrayerModel> prayers;
   final String? currentPrayerName;
 
+  /// True when scheduling prayer notifications for [prayerTimes]
+  /// failed, so the UI can warn once instead of failing silently.
+  final bool schedulingFailed;
+
   const HomeLoaded({
     required this.prayerTimes,
     required this.prayers,
     this.currentPrayerName,
+    this.schedulingFailed = false,
   });
 
   @override
-  List<Object?> get props => [prayerTimes, currentPrayerName];
+  List<Object?> get props => [prayerTimes, currentPrayerName, schedulingFailed];
 }
 
 /// Prayer times failed to load.

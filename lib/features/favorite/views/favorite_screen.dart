@@ -23,7 +23,7 @@ class FavoriteScreen extends StatelessWidget {
               if (state is FavoriteLoading || state is FavoriteInitial) {
                 return const Center(
                   child: CircularProgressIndicator(
-                    color: AppColor.primaryColor,
+                    color: AppColor.primaryColor1,
                   ),
                 );
               }
@@ -84,6 +84,7 @@ class FavoriteScreen extends StatelessWidget {
                           itemBuilder: (context, index) {
                             final favorite = state.favorites[index];
                             return MosqueListCard(
+                              key: ValueKey(favorite.id),
                               name: favorite.name,
                               distanceLabel: favorite.distanceLabel,
                               subtitle: favorite.address.isEmpty

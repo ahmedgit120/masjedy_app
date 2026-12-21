@@ -46,15 +46,22 @@ class BottomNavScreen extends StatelessWidget {
           if (state is BottomNavChanged) {
             if (state.index == 1) {
               final permCubit = context.read<LocationPermissionCubit>();
-              if (permCubit.state is LocationPermissionGranted) {
-                context.read<MosqueSearchCubit>().startTracking();
-              } else {
-                permCubit.requestPermission().then((_) {
-                  if (context.mounted) {
-                    context.read<MosqueSearchCubit>().startTracking();
-                  }
-                });
-              }
+              // Re-ask on every entry while not granted (allow-once
+              // grants lapse), but only track when actually granted.
+              permCubit.ensurePermissionForAppOpen().then((permission) {
+                if (!context.mounted) return;
+                // Tab race: user may have left the mosques tab while the
+                // permission dialog was up — never start GPS off-tab.
+                if (context.read<BottomNavCubit>().currentIndex != 1) {
+                  context.read<MosqueSearchCubit>().stopTracking();
+                  return;
+                }
+                if (permission is LocationPermissionGranted) {
+                  context.read<MosqueSearchCubit>().startTracking();
+                } else {
+                  context.read<MosqueSearchCubit>().stopTracking();
+                }
+              });
             } else {
               // Stop GPS stream while on any other tab — battery saving.
               context.read<MosqueSearchCubit>().stopTracking();
@@ -65,7 +72,7 @@ class BottomNavScreen extends StatelessWidget {
           builder: (context, state) {
             final cubit = context.read<BottomNavCubit>();
             return PopScope(
-              canPop: false,
+              canPop: cubit.currentIndex == 0,
               onPopInvoked: (didPop) {
                 if (!didPop && cubit.currentIndex != 0) {
                   cubit.changeTab(0);

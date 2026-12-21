@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../mosque_search/models/mosque_image.dart';
 import '../../models/mosque_detail_model.dart';
 
 class MosqueHeroSection extends StatelessWidget {
@@ -75,9 +76,11 @@ class _HeroBackground extends StatelessWidget {
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => _MosquePlaceholderArt(),
           )
-        else if (mosque.imageUrl != null)
+        else if (MosqueImage.isAllowedImageUrl(mosque.imageUrl))
           CachedNetworkImage(
             imageUrl: mosque.imageUrl!,
+            memCacheWidth: 1080,
+            maxWidthDiskCache: 1080,
             // Wikimedia requires a descriptive User-Agent; generic
             // clients can be throttled/rejected.
             httpHeaders: const {
@@ -122,8 +125,7 @@ class _HeroBackground extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14.sp,
-                    color: AppColor.primaryColor,
-                    letterSpacing: 0.5,
+                    color: AppColor.primaryColor1,
                   ),
                 ),
               Text(
@@ -132,7 +134,6 @@ class _HeroBackground extends StatelessWidget {
                   fontSize: 22.sp,
                   fontWeight: FontWeight.w700,
                   color: AppColor.onSurface,
-                  letterSpacing: -0.3,
                 ),
               ),
             ],
@@ -196,7 +197,7 @@ class _MosquePlaceholderArt extends StatelessWidget {
             child: Icon(
               Icons.mosque_rounded,
               size: 72.sp,
-              color: AppColor.primaryColor.withValues(alpha: 0.6),
+              color: AppColor.primaryColor1.withValues(alpha: 0.6),
             ),
           ),
         ],
@@ -246,8 +247,8 @@ class _GlassCircleButtonState extends State<_GlassCircleButton> {
         child: InkWell(
           onTap: _handleTap,
           customBorder: const CircleBorder(),
-          splashColor: AppColor.primaryColor.withValues(alpha: 0.10),
-          highlightColor: AppColor.primaryColor.withValues(alpha: 0.05),
+          splashColor: AppColor.primaryColor1.withValues(alpha: 0.10),
+          highlightColor: AppColor.primaryColor1.withValues(alpha: 0.05),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(50.r),
             child: BackdropFilter(

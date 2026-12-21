@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../mosque_search/models/mosque_model.dart';
+import '../repo/mosque_details_repo.dart';
 import '../viewmodels/mosque_details_cubit.dart';
 import '../viewmodels/mosque_details_state.dart';
 import 'widgets/mosque_about_card.dart';
@@ -11,13 +13,24 @@ import 'widgets/mosque_hero_section.dart';
 import 'widgets/mosque_info_section.dart';
 
 class MosqueDetailsScreen extends StatelessWidget {
-  final MosqueDetailsCubit cubit;
+  final String mosqueId;
+  final MosqueModel? preview;
 
-  const MosqueDetailsScreen({super.key, required this.cubit});
+  const MosqueDetailsScreen({
+    super.key,
+    required this.mosqueId,
+    this.preview,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider.value(value: cubit, child: const _MosqueDetailsView());
+    // BlocProvider creates and owns the cubit: it is closed when
+    // this route is popped, so each details visit leaks nothing.
+    return BlocProvider(
+      create: (_) => MosqueDetailsCubit(MosqueDetailsRepo())
+        ..loadMosqueDetails(mosqueId, preview: preview),
+      child: const _MosqueDetailsView(),
+    );
   }
 }
 
@@ -90,7 +103,7 @@ class _LoadingView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: CircularProgressIndicator(
-        color: AppColor.primaryColor,
+        color: AppColor.primaryColor1,
         strokeWidth: 2.5,
       ),
     );
@@ -114,7 +127,7 @@ class _ErrorView extends StatelessWidget {
             Icon(
               Icons.mosque_rounded,
               size: 56.sp,
-              color: AppColor.primaryColor,
+              color: AppColor.primaryColor1,
             ),
             SizedBox(height: 16.h),
             Text(

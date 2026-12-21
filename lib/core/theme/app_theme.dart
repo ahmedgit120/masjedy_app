@@ -49,7 +49,9 @@ class AppTheme {
       error: AppColor.errorColor,
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColor.appBarColor,
+      backgroundColor: AppColor.surfaceDim,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
       elevation: 0,
       centerTitle: true,
       iconTheme: IconThemeData(color: AppColor.primaryColor1),

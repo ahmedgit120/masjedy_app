@@ -27,26 +27,51 @@ class _PrayerSettingsScreenState extends State<PrayerSettingsScreen> {
   @override
   void initState() {
     super.initState();
-    PrayerSettingsService.load(forceReload: true).then((s) {
-      if (mounted) {
-        setState(() {
-          _settings = s;
-          _loaded = true;
+    PrayerSettingsService.load(forceReload: true)
+        .then((s) {
+          if (mounted) {
+            setState(() {
+              _settings = s;
+              _loaded = true;
+            });
+          }
+        })
+        .catchError((Object _) {
+          // Never spin forever: fall back to defaults, still editable.
+          if (mounted) setState(() => _loaded = true);
         });
-      }
-    });
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     setState(() => _saving = true);
-    await PrayerSettingsService.save(_settings);
-    await BackgroundRescheduleService.rescheduleNow();
+    var rescheduled = false;
+    try {
+      await PrayerSettingsService.save(_settings);
+      rescheduled = await BackgroundRescheduleService.rescheduleNow();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t('تعذّر حفظ الإعدادات، حاول مرة أخرى', 'Could not save settings, please retry'),
+          ),
+        ),
+      );
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (!mounted) return;
-    setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _t('تم حفظ إعدادات حساب الصلاة', 'Prayer settings saved'),
+          rescheduled
+              ? _t('تم حفظ إعدادات حساب الصلاة', 'Prayer settings saved')
+              : _t(
+                  'تم الحفظ، لكن تعذّرت إعادة جدولة الإشعارات؛ ستُحدّث عند فتح التطبيق',
+                  'Saved, but notifications could not be rescheduled; they will update when the app opens',
+                ),
         ),
       ),
     );

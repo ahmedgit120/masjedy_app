@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,10 +26,10 @@ class SupportCenterScreen extends StatelessWidget {
       if (await canLaunchUrl(emailUri)) {
         await launchUrl(emailUri);
       } else {
-        debugPrint('Could not launch email');
+        AppLogger.log('Could not launch email');
       }
     } catch (e) {
-      debugPrint('Error launching email: $e');
+      AppLogger.log('Error launching email: $e');
     }
   }
 
@@ -53,7 +54,7 @@ class SupportCenterScreen extends StatelessWidget {
         backgroundColor: AppColor.surfaceDim,
         appBar: AppBar(
           title: Text('support_center'.tr(), style: AppStyle.semiBold18),
-          backgroundColor: AppColor.appBarColor,
+          backgroundColor: AppColor.surfaceDim,
           elevation: 0,
           leading: IconButton(
             icon: Icon(

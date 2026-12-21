@@ -22,6 +22,36 @@ class PrayerSettings {
     this.apiVerificationEnabled = true,
   });
 
+  /// Every method id the app knows how to calculate. A persisted id
+  /// outside this whitelist (corrupt or from a newer/older build) is
+  /// treated as "automatic" instead of silently resolving to MWL
+  /// while the cache key still claims the unknown id. Kept in sync
+  /// with PrayerMethodMapper.options by test.
+  static const knownMethodIds = <String>{
+    'muslimWorldLeague',
+    'egyptian',
+    'ummAlQura',
+    'kuwait',
+    'qatar',
+    'dubai',
+    'gulfRegion',
+    'karachi',
+    'turkiye',
+    'singapore',
+    'indonesian',
+    'northAmerica',
+    'moonsightingCommittee',
+    'france',
+    'morocco',
+    'algerian',
+    'tunisia',
+    'jordan',
+    'tehran',
+    'jafari',
+    'russia',
+    'portugal',
+  };
+
   static const prayerKeys = <String>[
     'fajr',
     'sunrise',
@@ -74,21 +104,23 @@ class PrayerSettings {
     if (rawAdj is Map) {
       for (final k in prayerKeys) {
         final v = rawAdj[k];
-        if (v is num && v.toInt() != 0) {
+        if (v is num && v.isFinite && v.toInt() != 0) {
           adj[k] = v.toInt().clamp(-30, 30);
         }
       }
     }
-    String pick(String? v, List<String> allowed, String fallback) =>
-        v != null && allowed.contains(v) ? v : fallback;
+    // Type-checked field by field: one corrupt field (wrong type,
+    // unknown value) falls back on its own instead of discarding
+    // every other valid setting with it.
+    String pick(Object? v, List<String> allowed, String fallback) =>
+        v is String && allowed.contains(v) ? v : fallback;
+    final rawMethod = json['methodId'];
     return PrayerSettings(
-      methodId: json['methodId'] as String?,
-      madhab: pick(json['madhab'] as String?, const [
-        'auto',
-        'shafi',
-        'hanafi',
-      ], 'auto'),
-      highLatitudeRule: pick(json['highLatitudeRule'] as String?, const [
+      methodId: rawMethod is String && knownMethodIds.contains(rawMethod)
+          ? rawMethod
+          : null,
+      madhab: pick(json['madhab'], const ['auto', 'shafi', 'hanafi'], 'auto'),
+      highLatitudeRule: pick(json['highLatitudeRule'], const [
         'auto',
         'middle',
         'seventh',
@@ -126,9 +158,30 @@ class PrayerSettingsService {
     }
   }
 
+  /// Persists [settings]. The in-memory cache is updated only after
+  /// the write succeeds; on failure the previous settings stay in
+  /// effect and the error is rethrown so the caller can tell the
+  /// user instead of believing the change was saved.
   static Future<void> save(PrayerSettings settings) async {
-    _cached = settings;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(prefsKey, jsonEncode(settings.toJson()));
+    final previous = _cached;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ok = await prefs.setString(prefsKey, jsonEncode(settings.toJson()));
+      if (!ok) {
+        throw StateError('Failed to persist prayer settings');
+      }
+      _cached = settings;
+    } catch (_) {
+      _cached = previous;
+      rethrow;
+    }
   }
+
+  /// Forget the in-memory cache so the next [load] re-reads storage
+  /// (or returns defaults after a wipe). Called by delete-my-data:
+  /// clearing prefs alone left the old settings alive in-session.
+  static void invalidateCache() => _cached = null;
+
+  /// Test hook: forget the in-memory cache.
+  static void resetCacheForTest() => invalidateCache();
 }
