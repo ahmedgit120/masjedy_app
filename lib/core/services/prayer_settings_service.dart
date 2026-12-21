@@ -19,7 +19,7 @@ class PrayerSettings {
     this.madhab = 'auto',
     this.highLatitudeRule = 'auto',
     this.adjustments = const {},
-    this.apiVerificationEnabled = false,
+    this.apiVerificationEnabled = true,
   });
 
   static const prayerKeys = <String>[
@@ -95,7 +95,8 @@ class PrayerSettings {
         'twilight',
       ], 'auto'),
       adjustments: adj,
-      apiVerificationEnabled: json['apiVerificationEnabled'] == true,
+      // Always ON by product decision: any legacy saved value is ignored.
+      apiVerificationEnabled: true,
     );
   }
 }

@@ -72,8 +72,15 @@ class HomeError extends HomeState {
 class HomePermissionDenied extends HomeState {
   final String message;
 
-  const HomePermissionDenied({required this.message});
+  /// True when the system will no longer show the permission prompt,
+  /// so the only way forward is the app settings screen.
+  final bool permanentlyDenied;
+
+  const HomePermissionDenied({
+    required this.message,
+    this.permanentlyDenied = false,
+  });
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, permanentlyDenied];
 }

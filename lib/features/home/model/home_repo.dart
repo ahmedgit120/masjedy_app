@@ -22,10 +22,81 @@ import 'prayer_method_mapper.dart';
 /// 1. Valid cache for today (full key: day + place + timezone + method
 ///    + settings), validated against the CURRENT location.
 /// 2. Instant on-device calculation (adhan_dart) — the source of truth.
-/// 3. Optional silent API verification in the background, only when the
-///    user enabled it. It never blocks display and never replaces the
-///    local times by itself.
+/// 3. Silent API verification in the background (on by default, can be
+///    turned off in settings). It never blocks display; a complete,
+///    valid API result that differs silently replaces the displayed
+///    times via [apiCorrections], updates the cache, and the caller
+///    reschedules notifications so adhan matches what is shown.
 class HomeRepository {
+  final StreamController<AladhanPrayerTimesModel> _apiCorrections =
+      StreamController<AladhanPrayerTimesModel>.broadcast();
+
+  /// Valid API times that differ from what was displayed. The UI swaps
+  /// to these silently (no message, no loading state).
+  Stream<AladhanPrayerTimesModel> get apiCorrections =>
+      _apiCorrections.stream;
+
+  /// Returns the API model (with the user's minute adjustments applied)
+  /// when it is a complete, same-context result that differs from
+  /// [local]; otherwise null (identical, or mismatched date/timezone/
+  /// method/settings/location — local times stay).
+  static AladhanPrayerTimesModel? apiCorrectionFor(
+    AladhanPrayerTimesModel local,
+    AladhanPrayerTimesModel api, {
+    required PrayerSettings settings,
+  }) {
+    final sameDay =
+        local.date.year == api.date.year &&
+        local.date.month == api.date.month &&
+        local.date.day == api.date.day;
+    if (!sameDay ||
+        local.ianaTimezone != api.ianaTimezone ||
+        local.methodId != api.methodId ||
+        local.settingsKey != api.settingsKey ||
+        local.settingsKey != settings.cacheKeyFragment ||
+        (local.latitude - api.latitude).abs() > 0.25 ||
+        (local.longitude - api.longitude).abs() > 0.25) {
+      return null;
+    }
+    String shifted(String hhmm, int delta) {
+      final total =
+          (int.parse(hhmm.substring(0, 2)) * 60 +
+              int.parse(hhmm.substring(3, 5)) +
+              delta) %
+          (24 * 60);
+      final h = (total ~/ 60).toString().padLeft(2, '0');
+      final m = (total % 60).toString().padLeft(2, '0');
+      return '$h:$m';
+    }
+
+    final corrected = AladhanPrayerTimesModel(
+      fajr: shifted(api.fajr, settings.adjustmentFor('fajr')),
+      sunrise: shifted(api.sunrise, settings.adjustmentFor('sunrise')),
+      dhuhr: shifted(api.dhuhr, settings.adjustmentFor('dhuhr')),
+      asr: shifted(api.asr, settings.adjustmentFor('asr')),
+      maghrib: shifted(api.maghrib, settings.adjustmentFor('maghrib')),
+      isha: shifted(api.isha, settings.adjustmentFor('isha')),
+      latitude: api.latitude,
+      longitude: api.longitude,
+      altitude: api.altitude,
+      date: api.date,
+      countryCode: api.countryCode,
+      methodName: api.methodName,
+      methodId: api.methodId,
+      settingsKey: api.settingsKey,
+      ianaTimezone: api.ianaTimezone,
+      source: api.source,
+    );
+    final identical =
+        corrected.fajr == local.fajr &&
+        corrected.sunrise == local.sunrise &&
+        corrected.dhuhr == local.dhuhr &&
+        corrected.asr == local.asr &&
+        corrected.maghrib == local.maghrib &&
+        corrected.isha == local.isha;
+    return identical ? null : corrected;
+  }
+
   Future<Either<Failure, AladhanPrayerTimesModel>>
   getPrayerTimesForCurrentLocation() async {
     try {
@@ -190,9 +261,10 @@ class HomeRepository {
     }
   }
 
-  /// Fire-and-forget API cross-check. Only runs when the user opted in.
-  /// A consistent difference is logged for diagnosis; displayed times
-  /// stay local so a flaky network can never make times jump.
+  /// Fire-and-forget API cross-check (on by default). A complete, valid
+  /// result that differs silently replaces the displayed times: cache is
+  /// updated first, then [apiCorrections] emits so the UI swaps in place
+  /// and reschedules notifications. Any failure keeps the local times.
   void _maybeVerifySilently(
     AladhanPrayerTimesModel local, {
     required String countryCode,
@@ -210,21 +282,15 @@ class HomeRepository {
           date: local.date,
           settings: settings,
         );
-        int mins(String t) =>
-            int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
-        final diffs = <String, int>{
-          'fajr': mins(api.fajr) - mins(local.fajr),
-          'sunrise': mins(api.sunrise) - mins(local.sunrise),
-          'dhuhr': mins(api.dhuhr) - mins(local.dhuhr),
-          'asr': mins(api.asr) - mins(local.asr),
-          'maghrib': mins(api.maghrib) - mins(local.maghrib),
-          'isha': mins(api.isha) - mins(local.isha),
-        };
+        final corrected = apiCorrectionFor(local, api, settings: settings);
+        if (corrected == null) return;
+        await PrayerCacheService.savePrayerTimes(corrected);
         if (kDebugMode) {
-          debugPrint('[ApiVerification] minute diffs (api-local): $diffs');
+          debugPrint('[ApiVerification] times updated from API');
         }
+        _apiCorrections.add(corrected);
       } catch (_) {
-        // Silent by design: verification must never affect the user.
+        // Silent by design: local times stay on any API failure.
       }
     }());
   }

@@ -5,7 +5,8 @@ import 'package:mosques_app/core/services/prayer_settings_service.dart';
 import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 
 /// Prayer calculation settings: method, madhab, high-latitude rule,
-/// per-prayer minute adjustments, and optional silent API verification.
+/// per-prayer minute adjustments. Silent API verification is always on
+/// (no toggle) and swaps in API times when they differ.
 /// Saving reschedules notifications immediately; the home screen picks
 /// the change up on resume via its settings-key check.
 class PrayerSettingsScreen extends StatefulWidget {
@@ -188,28 +189,6 @@ class _PrayerSettingsScreenState extends State<PrayerSettingsScreen> {
                       ],
                     ),
                   ),
-                const SizedBox(height: 16),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    _t(
-                      'تحقق صامت من API (اختياري)',
-                      'Silent API verification (optional)',
-                    ),
-                  ),
-                  subtitle: Text(
-                    _t(
-                      'يرسل موقعك لخدمة Aladhan للمقارنة فقط. المواقيت المعروضة تظل محسوبة على جهازك دائمًا.',
-                      'Sends your location to Aladhan for comparison only. Displayed times are always calculated on your device.',
-                    ),
-                  ),
-                  value: _settings.apiVerificationEnabled,
-                  onChanged: (v) => setState(
-                    () => _settings = _settings.copyWith(
-                      apiVerificationEnabled: v,
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _saving ? null : _save,

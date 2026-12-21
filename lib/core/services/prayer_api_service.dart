@@ -9,9 +9,10 @@ import 'prayer_settings_service.dart';
 /// Optional, silent verification against the free Aladhan API.
 ///
 /// Local calculation is the source of truth (local-first). This service
-/// is only called when the user explicitly enables API verification in
+/// is only called while API verification is enabled (on by default) in
 /// prayer settings, and its result never blocks or replaces the local
-/// times on its own. Coordinates are never logged.
+/// times only through the repository's validated silent swap.
+/// Coordinates are never logged.
 class PrayerApiService {
   PrayerApiService._();
 

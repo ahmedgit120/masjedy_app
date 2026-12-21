@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/services/battery_optimization_service.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
@@ -41,9 +42,12 @@ class _HomePrayerViewState extends State<HomePrayerView> {
               prayers: prayers,
             ),
 
-          HomePermissionDenied(:final message) => PermissionDeniedView(
+          HomePermissionDenied(:final message, :final permanentlyDenied) =>
+            PermissionDeniedView(
               message: message,
+              permanentlyDenied: permanentlyDenied,
               onRetry: () => context.read<HomeCubit>().loadPrayerTimes(),
+              onOpenSettings: () => Geolocator.openAppSettings(),
             ),
 
           HomeError(:final message, :final statusCode) => ErrorView(

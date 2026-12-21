@@ -6,6 +6,7 @@ import 'package:mosques_app/core/services/prayer_notification_config.dart';
 import 'package:mosques_app/core/services/prayer_settings_service.dart';
 import 'package:mosques_app/core/utils/timezone_resolver.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
+import 'package:mosques_app/features/home/model/home_repo.dart';
 import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -346,6 +347,98 @@ void main() {
     });
   });
 
+  group('silent API swap', () {
+    AladhanPrayerTimesModel model({
+      String fajr = '05:30',
+      String source = 'local',
+      DateTime? date,
+      String tz = 'Asia/Dubai',
+      String methodId = 'dubai',
+      String settingsKey = '',
+    }) => AladhanPrayerTimesModel(
+      fajr: fajr,
+      sunrise: '06:50',
+      dhuhr: '12:30',
+      asr: '15:30',
+      maghrib: '17:45',
+      isha: '19:05',
+      latitude: 25.2048,
+      longitude: 55.2708,
+      altitude: 0,
+      date: date ?? DateTime.utc(2026, 12, 21),
+      countryCode: 'AE',
+      methodName: 'Dubai (UAE)',
+      methodId: methodId,
+      settingsKey: settingsKey,
+      ianaTimezone: tz,
+      source: source,
+    );
+
+    test('different valid API times swap in (adjustments preserved)', () {
+      const settings = PrayerSettings(adjustments: {'fajr': 2});
+      final local = model(
+        fajr: '05:32',
+        settingsKey: settings.cacheKeyFragment,
+      );
+      final api = model(
+        fajr: '05:31',
+        source: 'api-verification',
+        settingsKey: settings.cacheKeyFragment,
+      );
+      final corrected = HomeRepository.apiCorrectionFor(
+        local,
+        api,
+        settings: settings,
+      );
+      expect(corrected, isNotNull);
+      expect(corrected!.fajr, '05:33'); // API 05:31 + user adjustment 2
+      expect(corrected.source, 'api-verification');
+    });
+
+    test('identical API times do not swap', () {
+      const settings = PrayerSettings();
+      final local = model(settingsKey: settings.cacheKeyFragment);
+      final api = model(
+        source: 'api-verification',
+        settingsKey: settings.cacheKeyFragment,
+      );
+      expect(
+        HomeRepository.apiCorrectionFor(local, api, settings: settings),
+        isNull,
+      );
+    });
+
+    test('mismatched context keeps local times', () {
+      const settings = PrayerSettings();
+      final local = model(settingsKey: settings.cacheKeyFragment);
+      for (final api in [
+        model(
+          fajr: '05:31',
+          source: 'api-verification',
+          date: DateTime.utc(2026, 12, 22),
+          settingsKey: settings.cacheKeyFragment,
+        ),
+        model(
+          fajr: '05:31',
+          source: 'api-verification',
+          tz: 'Asia/Riyadh',
+          settingsKey: settings.cacheKeyFragment,
+        ),
+        model(
+          fajr: '05:31',
+          source: 'api-verification',
+          methodId: 'mwl',
+          settingsKey: settings.cacheKeyFragment,
+        ),
+      ]) {
+        expect(
+          HomeRepository.apiCorrectionFor(local, api, settings: settings),
+          isNull,
+        );
+      }
+    });
+  });
+
   group('scenarios: midnight, travel, notification horizon', () {
     test('cache from yesterday is invalid today (midnight rollover)', () {
       final today = TimezoneResolver.todayAt('Africa/Cairo');
@@ -364,8 +457,17 @@ void main() {
       );
     });
 
-    test('API verification is off by default (no location leaves device)', () {
-      expect(const PrayerSettings().apiVerificationEnabled, isFalse);
+    test('API verification is always on, legacy saved off is ignored', () {
+      expect(const PrayerSettings().apiVerificationEnabled, isTrue);
+      expect(
+        PrayerSettings.fromJson(const {}).apiVerificationEnabled,
+        isTrue,
+      );
+      expect(
+        PrayerSettings.fromJson(const {'apiVerificationEnabled': false})
+            .apiVerificationEnabled,
+        isTrue,
+      );
     });
 
     test('notification horizon stays under the iOS 64 pending limit', () {

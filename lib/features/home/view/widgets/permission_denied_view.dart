@@ -6,18 +6,22 @@ import 'package:mosques_app/features/home/view/widgets/centered_action_view.dart
 // ─────────────────────────────────────────────────────────────────────────────
 // PermissionDeniedView
 //
-// Shown when HomeCubit emits HomePermissionDenied.
-// Delegates all layout to CenteredActionView; only supplies its specific
-// icon, colour, copy, and retry callback.
+// Shown when HomeCubit emits HomePermissionDenied. Tells the user plainly
+// to allow location permission to see prayer times. The button re-requests
+// the permission, or opens app settings when it is permanently denied.
 // ─────────────────────────────────────────────────────────────────────────────
 class PermissionDeniedView extends StatelessWidget {
   final String message;
+  final bool permanentlyDenied;
   final VoidCallback onRetry;
+  final VoidCallback onOpenSettings;
 
   const PermissionDeniedView({
     super.key,
     required this.message,
+    this.permanentlyDenied = false,
     required this.onRetry,
+    required this.onOpenSettings,
   });
 
   @override
@@ -27,7 +31,10 @@ class PermissionDeniedView extends StatelessWidget {
       iconColor: AppColor.textSecondary,
       title: 'permission_denied_title'.tr(),
       message: message,
-      onRetry: onRetry,
+      onRetry: permanentlyDenied ? onOpenSettings : onRetry,
+      retryLabel: permanentlyDenied
+          ? 'permission_denied_open_settings'.tr()
+          : 'permission_denied_action'.tr(),
     );
   }
 }

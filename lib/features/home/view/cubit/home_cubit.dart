@@ -25,6 +25,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
   final LocationPermissionCubit _locationPermissionCubit;
 
   AladhanPrayerTimesModel? _loadedPrayerTimes;
+  StreamSubscription<AladhanPrayerTimesModel>? _apiCorrectionSub;
   Timer? _prayerTransitionTimer;
   String? _loadedSettingsKey;
 
@@ -34,6 +35,19 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
   }) : _locationPermissionCubit = locationPermissionCubit,
        super(const HomeInitial()) {
     WidgetsBinding.instance.addObserver(this);
+    // Silent API swap: when verification finds different valid times,
+    // replace what is shown in place (no loading, no message) and let
+    // _onLoaded reschedule notifications on the new times.
+    _apiCorrectionSub = repository.apiCorrections.listen((corrected) {
+      final loaded = _loadedPrayerTimes;
+      if (loaded == null || state is! HomeLoaded) return;
+      final sameDay =
+          loaded.date.year == corrected.date.year &&
+          loaded.date.month == corrected.date.month &&
+          loaded.date.day == corrected.date.day;
+      if (!sameDay || loaded.ianaTimezone != corrected.ianaTimezone) return;
+      _onLoaded(corrected);
+    });
   }
 
   /// Loads prayer times for the user's current location with API-first strategy.
@@ -73,14 +87,16 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         AppLogger.cubitEvent('HomeCubit', 'requestPermission');
         await _locationPermissionCubit.requestPermission();
         if (_locationPermissionCubit.state is! LocationPermissionGranted) {
-          // Permission denied: still show today's times for the last
-          // known / manually picked location when we have one.
-          final shown = await _tryShowCachedLocationTimes();
-          if (shown) return;
-          const message =
-              'Location permission is required to display prayer times. '
-              'Please enable it in app settings, or pick a city manually.';
-          emit(const HomePermissionDenied(message: message));
+          // Permission denied: show the permission screen only. Cached
+          // times must not be presented as if they were current.
+          emit(
+            HomePermissionDenied(
+              message: 'permission_denied_message'.tr(),
+              permanentlyDenied:
+                  _locationPermissionCubit.state
+                      is LocationPermissionDeniedForever,
+            ),
+          );
           AppLogger.cubitEmit('HomeCubit', 'HomePermissionDenied');
           return;
         }
@@ -504,6 +520,35 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         ianaTimezone: prayerTimes.ianaTimezone,
         settings: settings,
       );
+      // If today's displayed times came from the API swap, today's
+      // notifications must use exactly those times, not the local calc.
+      if (prayerTimes.source == 'api-verification' && prayerDays.isNotEmpty) {
+        final location = tz.getLocation(prayerTimes.ianaTimezone);
+        tz.TZDateTime at(String hhmm, {bool afterMaghrib = false}) {
+          final parts = hhmm.split(':');
+          var dt = tz.TZDateTime(
+            location,
+            prayerTimes.date.year,
+            prayerTimes.date.month,
+            prayerTimes.date.day,
+            int.parse(parts[0]),
+            int.parse(parts[1]),
+          );
+          if (afterMaghrib && !dt.isAfter(prayerDays.first['Maghrib']!)) {
+            dt = dt.add(const Duration(days: 1));
+          }
+          return dt;
+        }
+
+        prayerDays[0] = {
+          'Fajr': at(prayerTimes.fajr),
+          'Sunrise': at(prayerTimes.sunrise),
+          'Dhuhr': at(prayerTimes.dhuhr),
+          'Asr': at(prayerTimes.asr),
+          'Maghrib': at(prayerTimes.maghrib),
+          'Isha': at(prayerTimes.isha, afterMaghrib: true),
+        };
+      }
       await NotificationService.instance.schedulePrayerNotifications(
         prayerDays,
         azanEnabled: azanEnabled,
@@ -525,6 +570,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
 
   @override
   Future<void> close() {
+    _apiCorrectionSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _prayerTransitionTimer?.cancel();
     return super.close();

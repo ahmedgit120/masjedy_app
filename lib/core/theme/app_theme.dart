@@ -20,7 +20,7 @@ class AppTheme {
       elevation: 0,
       centerTitle: true,
       iconTheme: IconThemeData(color: Color(0xFF1A1A1A)),
-      titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1A1A1A)),
+      titleTextStyle: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1A1A1A)),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -53,7 +53,7 @@ class AppTheme {
       elevation: 0,
       centerTitle: true,
       iconTheme: IconThemeData(color: AppColor.primaryColor1),
-      titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColor.onSurface),
+      titleTextStyle: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: 20, fontWeight: FontWeight.bold, color: AppColor.onSurface),
     ),
     cardTheme: CardThemeData(
       color: AppColor.surfaceContainer,
