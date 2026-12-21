@@ -172,6 +172,16 @@ class OnboardingCubit extends Cubit<OnboardingState> {
     SharedLocationService.instance.invalidateCache();
     emit(OnboardingSaving());
     try {
+      // Returning to GPS: the manually picked city's names must not
+      // survive and later be shown/shared as the GPS place's name.
+      for (final key in const [
+        kCachedCityName,
+        kCachedCityNameAr,
+        kCachedCountryName,
+        kCachedCountryNameAr,
+      ]) {
+        await AppPreferences.remove(key);
+      }
       // Manual flag first, done flag last (commit marker, as above).
       await AppPreferences.saveBool(
         BackgroundRescheduleService.prefsLocationManual,

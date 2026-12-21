@@ -76,6 +76,26 @@ class AboutUsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            SizedBox(height: 16.h),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColor.primaryColor1,
+                  side: const BorderSide(color: AppColor.primaryColor1),
+                  padding: EdgeInsets.symmetric(vertical: 14.h),
+                ),
+                onPressed: () => showLicensePage(
+                  context: context,
+                  applicationName: 'app_title'.tr(),
+                ),
+                icon: const Icon(Icons.description_outlined),
+                label: Text(
+                  'open_source_licenses'.tr(),
+                  style: const TextStyle(fontFamily: 'IBMPlexSansArabic'),
+                ),
+              ),
+            ),
           ],
         ),
       ),

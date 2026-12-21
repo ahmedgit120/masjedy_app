@@ -18,9 +18,40 @@ class LocationUtils {
   static const countryCodePrefsKey = 'cached_country_code';
 
   static const _countryKey = countryCodePrefsKey;
-  static const _latKey = 'loc_utils_lat';
-  static const _lngKey = 'loc_utils_lng';
-  static const double _cacheRadiusKm = 50;
+  static const anchorLatPrefsKey = 'loc_utils_lat';
+  static const anchorLngPrefsKey = 'loc_utils_lng';
+  static const _latKey = anchorLatPrefsKey;
+  static const _lngKey = anchorLngPrefsKey;
+  static const double cacheRadiusKm = 50;
+  static const double _cacheRadiusKm = cacheRadiusKm;
+
+  /// The cached country ONLY if it was resolved within
+  /// [cacheRadiusKm] of ([lat], [lng]) — its anchor. A country with
+  /// no anchor, or anchored to a place the user has left, yields ''
+  /// (unknown -> global default method), never another country's
+  /// official method. Pure read of already-loaded [prefs] so callers
+  /// can take a coherent snapshot.
+  static String verifiedCachedCountry(
+    SharedPreferences prefs,
+    double lat,
+    double lng,
+  ) {
+    final cached = prefs.getString(_countryKey);
+    final anchorLat = prefs.getDouble(_latKey);
+    final anchorLng = prefs.getDouble(_lngKey);
+    if (cached == null ||
+        cached.isEmpty ||
+        anchorLat == null ||
+        anchorLng == null ||
+        !anchorLat.isFinite ||
+        !anchorLng.isFinite) {
+      return '';
+    }
+    if (distanceKm(anchorLat, anchorLng, lat, lng) > _cacheRadiusKm) {
+      return '';
+    }
+    return cached.toUpperCase();
+  }
 
   static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
     const r = 6371.0;

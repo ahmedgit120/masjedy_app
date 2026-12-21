@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'core/calendar/share_temp_cleanup.dart';
 import 'core/services/background_reschedule_service.dart';
 import 'core/services/timezone_service.dart';
 import 'core/network/dio_helper.dart';
@@ -48,6 +51,12 @@ void main() async {
     AppLogger.log('[Main] Phase 1a init failed: $e');
     AppLogger.exception('Phase1a-Init', e, stackTrace: st);
   }
+
+  // Remove share_plus temp copies left by a previous session's
+  // shares. Fire-and-forget: startup must not wait on a temp scan,
+  // and a failure here is retried before the next share / by
+  // delete-my-data.
+  unawaited(ShareTempCleanup.cleanPlatformShareTemp());
 
   // Phase 1b: Setup global observer and HTTP client
   Bloc.observer = AppBlocObserver();

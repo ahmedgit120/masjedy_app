@@ -1,6 +1,7 @@
 import 'package:adhan_dart/adhan_dart.dart';
 import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 
+import '../calendar/hijri_calendar.dart';
 import '../utils/timezone_resolver.dart';
 import 'prayer_settings_service.dart';
 
@@ -30,10 +31,23 @@ class AdhanPrayerService {
 
   static const String defaultMethodName = 'Muslim World League';
 
-  /// Tabular (arithmetic) Hijri month for a Gregorian date.
-  /// Used only to apply the Umm Al-Qura Ramadan Isha interval; it can
-  /// differ by a day from moon-sighting announcements at month edges.
+  /// Hijri month for a Gregorian date from the app's single Hijri
+  /// source (Umm al-Qura table, [HijriCalendar]) — the same source
+  /// every calendar label uses, so the Ramadan Isha interval can
+  /// never disagree with the displayed Hijri date. The user's manual
+  /// display offset is deliberately NOT applied here: it relabels
+  /// days, it never changes a calculated prayer time.
+  ///
+  /// Outside the published Umm al-Qura range (1356-1500 AH) this
+  /// falls back to the arithmetic (tabular) calendar so extreme-date
+  /// calculations still produce a month instead of crashing.
   static int hijriMonth(DateTime date) {
+    final hijri = HijriCalendar.fromGregorian(date);
+    if (hijri != null) return hijri.month;
+    return _tabularHijriMonth(date);
+  }
+
+  static int _tabularHijriMonth(DateTime date) {
     // Julian day number (Fliegel-Van Flandern), then Kuwaiti algorithm.
     final a = (14 - date.month) ~/ 12;
     final y = date.year + 4800 - a;

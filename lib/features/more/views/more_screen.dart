@@ -218,6 +218,8 @@ class _PreferencesGroup extends StatelessWidget {
             _LocationRow(),
             _DividerLine(),
             _PrayerSettingsRow(),
+            _DividerLine(),
+            _CalendarRow(),
           ],
         ),
       ],
@@ -462,6 +464,23 @@ class _PrayerSettingsRow extends StatelessWidget {
   }
 }
 
+class _CalendarRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.calendar_month_outlined,
+      title: 'calendar_and_month'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.calendar),
+    );
+  }
+}
+
 class _HelpInfoGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -512,6 +531,21 @@ class _HelpInfoGroup extends StatelessWidget {
                 size: 20.sp,
               ),
               onTap: () => _confirmDeleteMyData(context),
+            ),
+            _DividerLine(),
+            _SettingsRow(
+              icon: Icons.description_outlined,
+              title: 'open_source_licenses'.tr(),
+              iconColor: AppColor.accentTeal,
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppColor.outlineVariant,
+                size: 20.sp,
+              ),
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: 'app_title'.tr(),
+              ),
             ),
             _DividerLine(),
             _SettingsRow(
@@ -658,7 +692,6 @@ class _AzanSwitch extends StatelessWidget {
     );
   }
 }
-
 
 Future<void> _confirmDeleteMyData(BuildContext context) async {
   final confirmed = await showDialog<bool>(

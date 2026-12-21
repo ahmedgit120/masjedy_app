@@ -14,4 +14,5 @@ class Routes {
   static const String mosqueDetails = '/mosqueDetailsScreen';
   static const String changeLocation = '/changeLocationScreen';
   static const String prayerSettings = '/prayerSettingsScreen';
+  static const String calendar = '/calendarScreen';
 }

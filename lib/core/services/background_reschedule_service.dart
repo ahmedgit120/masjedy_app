@@ -180,6 +180,20 @@ class BackgroundRescheduleService {
       );
       if (manual != null) {
         await prefs.setBool(prefsLocationManual, manual);
+        if (!manual) {
+          // Explicit GPS mode: drop any manually picked city/country
+          // names (keys owned by OnboardingCubit; literals here to
+          // avoid an import cycle) so they are never displayed or
+          // shared as this GPS place's name.
+          for (final key in const [
+            'cached_city_name',
+            'cached_city_name_ar',
+            'cached_country_name',
+            'cached_country_name_ar',
+          ]) {
+            await prefs.remove(key);
+          }
+        }
       }
       await prefs.setBool(prefsLocationStale, false);
     } catch (e) {
