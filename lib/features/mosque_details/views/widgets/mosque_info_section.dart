@@ -33,34 +33,21 @@ class _StatusAndRatingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Wrap(
+      spacing: 10.w,
+      runSpacing: 8.h,
       children: [
-        // Open / Closed badge
-        _GlassBadge(label: mosque.statusLabel.tr(), color: _statusColor()),
-        if (mosque.rating > 0) ...[
-          SizedBox(width: 10.w),
-          Icon(Icons.star_rounded, size: 16.sp, color: AppColor.secondaryColor),
-          SizedBox(width: 4.w),
-          Text(
-            mosque.rating.toStringAsFixed(1),
-            style: TextStyle(
-              fontSize: 14.sp,
-              fontWeight: FontWeight.w600,
-              color: AppColor.onSurface,
-            ),
+        if (mosque.openingHours != null)
+          _GlassBadge(
+            label: mosque.openingHours!,
+            color: AppColor.primaryColor1,
           ),
-        ],
+        _GlassBadge(
+          label: 'osm_attribution'.tr(),
+          color: AppColor.onSurfaceVariant,
+        ),
       ],
     );
-  }
-
-  Color _statusColor() {
-    if (mosque.isOpenNow == true) return AppColor.primaryColor1;
-    if (mosque.isOpenNow == false) return AppColor.errorColor;
-    if (mosque.statusLabel == 'status_not_valid') {
-      return AppColor.secondaryColor;
-    }
-    return AppColor.onSurfaceVariant;
   }
 }
 
@@ -77,19 +64,22 @@ class _StatChipsRow extends StatelessWidget {
           label: '${mosque.distanceKm.toStringAsFixed(1)} ${'km'.tr()}',
         ),
         SizedBox(width: 10.w),
-        if (mosque.capacity != null) ...[
-          _StatChip(
-            icon: Icons.people_rounded,
-            label: '${_formatCapacity(mosque.capacity!)} ${'worshippers'.tr()}',
-          ),
-        ],
+        _StatChip(
+          icon: Icons.explore_rounded,
+          label: _bearingKey(mosque.bearingDegrees).tr(),
+        ),
       ],
     );
   }
 
-  String _formatCapacity(int capacity) => capacity >= 1000
-      ? '${(capacity / 1000).toStringAsFixed(1)}k'
-      : '$capacity';
+  String _bearingKey(double degrees) {
+    const keys = [
+      'direction_north', 'direction_northeast', 'direction_east',
+      'direction_southeast', 'direction_south', 'direction_southwest',
+      'direction_west', 'direction_northwest',
+    ];
+    return keys[((degrees % 360) / 45).round() % 8];
+  }
 }
 
 class _GlassBadge extends StatelessWidget {

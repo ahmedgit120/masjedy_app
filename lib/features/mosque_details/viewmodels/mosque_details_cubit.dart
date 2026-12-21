@@ -25,7 +25,7 @@ class MosqueDetailsCubit extends Cubit<MosqueDetailsState> {
 
     if (_preview != null) {
       final previewDetails = _repo.buildPreviewDetails(_preview!);
-      final isFavorite = await _repo.isFavorite(previewDetails.id);
+      final isFavorite = await _repo.isFavorite(_preview!);
       emit(
         MosqueDetailsSuccess(
           previewDetails.copyWith(isFavorite: isFavorite),

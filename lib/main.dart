@@ -1,7 +1,6 @@
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -27,7 +26,6 @@ void main() async {
   try {
     // Phase 1a: Independent initializations that can run in parallel
     await Future.wait([
-      dotenv.load(fileName: '.env'),
       TimezoneService.ensureInitialized(), // MUST run before NotificationService
       EasyLocalization.ensureInitialized(),
       Hive.initFlutter(),

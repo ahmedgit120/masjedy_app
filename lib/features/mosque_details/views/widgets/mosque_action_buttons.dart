@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/functions/snakebar_function.dart';
+import '../../../../core/utils/directions_launcher.dart';
 import '../../models/mosque_detail_model.dart';
 
 class MosqueActionButtons extends StatelessWidget {
@@ -34,9 +34,10 @@ class MosqueActionButtons extends StatelessWidget {
               child: _SecondaryActionButton(
                 icon: Icons.call_rounded,
                 label: 'call'.tr(),
-                onTap: () {
-                  // TODO: launch tel: URL
-                },
+                onTap: () => launchUrl(
+                  Uri.parse('tel:${mosque.phoneNumber}'),
+                  mode: LaunchMode.externalApplication,
+                ),
               ),
             ),
             SizedBox(width: 10.w),
@@ -47,9 +48,10 @@ class MosqueActionButtons extends StatelessWidget {
               child: _SecondaryActionButton(
                 icon: Icons.language_rounded,
                 label: 'website'.tr(),
-                onTap: () {
-                  // TODO: launch website URL
-                },
+                onTap: () => launchUrl(
+                  Uri.parse(mosque.website!),
+                  mode: LaunchMode.externalApplication,
+                ),
               ),
             ),
         ],
@@ -58,35 +60,17 @@ class MosqueActionButtons extends StatelessWidget {
   }
 
   Future<void> _openDirections(BuildContext context) async {
-    final googleMapsUri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=${mosque.latitude},${mosque.longitude}',
+    // Deep links only: Google Maps app, then web, then system maps.
+    // No API and no key involved.
+    final launched = await DirectionsLauncher.open(
+      latitude: mosque.latitude,
+      longitude: mosque.longitude,
+      name: mosque.name,
+      platform: Theme.of(context).platform,
     );
-    final nativeGoogleMapsUri = Theme.of(context).platform == TargetPlatform.iOS
-        ? Uri.parse(
-            'comgooglemaps://?daddr=${mosque.latitude},${mosque.longitude}&directionsmode=driving',
-          )
-        : Uri.parse('google.navigation:q=${mosque.latitude},${mosque.longitude}');
-
-    final launchedNative = await launchUrl(
-      nativeGoogleMapsUri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (launchedNative) {
-      return;
-    }
-
-    final launchedWeb = await launchUrl(
-      googleMapsUri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (launchedWeb) {
-      return;
-    }
-
-    if (context.mounted) {
-      snackBarMessage(
-        context: context,
-        text: 'open_maps_error'.tr(),
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('open_maps_error'.tr())),
       );
     }
   }

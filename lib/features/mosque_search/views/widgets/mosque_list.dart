@@ -76,6 +76,16 @@ class MosqueList extends StatelessWidget {
                   ),
                 ),
         ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 12.h),
+          child: Text(
+            'osm_attribution_privacy'.tr(),
+            style: TextStyle(
+              color: AppColor.onSurfaceVariant.withValues(alpha: 0.8),
+              fontSize: 10.sp,
+            ),
+          ),
+        ),
       ],
     );
   }

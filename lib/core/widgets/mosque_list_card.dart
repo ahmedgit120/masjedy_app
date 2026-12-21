@@ -7,8 +7,10 @@ import 'package:mosques_app/core/constants/app_colors.dart';
 class MosqueListCard extends StatelessWidget {
   final String name;
   final String distanceLabel;
-  final String statusLabel;
+  final String? statusLabel;
   final Color statusColor;
+  final String? subtitle;
+  final String? imageCredit;
   final List<String> amenities;
   final String? imageUrl;
   final VoidCallback onTap;
@@ -18,8 +20,10 @@ class MosqueListCard extends StatelessWidget {
     super.key,
     required this.name,
     required this.distanceLabel,
-    required this.statusLabel,
-    required this.statusColor,
+    this.statusLabel,
+    this.statusColor = AppColor.onSurfaceVariant,
+    this.subtitle,
+    this.imageCredit,
     required this.amenities,
     required this.onTap,
     this.imageUrl,
@@ -50,6 +54,8 @@ class MosqueListCard extends StatelessWidget {
                   distanceLabel: distanceLabel,
                   statusLabel: statusLabel,
                   statusColor: statusColor,
+                  subtitle: subtitle,
+                  imageCredit: imageCredit,
                   amenities: amenities,
                 ),
               ),
@@ -106,15 +112,19 @@ class _MosqueIconBox extends StatelessWidget {
 class _MosqueInfo extends StatelessWidget {
   final String name;
   final String distanceLabel;
-  final String statusLabel;
+  final String? statusLabel;
   final Color statusColor;
+  final String? subtitle;
+  final String? imageCredit;
   final List<String> amenities;
 
   const _MosqueInfo({
     required this.name,
     required this.distanceLabel,
-    required this.statusLabel,
-    required this.statusColor,
+    this.statusLabel,
+    this.statusColor = AppColor.onSurfaceVariant,
+    this.subtitle,
+    this.imageCredit,
     required this.amenities,
   });
 
@@ -153,36 +163,64 @@ class _MosqueInfo extends StatelessWidget {
             ),
           ],
         ),
+        if (subtitle != null && subtitle!.isNotEmpty) ...[
+          SizedBox(height: 4.h),
+          Text(
+            subtitle!,
+            style: TextStyle(
+              color: AppColor.onSurfaceVariant,
+              fontSize: 11.sp,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
         SizedBox(height: 8.h),
         _StatusRow(
           statusLabel: statusLabel,
           statusColor: statusColor,
           amenities: amenities,
         ),
+        if (imageCredit != null) ...[
+          SizedBox(height: 6.h),
+          Text(
+            imageCredit!,
+            style: TextStyle(
+              color: AppColor.onSurfaceVariant.withValues(alpha: 0.75),
+              fontSize: 9.sp,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ],
     );
   }
 }
 
 class _StatusRow extends StatelessWidget {
-  final String statusLabel;
+  final String? statusLabel;
   final Color statusColor;
   final List<String> amenities;
 
   const _StatusRow({
-    required this.statusLabel,
-    required this.statusColor,
+    this.statusLabel,
+    this.statusColor = AppColor.onSurfaceVariant,
     required this.amenities,
   });
 
   @override
   Widget build(BuildContext context) {
-    final badges = <Widget>[_Chip(label: statusLabel.tr(), color: statusColor)];
+    final badges = <Widget>[
+      if (statusLabel != null)
+        _Chip(label: statusLabel!.tr(), color: statusColor),
+    ];
 
     for (final amenity in amenities) {
       badges.add(_Chip(label: amenity.tr(), color: AppColor.onSurfaceVariant));
     }
 
+    if (badges.isEmpty) return const SizedBox.shrink();
     return Wrap(spacing: 6.w, runSpacing: 4.h, children: badges);
   }
 }

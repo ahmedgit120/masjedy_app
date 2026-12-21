@@ -4,7 +4,6 @@
   "nav_search": "البحث",
   "nav_favorites": "المفضلة",
   "nav_more": "المزيد",
-
   "settings_and_more": "الإعدادات والمزيد",
   "settings_subtitle": "خصّص رحلتك الروحية وأدر\nتفضيلاتك.",
   "preferences": "التفضيلات",
@@ -24,9 +23,7 @@
   "select_language": "اختر اللغة",
   "english": "English",
   "arabic": "العربية",
-
   "about_description": "المسجد يساعدك في اكتشاف المساجد القريبة، وتتبع أوقات الصلاة، والتنقل في رحلتك الروحية بسهولة. بُني بحب للمجتمع المسلم.",
-
   "contact_us": "اتصل بنا",
   "get_in_touch": "تواصل معنا",
   "email_label": "البريد الإلكتروني",
@@ -35,14 +32,12 @@
   "website_url": "www.Masjidy.app",
   "feedback_label": "التعليقات",
   "feedback_subtitle": "ساعدنا في تحسين مسجدي",
-
   "prayer_times": "أوقات الصلاة",
   "prayer_schedule": "جدول الصلوات",
   "today_prayers": "صلوات اليوم",
   "now_praying": "الصلاة الحالية",
   "ongoing": "جارية",
   "next_prayer": "التالية: ",
-
   "fajr": "الفجر",
   "sunrise": "الشروق",
   "sunset": "الغروب",
@@ -51,14 +46,12 @@
   "maghrib": "المغرب",
   "isha": "العشاء",
   "jummah": "الجمعة",
-
   "search_hint": "ابحث عن مسجد قريب منك...",
   "nearby_sanctuaries": "المساجد القريبة",
   "finding_location": "جارٍ تحديد موقعك...",
   "found_count": "{} مسجد",
   "no_mosques_nearby": "لا توجد مساجد قريبة.\nاضغط أدناه للتحقق من موقعك الحالي.",
   "check_my_location": "تحقق من موقعي",
-
   "mosque_details": "تفاصيل المسجد",
   "directions": "الاتجاهات",
   "call": "اتصال",
@@ -75,18 +68,15 @@
   "not_found": "غير موجود",
   "status_not_valid": "الحالة غير صالحة",
   "open_maps_error": "تعذّر فخرج خرائط غوغل على هذا الجهاز.",
-
   "amenity_parking": "موقف سيارات",
   "amenity_accessible": "ذوي الاحتياجات",
   "amenity_prayer_room": "مصلى",
   "amenity_wudu": "وضوء",
-
   "favorites": "المفضلة",
   "saved_mosques_count": " مسجد محفوظ",
   "no_saved_mosques": "لا توجد مساجد محفوظة بعد",
   "add_to_favorites": "إضافة إلى المفضلة",
   "remove_from_favorites": "إزالة من المفضلة",
-
   "loading": "جارٍ التحميل...",
   "error": "حدث خطأ ما",
   "retry": "إعادة المحاولة",
@@ -94,7 +84,6 @@
   "search_timeout": "انتهت مهلة الطلب. تحقق من اتصالك وحاول مجددًا.",
   "search_no_internet": "لا يوجد اتصال بالإنترنت. تحقق من شبكتك.",
   "search_server_error": "خطأ في الخادم. يرجى المحاولة مرة أخرى لاحقًا.",
-
   "location_services_disabled": "خدمات الموقع معطّلة. يرجى تفعيل GPS.",
   "location_permission_denied": "تم رفض إذن الموقع.",
   "location_permission_permanently_denied": "تم رفض إذن الموقع نهائيًا.فعّله في إعدادات التطبيق.",
@@ -107,7 +96,6 @@
   "prayer_times_error_code": "رمز الخطأ: ",
   "method_label": "الطريقة: ",
   "full_month": "الشهر كاملًا",
-
   "notification_channel_title": "تنبيه قبل الصلاة",
   "notification_channel_description": "ينبه قبل 15 دقيقة من كل صلاة",
   "notification_prayer_title": "وقت صلاة {}",
@@ -116,10 +104,8 @@
   "notification_prayer_alert_body": "استعد — {} تبدأ في {}.",
   "notification_test_title": "تنبيه تجريبي للصلاة",
   "notification_test_body": "إذا رأيت هذا على شاشتك الرئيسية، فالإشعارات تعمل.",
-
   "lat_label": "خط العرض: ",
   "lng_label": "خط الطول: ",
-
   "onboarding_language_tooltip": "تغيير اللغة",
   "onboarding_subtitle": "اختر مدينتك للحصول على أوقات صلاة دقيقة فورًا",
   "select_country": "اختر الدولة",
@@ -130,7 +116,6 @@
   "saving": "جارٍ الحفظ",
   "use_gps_instead": "استخدم GPS بدلًا من ذلك",
   "onboarding_gps_note": "سيتم تحسين موقعك تلقائيًا عبر GPS",
-
   "notif_exact_alarm_title": "السماح بتنبيهات الصلاة الدقيقة",
   "notif_exact_alarm_body": "يحتاج المسجد إلى إذن لضبط تنبيهات دقيقة حتى تصلك إشعارات الصلاة في وقتها تمامًا — حتى عند خمول الهاتف. اضغط «سماح» لفتح الإعدادات.",
   "notif_exact_alarm_action": "سماح",
@@ -138,14 +123,11 @@
   "notif_battery_body": "قد تمنع إعدادات تحسين البطارية في هاتفك وصول إشعارات الصلاة عند إغلاق التطبيق. يرجى استثناء تطبيق المسجد لضمان وصول الإشعارات في وقتها دائمًا.",
   "notif_battery_action": "استثناء التطبيق",
   "notif_dismiss": "ليس الآن",
-
   "prayer_location": "موقع الصلاة",
   "prayer_location_auto": "تلقائي (GPS)",
   "change_location": "تغيير الموقع",
   "change_location_subtitle": "اختر مدينتك لتحديث أوقات الصلاة",
   "save_location": "حفظ الموقع",
-
-  "privacy_policy": "سياسة الخصوصية",
   "privacy_last_updated": "آخر تحديث: يونيو 2026",
   "privacy_intro_title": "مقدمة",
   "privacy_intro_content": "يقدّر تطبيق المسجد خصوصيتك ويلتزم بحماية بياناتك الشخصية. تشرح سياسة الخصوصية هذه كيفية جمعنا واستخدامنا وحماية معلوماتك عند استخدامك تطبيقنا الجوال.",
@@ -163,15 +145,13 @@
   "privacy_data_security_content": "تُعالج بيانات موقعك محليًا على جهازك ولا تُرسل أبدًا إلى خوادمنا ولا تُباع لأطراف ثالثة. نأخذ خصوصيتك على محمل الجد ولا نتتبع سجل موقعك. جميع بيانات المستخدم مشفّرة وآمنة على جهازك.",
   "privacy_third_party_title": "الخدمات الخارجية",
   "privacy_third_party_content": "يستخدم تطبيق المسجد الخدمات الخارجية التالية:",
-  "privacy_bullet_google_places": "واجهة برمجية Google Places - لعرض معلومات وتفاصيل المساجد",
+  "privacy_bullet_google_places": "OpenStreetMap (Overpass) - لعرض المساجد القريبة، ويُرسل موقعك التقريبي فقط للبحث؛ وصور Wikimedia Commons الحرة عند توفرها مع نسبة المصدر والترخيص",
   "privacy_bullet_google_maps": "خرائط Google - لعرض مواقع المساجد وتوفير الاتجاهات",
   "privacy_user_rights_title": "حقوقك",
   "privacy_user_rights_content": "لديك الحق في الوصول إلى بياناتك الشخصية أو تعديلها أو حذفها في أي وقت. بما أن جميع البيانات مخزنة محليًا على جهازك، يمكنك ببساطة حذف التطبيق لإزالة جميع المعلومات المحفوظة. يمكنك تعطيل خدمات الموقع في إعدادات جهازك في أي وقت.",
   "privacy_contact_title": "اتصل بنا",
   "privacy_contact_content": "إذا كانت لديك أسئلة حول سياسة الخصوصية هذه، يرجى التواصل معنا على ahmedalaa10204@gmail.com",
   "privacy_acceptance": "باستخدامك تطبيق المسجد، فأنت توافق على شروط سياسة الخصوصية هذه. قد نحدّث هذه السياسة بشكل دوري، واستمرار استخدامك للتطبيق يعني موافقتك على أي تغييرات.",
-
-  "support_center": "مركز الدعم",
   "support_subtitle": "نحن هنا لمساعدتك. اختر كيفية التواصل معنا.",
   "support_contact_title": "تواصل معنا",
   "support_email_label": "الدعم العام",
@@ -186,5 +166,15 @@
   "support_suggest_features_content": "هل لديك فكرة لتحسين المسجد؟ نود سماعها! أرسل لنا اقتراحاتك للميزات الجديدة مع تفاصيل عن كيفية تحسنها لتجربتك. نراجع جميع الاقتراحات وننفذ الأكثر شيوعًا منها.",
   "support_response_time_title": "وقت الرد",
   "support_response_time_content": "نهدف للرد على جميع الرسائل خلال 24-48 ساعة في أيام العمل. للمشاكل العاجلة، يرجى وضع علامة \"عاجل\" على بريدك. قد تستغرق الرسائل المتابعة وقتًا أطول في أوقات الذروة.",
-  "support_thank_you": "شكرًا لاستخدامك تطبيق المسجد. ملاحظاتك تساعدنا على الاستمرار في التحسن وخدمتك بشكل أفضل."
+  "support_thank_you": "شكرًا لاستخدامك تطبيق المسجد. ملاحظاتك تساعدنا على الاستمرار في التحسن وخدمتك بشكل أفضل.",
+  "osm_attribution": "© مساهمو OpenStreetMap",
+  "osm_attribution_privacy": "بيانات المساجد © مساهمو OpenStreetMap. موقعك التقريبي يُرسل لخدمة OpenStreetMap للبحث عن المساجد القريبة.",
+  "direction_north": "شمال",
+  "direction_northeast": "شمال شرق",
+  "direction_east": "شرق",
+  "direction_southeast": "جنوب شرق",
+  "direction_south": "جنوب",
+  "direction_southwest": "جنوب غرب",
+  "direction_west": "غرب",
+  "direction_northwest": "شمال غرب"
 }

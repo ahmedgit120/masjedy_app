@@ -1,5 +1,3 @@
-import 'package:mosques_app/core/constants/app_strings.dart';
-import 'package:mosques_app/core/constants/strings_constants.dart';
 import 'package:mosques_app/features/favorite/models/favorite_model.dart';
 import 'package:mosques_app/features/favorite/repo/favorite_repo.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
@@ -13,23 +11,35 @@ class MosqueDetailsRepo {
     return MosqueDetailModel(
       id: mosque.id,
       name: mosque.name,
+      arabicName: mosque.arabicName,
       address: mosque.address,
       latitude: mosque.lat,
       longitude: mosque.lng,
       distanceKm: mosque.distanceMeters / 1000,
-      imageUrl: mosque.photoUrl,
-      photoReference: mosque.photoReference,
-      isOpenNow: mosque.isOpen,
-      statusLabel: _detailsStatusLabel(mosque),
-      isFavorite: _favoriteRepo.isFavoriteSync(mosque.id),
+      bearingDegrees: mosque.bearingDegrees,
+      image: mosque.image,
+      phoneNumber: mosque.phoneNumber,
+      website: mosque.website,
+      openingHours: mosque.openingHours,
+      isFavorite: _favoriteRepo.isFavoriteSync(
+        mosque.id,
+        lat: mosque.lat,
+        lng: mosque.lng,
+        name: mosque.name,
+      ),
       amenities: mosque.amenities,
-      description:
-          'Selected from nearby mosques for your current location.',
+      osmType: mosque.osmType,
+      osmId: mosque.osmId,
     );
   }
 
-  Future<bool> isFavorite(String mosqueId) {
-    return _favoriteRepo.isFavorite(mosqueId);
+  Future<bool> isFavorite(MosqueModel mosque) {
+    return _favoriteRepo.isFavorite(
+      mosque.id,
+      lat: mosque.lat,
+      lng: mosque.lng,
+      name: mosque.name,
+    );
   }
 
   Future<void> toggleFavorite(MosqueDetailModel mosque) async {
@@ -37,14 +47,5 @@ class MosqueDetailsRepo {
       FavoriteModel.fromMosqueDetails(mosque),
       isFavorite: mosque.isFavorite,
     );
-  }
-
-  String _detailsStatusLabel(MosqueModel mosque) {
-    if (mosque.isOpen == true) return StringsConstants.openNow;
-    if (mosque.isOpen == false) return StringsConstants.closedNow;
-    if (mosque.statusLabel == AppStrings.statusNotValid) {
-      return StringsConstants.statusNotValid;
-    }
-    return StringsConstants.statusNotFound;
   }
 }

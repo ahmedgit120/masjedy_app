@@ -16,19 +16,6 @@ class DioHelper {
 
     dio = Dio(options);
 
-    // Prevent duplicate interceptors when init() called multiple times
-    dio.interceptors.removeWhere((i) => i is LogInterceptor);
-
-    dio.interceptors.add(
-      LogInterceptor(
-        requestHeader: true,
-        requestBody: false,
-        responseHeader: true,
-        responseBody: false,
-        // Use DioException to log errors; keep print minimal in production
-        logPrint: (object) {},
-      ),
-    );
   }
 
   static Future<Response> getData({

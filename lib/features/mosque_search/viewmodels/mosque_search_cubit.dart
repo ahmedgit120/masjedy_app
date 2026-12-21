@@ -1,16 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
-
 import 'package:arabic_search/arabic_search.dart';
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mosques_app/core/constants/app_constants.dart';
 import 'package:mosques_app/core/services/location_service.dart';
 import 'package:mosques_app/core/services/shared_location_service.dart';
-import 'package:mosques_app/core/utils/app_shared_preferences.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 import 'package:mosques_app/features/mosque_search/repo/mosque_search_repo.dart';
 import 'mosque_search_states.dart';
@@ -23,10 +19,9 @@ class MosqueSearchCubit extends Cubit<MosqueSearchState> {
   Position? _lastFetchPosition;
   StreamSubscription<Position>? _positionSubscription;
 
-  static const _kCachedLat = AppConstants.cachedLat;
-  static const _kCachedLng = AppConstants.cachedLng;
-  static const _kCachedMosques = AppConstants.cachedMosques;
-  static const _kLocationThresholdMeters = AppConstants.locationThresholdMeters;
+  static const _kLocationThresholdMeters =
+      AppConstants.locationThresholdMeters;
+  int _loadGeneration = 0;
   static const _kStreamDistanceFilter =
       AppConstants.locationStreamDistanceFilterMeters;
 
@@ -67,31 +62,73 @@ class MosqueSearchCubit extends Cubit<MosqueSearchState> {
   /// When called for the initial load [position] is null and the shared
   /// location service fetches it (deduplicating any concurrent requests).
   Future<void> loadMosques({Position? position}) async {
+    final generation = ++_loadGeneration;
+    var showedCache = false;
     try {
-      emit(MosqueSearchLocating());
+      if (state is! MosqueSearchSuccess) emit(MosqueSearchLocating());
       final pos =
           position ?? await SharedLocationService.instance.getCurrentLocation();
       _lastFetchPosition = pos;
 
-      final cached = await _tryLoadFromCache(pos);
-      if (cached != null) {
+      // Instant cached result for this place, then a silent refresh.
+      final cached = await _repo.loadCache(
+        lat: pos.latitude,
+        lng: pos.longitude,
+      );
+      if (cached != null && cached.isNotEmpty) {
+        showedCache = true;
         _all = cached;
-        emit(MosqueSearchSuccess(_all));
-        return;
+        if (!isClosed && generation == _loadGeneration) {
+          emit(MosqueSearchSuccess(_all));
+        }
+      } else if (state is! MosqueSearchSuccess) {
+        emit(MosqueSearchLoading());
       }
 
-      emit(MosqueSearchLoading());
       final mosques = await _repo.fetchNearbyMosques(
         lat: pos.latitude,
         lng: pos.longitude,
       );
-
-      await _saveToCache(pos, mosques);
+      if (isClosed || generation != _loadGeneration) return;
       _all = mosques;
       emit(MosqueSearchSuccess(_all));
+      await _repo.saveCache(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        mosques: mosques,
+      );
+      _enrichSilently(generation, pos, mosques);
     } catch (e) {
+      // A valid cached list stays on screen if the refresh fails.
+      if (showedCache) return;
       final (message, canRetry, errorType) = _parseError(e);
       emit(MosqueSearchError(message, canRetry: canRetry, errorType: errorType));
+    }
+  }
+
+  /// Wikimedia photo enrichment in the background. Failure or absence
+  /// of photos never affects the Overpass list already shown.
+  Future<void> _enrichSilently(
+    int generation,
+    Position pos,
+    List<MosqueModel> mosques,
+  ) async {
+    try {
+      final enriched = await _repo.enrichImages(mosques);
+      if (isClosed || generation != _loadGeneration) return;
+      final changed = enriched.any(
+        (m) => m.image != null,
+      );
+      if (!changed) return;
+      _all = enriched;
+      emit(MosqueSearchSuccess(_all));
+      await _repo.saveCache(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        mosques: enriched,
+      );
+    } catch (_) {
+      // Optional enrichment: ignore.
     }
   }
 
@@ -140,81 +177,14 @@ class MosqueSearchCubit extends Cubit<MosqueSearchState> {
       position.longitude,
     );
 
-    if (kDebugMode) {
-      debugPrint(
-        '[MosqueSearchCubit] Position update — '
-        'moved ${distance.toStringAsFixed(1)} m from last fetch '
-        '(threshold: $_kLocationThresholdMeters m)',
-      );
-    }
 
     if (distance >= _kLocationThresholdMeters) {
-      if (kDebugMode) debugPrint('[MosqueSearchCubit] Threshold exceeded — re-fetching mosques');
       loadMosques(position: position);
     }
   }
 
   void _onStreamError(Object error) {
-    if (kDebugMode) debugPrint('[MosqueSearchCubit] Position stream error: $error');
-  }
-
-  Future<List<MosqueModel>?> _tryLoadFromCache(Position pos) async {
-    if (kDebugMode) debugPrint('🔍 [Cache] Current GPS → lat:${pos.latitude}, lng:${pos.longitude}');
-
-    final [cachedLat, cachedLng] = await Future.wait([
-      AppPreferences.getDouble(_kCachedLat),
-      AppPreferences.getDouble(_kCachedLng),
-    ]);
-
-    if (cachedLat == null || cachedLng == null) {
-      if (kDebugMode) debugPrint('🔍 [Cache] No cached location found → will call API');
-      return null;
-    }
-
-    if (kDebugMode) debugPrint('🔍 [Cache] Cached GPS → lat:$cachedLat, lng:$cachedLng');
-
-    final distance = Geolocator.distanceBetween(
-      pos.latitude,
-      pos.longitude,
-      cachedLat,
-      cachedLng,
-    );
-
-    if (kDebugMode) {
-      debugPrint(
-        '🔍 [Cache] Distance from cache: ${distance.toStringAsFixed(1)} m  '
-        '(threshold: ${_kLocationThresholdMeters.toInt()} m)',
-      );
-    }
-
-    if (distance >= _kLocationThresholdMeters) {
-      if (kDebugMode) debugPrint('❌ [Cache] MISS — moved too far, calling API');
-      return null;
-    }
-
-    final json = await AppPreferences.getString(_kCachedMosques);
-    if (json == null) {
-      if (kDebugMode) debugPrint('❌ [Cache] MISS — no cached results, calling API');
-      return null;
-    }
-
-    final list = jsonDecode(json) as List<dynamic>;
-    if (kDebugMode) debugPrint('✅ [Cache] HIT — loading ${list.length} mosques from cache, skipping API');
-    return list
-        .map((e) => MosqueModel.fromCache(e as Map<String, dynamic>))
-        .toList();
-  }
-
-  Future<void> _saveToCache(Position pos, List<MosqueModel> mosques) async {
-    await Future.wait([
-      AppPreferences.saveDouble(_kCachedLat, pos.latitude),
-      AppPreferences.saveDouble(_kCachedLng, pos.longitude),
-      AppPreferences.saveString(
-        _kCachedMosques,
-        jsonEncode(mosques.map((m) => m.toJson()).toList()),
-      ),
-    ]);
-    if (kDebugMode) debugPrint('💾 [Cache] Saved ${mosques.length} mosques at lat:${pos.latitude}, lng:${pos.longitude}');
+    // Location stream errors are non-fatal; the next update retries.
   }
 
   void search(String query) {

@@ -5,7 +5,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/routing/routes.dart';
 import 'package:mosques_app/core/widgets/mosque_list_card.dart';
-import 'package:mosques_app/features/favorite/models/favorite_model.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_states.dart';
 
@@ -87,10 +86,13 @@ class FavoriteScreen extends StatelessWidget {
                             return MosqueListCard(
                               name: favorite.name,
                               distanceLabel: favorite.distanceLabel,
-                              statusLabel: favorite.statusLabel,
-                              statusColor: _statusColor(favorite),
+                              subtitle: favorite.address.isEmpty
+                                  ? null
+                                  : favorite.address,
+                              statusLabel: favorite.openingHours,
                               amenities: favorite.amenities,
-                              imageUrl: favorite.photoUrl,
+                              imageUrl: favorite.imageUrl,
+                              imageCredit: favorite.image?.creditLabel,
                               trailing: IconButton(
                                 onPressed: () => context
                                     .read<FavoriteCubit>()
@@ -121,12 +123,4 @@ class FavoriteScreen extends StatelessWidget {
     );
   }
 
-  Color _statusColor(FavoriteModel favorite) {
-    if (favorite.isOpen == true) return AppColor.primaryColor1;
-    if (favorite.isOpen == false) return AppColor.errorColor;
-    if (favorite.statusLabel == 'status_not_valid') {
-      return AppColor.secondaryColor;
-    }
-    return AppColor.onSurfaceVariant;
-  }
 }

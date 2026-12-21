@@ -4,7 +4,6 @@
   "nav_search": "Search",
   "nav_favorites": "Favorites",
   "nav_more": "More",
-
   "settings_and_more": "Settings & More",
   "settings_subtitle": "Customize your spiritual journey and\nmanage your preferences.",
   "preferences": "PREFERENCES",
@@ -24,9 +23,7 @@
   "select_language": "SELECT LANGUAGE",
   "english": "English",
   "arabic": "العربية",
-
   "about_description": "Masjidy helps you discover nearby mosques, track prayer times, and navigate your spiritual journey with ease. Built with love for the Muslim community.",
-
   "contact_us": "Contact Us",
   "get_in_touch": "GET IN TOUCH",
   "email_label": "Email",
@@ -35,14 +32,12 @@
   "website_url": "www.Masjidy.app",
   "feedback_label": "Feedback",
   "feedback_subtitle": "Help us improve Masjidy",
-
   "prayer_times": "Prayer Times",
   "prayer_schedule": "Prayer Schedule",
   "today_prayers": "Today's Prayers",
   "now_praying": "NOW PRAYING",
   "ongoing": "ONGOING",
   "next_prayer": "Next: ",
-
   "fajr": "Fajr",
   "sunrise": "Sunrise",
   "sunset": "Sunset",
@@ -51,14 +46,12 @@
   "maghrib": "Maghrib",
   "isha": "Isha",
   "jummah": "Jumu'ah",
-
   "search_hint": "Find a mosque near you...",
   "nearby_sanctuaries": "Nearby Sanctuaries",
   "finding_location": "Finding your location...",
   "found_count": "{} found",
   "no_mosques_nearby": "No mosques found nearby.\nTap below to check your current location.",
   "check_my_location": "Check My Location",
-
   "mosque_details": "Mosque Details",
   "directions": "Directions",
   "call": "Call",
@@ -75,18 +68,15 @@
   "not_found": "NOT FOUND",
   "status_not_valid": "STATUS NOT VALID",
   "open_maps_error": "Could not open Google Maps on this device.",
-
   "amenity_parking": "Parking",
   "amenity_accessible": "Accessible",
   "amenity_prayer_room": "Prayer Room",
   "amenity_wudu": "Wudu",
-
   "favorites": "Favorites",
   "saved_mosques_count": " saved mosques",
   "no_saved_mosques": "No saved mosques yet",
   "add_to_favorites": "Add to Favorites",
   "remove_from_favorites": "Remove from Favorites",
-
   "loading": "Loading...",
   "error": "Something went wrong",
   "retry": "Retry",
@@ -94,7 +84,6 @@
   "search_timeout": "Request timed out. Please check your connection and try again.",
   "search_no_internet": "No internet connection. Please check your network.",
   "search_server_error": "Server error. Please try again later.",
-
   "location_services_disabled": "Location services are disabled. Please enable GPS.",
   "location_permission_denied": "Location permission was denied.",
   "location_permission_permanently_denied": "Location permission is permanently denied. Enable it in app settings.",
@@ -107,7 +96,6 @@
   "prayer_times_error_code": "Error code: ",
   "method_label": "Method: ",
   "full_month": "Full Month",
-
   "notification_channel_title": "Prayer Pre-Alert",
   "notification_channel_description": "Notifies 15 minutes before each prayer",
   "notification_prayer_title": "{} Prayer Time",
@@ -116,10 +104,8 @@
   "notification_prayer_alert_body": "Get ready — {} starts at {}.",
   "notification_test_title": "Test prayer notification",
   "notification_test_body": "If you see this on your home screen, notifications are working.",
-
   "lat_label": "Lat: ",
   "lng_label": "Lng: ",
-
   "onboarding_language_tooltip": "Switch language",
   "onboarding_subtitle": "Select your city to get accurate prayer times instantly",
   "select_country": "Select Country",
@@ -130,7 +116,6 @@
   "saving": "Saving",
   "use_gps_instead": "Use GPS instead",
   "onboarding_gps_note": "Your location will refine automatically via GPS",
-
   "notif_exact_alarm_title": "Allow Precise Prayer Alerts",
   "notif_exact_alarm_body": "Masjidy needs permission to set exact alarms so your prayer notifications fire on time — even when the phone is idle. Tap Allow to open settings.",
   "notif_exact_alarm_action": "Allow",
@@ -138,14 +123,11 @@
   "notif_battery_body": "Your phone's battery optimization may block prayer notifications when the app is closed. Please exempt Masjidy to ensure notifications always arrive on time.",
   "notif_battery_action": "Exempt App",
   "notif_dismiss": "Not Now",
-
   "prayer_location": "Prayer Location",
   "prayer_location_auto": "Auto (GPS)",
   "change_location": "Change Location",
   "change_location_subtitle": "Select your city to update prayer times",
   "save_location": "Save Location",
-
-  "privacy_policy": "Privacy Policy",
   "privacy_last_updated": "Last Updated: june 2026",
   "privacy_intro_title": "Introduction",
   "privacy_intro_content": "Masjidy (\"App\") values your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, use, and safeguard your information when you use our mobile application.",
@@ -163,15 +145,13 @@
   "privacy_data_security_content": "Your location data is processed locally on your device and is never sent to our servers or sold to third parties. We take your privacy seriously and do not track or monitor your location history. All user data is encrypted and stored securely on your device.",
   "privacy_third_party_title": "Third-Party Services",
   "privacy_third_party_content": "Masjidy uses the following third-party services:",
-  "privacy_bullet_google_places": "Google Places API - to display mosque information and details",
+  "privacy_bullet_google_places": "OpenStreetMap (Overpass) - to display nearby mosques; only your approximate location is sent for the search. Free Wikimedia Commons photos are shown when available, with source and licence attribution",
   "privacy_bullet_google_maps": "Google Maps - to show mosque locations and provide directions",
   "privacy_user_rights_title": "Your Rights",
   "privacy_user_rights_content": "You have the right to access, modify, or delete your personal data at any time. Since all data is stored locally on your device, you can simply uninstall the app to completely remove all stored information. You can disable location services in your device settings at any time.",
   "privacy_contact_title": "Contact Us",
   "privacy_contact_content": "If you have any questions about this Privacy Policy, please contact us at ahmedalaa10204@gmail.com",
   "privacy_acceptance": "By using Masjidy, you accept the terms of this Privacy Policy. We may update this policy periodically, and your continued use of the app constitutes your acceptance of any changes.",
-
-  "support_center": "Support Center",
   "support_subtitle": "We're here to help. Choose how you'd like to reach us.",
   "support_contact_title": "Get in Touch",
   "support_email_label": "General Support",
@@ -186,5 +166,15 @@
   "support_suggest_features_content": "Have an idea to make Masjidy better? We'd love to hear it! Email us your feature suggestions with details about how it would improve your experience. We review all suggestions and implement the most popular ones.",
   "support_response_time_title": "Response Time",
   "support_response_time_content": "We aim to respond to all emails within 24-48 hours during business days. For urgent issues, please mark your email as urgent. Follow-up emails may take longer during peak times.",
-  "support_thank_you": "Thank you for using Masjidy. Your feedback helps us continue to improve and serve you better."
+  "support_thank_you": "Thank you for using Masjidy. Your feedback helps us continue to improve and serve you better.",
+  "osm_attribution": "© OpenStreetMap contributors",
+  "osm_attribution_privacy": "Mosque data © OpenStreetMap contributors. Your approximate location is sent to OpenStreetMap to search for nearby mosques.",
+  "direction_north": "North",
+  "direction_northeast": "Northeast",
+  "direction_east": "East",
+  "direction_southeast": "Southeast",
+  "direction_south": "South",
+  "direction_southwest": "Southwest",
+  "direction_west": "West",
+  "direction_northwest": "Northwest"
 }

@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -61,16 +62,33 @@ class _HeroBackground extends StatelessWidget {
       children: [
         // Mosque image or gradient placeholder with error handling
         if (mosque.imageUrl != null)
-          Image.network(
-            mosque.imageUrl!,
+          CachedNetworkImage(
+            imageUrl: mosque.imageUrl!,
             fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              // Show default placeholder if image fails to load (e.g., no internet)
-              return _MosquePlaceholderArt();
-            },
+            placeholder: (context, url) => _MosquePlaceholderArt(),
+            errorWidget: (context, url, error) => _MosquePlaceholderArt(),
           )
         else
           _MosquePlaceholderArt(),
+        if (mosque.image != null)
+          Positioned(
+            top: 56.h,
+            right: 12.w,
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+              decoration: BoxDecoration(
+                color: AppColor.surface.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(6.r),
+              ),
+              child: Text(
+                mosque.image!.creditLabel,
+                style: TextStyle(
+                  fontSize: 9.sp,
+                  color: AppColor.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
         // Bottom gradient for text legibility
         Positioned(
           bottom: 0,
