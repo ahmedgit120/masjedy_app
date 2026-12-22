@@ -6,6 +6,7 @@ import 'package:mosques_app/features/home/model/home_model.dart';
 import '../utils/location_utils.dart';
 import '../utils/timezone_resolver.dart';
 import 'background_reschedule_service.dart';
+import 'data_epoch.dart';
 
 /// Prayer-times cache with a complete validation key.
 ///
@@ -18,22 +19,37 @@ import 'background_reschedule_service.dart';
 class PrayerCacheService {
   PrayerCacheService._();
 
-  static const String _cacheKey = 'cached_prayer_times_json';
-  static const String _savedAtKey = 'cached_prayer_times_saved_at';
+  static const String cacheKey = 'cached_prayer_times_json';
+  static const String savedAtKey = 'cached_prayer_times_saved_at';
+  static const String _cacheKey = cacheKey;
+  static const String _savedAtKey = savedAtKey;
   static const double _locationThresholdKm = 25;
 
   static Future<void> savePrayerTimes(
-    AladhanPrayerTimesModel prayerTimes,
-  ) async {
+    AladhanPrayerTimesModel prayerTimes, {
+    required bool manual,
+    int? epoch,
+  }) async {
+    // Fallback zone: never persist, never invalidate existing cache.
+    if (prayerTimes.timezoneIsFallback) return;
+    final startEpoch = epoch ?? DataEpoch.current;
     final prefs = await SharedPreferences.getInstance();
+    // Delete-my-data bumped the epoch while we waited: a pre-delete
+    // result must not resurrect cache/location after the wipe.
+    // Epoch checked before EVERY write, and passed through to
+    // cacheLastLocation (it used to be dropped there).
+    if (!DataEpoch.isCurrent(startEpoch)) return;
     await prefs.setString(_cacheKey, jsonEncode(prayerTimes.toJson()));
+    if (!DataEpoch.isCurrent(startEpoch)) return;
     await prefs.setInt(_savedAtKey, DateTime.now().millisecondsSinceEpoch);
     if (prayerTimes.countryCode.isNotEmpty) {
+      if (!DataEpoch.isCurrent(startEpoch)) return;
       await prefs.setString(
         LocationUtils.countryCodePrefsKey,
         prayerTimes.countryCode,
       );
     }
+    if (!DataEpoch.isCurrent(startEpoch)) return;
     await prefs.setString(
       TimezoneResolver.ianaTimezonePrefsKey,
       prayerTimes.ianaTimezone,
@@ -41,6 +57,8 @@ class PrayerCacheService {
     await BackgroundRescheduleService.cacheLastLocation(
       prayerTimes.latitude,
       prayerTimes.longitude,
+      manual: manual,
+      epoch: startEpoch,
     );
   }
 
@@ -102,7 +120,10 @@ class PrayerCacheService {
         cached.date.day != expectedDate.day) {
       return false;
     }
-    if (cached.ianaTimezone != ianaTimezone) return false;
+    if (TimezoneResolver.canonicalZoneName(cached.ianaTimezone) !=
+        TimezoneResolver.canonicalZoneName(ianaTimezone)) {
+      return false;
+    }
     if (cached.methodId != methodId) return false;
     if (cached.settingsKey != settingsKey) return false;
     final dist = LocationUtils.distanceKm(

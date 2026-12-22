@@ -145,6 +145,19 @@ class NotificationHorizonPolicy {
   factory NotificationHorizonPolicy.forPlatform({required bool isIOS}) =>
       isIOS ? ios : android;
 
+  /// Supported horizon bounds. The production policies above and
+  /// the test-seam policies (2/2, 3/3) are inside them; anything
+  /// outside (zero/negative days, a horizon longer than the
+  /// legacy-ID recognition window, or more pre-alert days than
+  /// at-time days) is a caller bug and is rejected at the
+  /// scheduling entry point instead of silently scheduling an
+  /// unbounded or empty horizon.
+  bool get isWithinSupportedBounds =>
+      atTimeDays >= 1 &&
+      atTimeDays <= kMaxHorizonDays &&
+      preAlertDays >= 0 &&
+      preAlertDays <= atTimeDays;
+
   /// Worst-case pending notifications (full future days).
   int get maxPending => kMaxPrayers * (atTimeDays + preAlertDays);
 }

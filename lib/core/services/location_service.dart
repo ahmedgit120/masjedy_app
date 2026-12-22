@@ -32,7 +32,9 @@ class LocationService {
     }
 
     if (kDebugMode) {
-      AppLogger.log('[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)');
+      AppLogger.log(
+        '[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)',
+      );
     }
     final pos =
         await Geolocator.getCurrentPosition(
@@ -48,7 +50,9 @@ class LocationService {
         );
     if (kDebugMode) {
       // Never log exact coordinates, even in debug builds.
-      AppLogger.log('[Loc] F — position received (accuracy=${pos.accuracy}m)');
+      AppLogger.log(
+        '[Loc] F — position received (accuracy~${pos.accuracy.round()}m)',
+      );
     }
     return pos;
   }
@@ -86,5 +90,4 @@ class LocationService {
       return false;
     }
   }
-
 }

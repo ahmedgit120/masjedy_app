@@ -45,9 +45,7 @@ class DioHelper {
       onReceiveProgress: (received, total) {
         if (received > maxResponseBytes ||
             (total > maxResponseBytes && received > 0)) {
-          cancelToken.cancel(
-            'Response exceeded $maxResponseBytes bytes',
-          );
+          cancelToken.cancel('Response exceeded $maxResponseBytes bytes');
         }
       },
     );

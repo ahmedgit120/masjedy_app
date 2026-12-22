@@ -125,14 +125,12 @@ class AppLogger {
 
   // ── Notification Logging ──────────────────────────────────────────────────
 
-  /// Log notification scheduling.
-  static void notifSchedule(
-    String prayerName, {
-    required int count,
-    required String timezone,
-  }) {
+  /// Log notification scheduling. Deliberately takes no timezone
+  /// or country: a zone/country in a debug log is location data,
+  /// and the count is all scheduling diagnostics need.
+  static void notifSchedule(String prayerName, {required int count}) {
     _log(
-      '$_notifTag Schedule $count notifications for $prayerName (tz=$timezone)',
+      '$_notifTag Schedule $count notifications for $prayerName',
       tag: 'notif_schedule',
     );
   }
@@ -189,12 +187,46 @@ class AppLogger {
   static final RegExp _coordinatePair = RegExp(
     r'-?\d{1,3}\.\d{4,}\s*[,/ ]\s*-?\d{1,3}\.\d{4,}',
   );
+
+  /// Labelled coordinates in any common spelling: `lat: 30.044420`,
+  /// `lng=31.235712`, `latitude: ..`, `longitude=..`, `lon: ..`.
+  /// The whole label+value is removed (not just the number), so
+  /// neither the precise value nor a `lat:`/`lng:` marker with a
+  /// recoverable value survives.
+  static final RegExp _labelledCoordinate = RegExp(
+    r'\b(?:lat|latitude|lng|lon|long|longitude)\s*[:=]\s*-?\d+(?:\.\d+)?',
+    caseSensitive: false,
+  );
+
+  /// A standalone high-precision decimal (5+ fractional digits) is
+  /// treated as a precise coordinate even without a pair/label.
+  /// Ordinary log numbers (counts, durations, 1-2 decimal
+  /// accuracies, version strings) do not match.
+  static final RegExp _preciseDecimal = RegExp(r'-?\d{1,3}\.\d{5,}');
+
+  /// IANA zone names are location data in a log line.
+  static final RegExp _ianaZone = RegExp(
+    r'\b(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|'
+    r'Europe|Indian|Pacific|Etc)/[A-Za-z][A-Za-z_+\-]*(?:/[A-Za-z][A-Za-z_+\-]*)?',
+  );
+
+  /// Labelled zone/country values: `tz=..`, `timezone: ..`,
+  /// `ianaTimezone=..`, `countryCode=EG`, `country: Egypt`.
+  static final RegExp _labelledZoneOrCountry = RegExp(
+    r'\b(?:tz|timezone|iana_?timezone|zone|country_?code|country)'
+    r'\s*[:=]\s*[^\s,;)\]]+',
+    caseSensitive: false,
+  );
   static final RegExp _longToken = RegExp(r'[A-Za-z0-9_\-]{40,}');
 
   /// Strips anything that must never reach a log line: URL query
   /// strings/fragments (they carry coordinates and API parameters),
-  /// precise coordinate pairs, and long opaque tokens (keys/payload
-  /// blobs). The result is length-capped. Pure and unit-testable.
+  /// precise coordinates (paired, labelled `lat:`/`lng:`-style, or
+  /// standalone high-precision decimals), IANA zone names and
+  /// labelled zone/country values, and long opaque tokens
+  /// (keys/payload blobs). The result is length-capped. Pure and
+  /// unit-testable. Callers must still not pass location data in
+  /// the first place; this is the safety net, not a licence.
   static String sanitize(String message) {
     var out = message.replaceAllMapped(_urlPattern, (m) {
       final uri = Uri.tryParse(m.group(0)!);
@@ -202,7 +234,11 @@ class AppLogger {
       // Scheme + host + path only: no query, no fragment, no userinfo.
       return '${uri.scheme}://${uri.host}${uri.path}';
     });
+    out = out.replaceAll(_labelledCoordinate, '<coords>');
     out = out.replaceAll(_coordinatePair, '<coords>');
+    out = out.replaceAll(_preciseDecimal, '<coords>');
+    out = out.replaceAll(_labelledZoneOrCountry, '<location>');
+    out = out.replaceAll(_ianaZone, '<zone>');
     out = out.replaceAll(_longToken, '<redacted>');
     const maxLength = 300;
     if (out.length > maxLength) out = '${out.substring(0, maxLength)}…';

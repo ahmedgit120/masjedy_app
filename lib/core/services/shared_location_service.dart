@@ -13,6 +13,14 @@ class SharedLocationService {
 
   static const _cacheDuration = Duration(seconds: 30);
 
+  /// Shared relocation policy for home-resume and calendar-open
+  /// fresh-fix checks: movement beyond this re-aims prayer times,
+  /// and checks are throttled to this gap so rapid foreground flips
+  /// (or home+calendar racing) never spin the GPS repeatedly. The
+  /// in-flight/cache de-duplication below is the second layer.
+  static const double relocationThresholdMeters = 1000;
+  static const Duration positionCheckThrottle = Duration(seconds: 60);
+
   final _inner = LocationService();
   Future<Position>? _pending;
   Position? _cached;
@@ -43,10 +51,24 @@ class SharedLocationService {
     _cachedAt = null;
   }
 
+  /// Delete-my-data: forget the cached position entirely. An
+  /// in-flight fetch may still complete for its original caller,
+  /// but its result is not cached after a reset.
+  void reset() {
+    _cached = null;
+    _cachedAt = null;
+    _generation++;
+  }
+
+  int _generation = 0;
+
   Future<Position> _fetchAndCache() async {
+    final generation = _generation;
     final pos = await _inner.getCurrentLocation();
-    _cached = pos;
-    _cachedAt = DateTime.now();
+    if (generation == _generation) {
+      _cached = pos;
+      _cachedAt = DateTime.now();
+    }
     return pos;
   }
 }

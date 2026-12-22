@@ -52,6 +52,10 @@ class InitializationGuard {
     AppLogger.bgTaskFailure('InitGuard.$serviceName', error: reason);
   }
 
+  /// Resets one service (e.g. background tasks after delete-my-data
+  /// cancelled them, so onboarding can register them again).
+  static void reset(String serviceName) => _states.remove(serviceName);
+
   /// Resets all initialization states (for testing).
   @visibleForTesting
   static void resetAll() => _states.clear();
