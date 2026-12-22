@@ -1,4 +1,4 @@
-run_id=51180080894 sha=af59b5cb844e2de1018418ea364d2928ca86be58
+run_id=51180747079 sha=45adc13534a8cf3d9817e7015ae21345e26e1e71
 job_status=failure
 no unsigned ipa
 no Runner.app
@@ -30,54 +30,54 @@ Pod installation complete! There are 12 dependencies from the Podfile and 12 tot
                  "className" : "Xcode3ProjectDocumentLocation",
                  "issueType" : "Target Integrity",
                  "message" : "The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99.",
-                 "sourceURL" : "file:///Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj#Timestamp=819669474.17433&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3BuildSettingsEditor%22,%22Target%22:%22flutter_native_splash-flutter_native_splash_privacy%22,%22Xcode3BuildSettingsEditorLocations%22:%5B%7B%22Selected%20Build%20Properties%22:%5B%22IPHONEOS_DEPLOYMENT_TARGET%22%5D%7D%5D%7D%7D"
+                 "sourceURL" : "file:///Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj#Timestamp=819669686.0827039&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3BuildSettingsEditor%22,%22Target%22:%22flutter_native_splash-flutter_native_splash_privacy%22,%22Xcode3BuildSettingsEditorLocations%22:%5B%7B%22Selected%20Build%20Properties%22:%5B%22IPHONEOS_DEPLOYMENT_TARGET%22%5D%7D%5D%7D%7D"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "No-usage",
                  "message" : "Initialization of immutable value 'taskSessionIdentifier' was never used; consider replacing with assignment to '_' or removing it",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/BackgroundWorker.swift#EndingColumnNumber=12&EndingLineNumber=85&StartingColumnNumber=12&StartingLineNumber=85&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/BackgroundWorker.swift#EndingColumnNumber=12&EndingLineNumber=85&StartingColumnNumber=12&StartingLineNumber=85&Timestamp=819669686.0827039"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "Swift Compiler Warning",
                  "message" : "Extension declares a conformance of imported type 'UIBackgroundFetchResult' to imported protocol 'CustomDebugStringConvertible'; this will not behave correctly if the owners of 'UIKit' introduce this conformance in the future",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/Extensions.swift#EndingColumnNumber=0&EndingLineNumber=9&StartingColumnNumber=0&StartingLineNumber=9&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/Extensions.swift#EndingColumnNumber=0&EndingLineNumber=9&StartingColumnNumber=0&StartingLineNumber=9&Timestamp=819669686.0827039"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "Swift Compiler Warning",
                  "message" : "'taskIdentifier' mutated after capture by sendable closure",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/WorkmanagerPlugin.swift#EndingColumnNumber=27&EndingLineNumber=164&StartingColumnNumber=27&StartingLineNumber=164&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/WorkmanagerPlugin.swift#EndingColumnNumber=27&EndingLineNumber=164&StartingColumnNumber=27&StartingLineNumber=164&Timestamp=819669686.0827039"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "Deprecations",
                  "message" : "'authorizationStatus' is deprecated: first deprecated in iOS 14.0",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=28&EndingLineNumber=29&StartingColumnNumber=28&StartingLineNumber=29&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=28&EndingLineNumber=29&StartingColumnNumber=28&StartingLineNumber=29&Timestamp=819669686.0827039"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "Semantic Issue",
                  "message" : "Implementing deprecated method",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=0&EndingLineNumber=113&StartingColumnNumber=0&StartingLineNumber=113&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=0&EndingLineNumber=113&StartingColumnNumber=0&StartingLineNumber=113&Timestamp=819669686.0827039"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "Deprecations",
                  "message" : "'keyWindow' is deprecated: first deprecated in iOS 13.0 - Should not be used for applications that support multiple scenes as it returns a key window across all connected scenes",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/share_plus-11.1.0/ios/share_plus/Sources/share_plus/FPPSharePlusPlugin.m#EndingColumnNumber=45&EndingLineNumber=24&StartingColumnNumber=45&StartingLineNumber=24&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/share_plus-11.1.0/ios/share_plus/Sources/share_plus/FPPSharePlusPlugin.m#EndingColumnNumber=45&EndingLineNumber=24&StartingColumnNumber=45&StartingLineNumber=24&Timestamp=819669686.0827039"
                },
                {
                  "className" : "DVTTextDocumentLocation",
                  "issueType" : "Semantic Issue",
                  "message" : "Implementing deprecated method",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/LocationServiceStreamHandler.m#EndingColumnNumber=0&EndingLineNumber=35&StartingColumnNumber=0&StartingLineNumber=35&Timestamp=819669474.17433"
+                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/LocationServiceStreamHandler.m#EndingColumnNumber=0&EndingLineNumber=35&StartingColumnNumber=0&StartingLineNumber=35&Timestamp=819669686.0827039"
                }
              ]
            }
-[   +4 ms] Failed to build iOS app
-[  +12 ms] ════════════════════════════════════════════════════════════════════════════════
+[   +5 ms] Failed to build iOS app
+[  +14 ms] ════════════════════════════════════════════════════════════════════════════════
            Building a deployable iOS app requires a selected Development Team with a 
            Provisioning Profile. Please ensure that a Development Team is selected by:
              1- Open the Flutter project's Xcode target with
@@ -97,8 +97,8 @@ Pod installation complete! There are 12 dependencies from the Podfile and 12 tot
 
            Or run on an iOS simulator without code signing
            ════════════════════════════════════════════════════════════════════════════════
-[   +1 ms] "flutter ios" took 26,659ms.
-[   +3 ms] Encountered error while building for device.
+[   +1 ms] "flutter ios" took 29,257ms.
+[   +4 ms] Encountered error while building for device.
 [        ] 
            #0      throwToolExit (package:flutter_tools/src/base/common.dart:34:3)
            #1      _BuildIOSSubCommand.runCommand (package:flutter_tools/src/commands/build_ios.dart:786:7)
@@ -154,7 +154,7 @@ Try `flutter pub outdated` for more information.
 Warning: Building for device with codesigning disabled. You will have to manually codesign before deploying to device.
 Archiving com.example.mosquesApp...
 Running Xcode build...                                          
-Xcode archive done.                                         15.3s
+Xcode archive done.                                         16.0s
 Failed to build iOS app
 ════════════════════════════════════════════════════════════════════════════════
 Building a deployable iOS app requires a selected Development Team with a 
