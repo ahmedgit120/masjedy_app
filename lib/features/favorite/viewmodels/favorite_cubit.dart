@@ -17,6 +17,7 @@ class FavoriteCubit extends Cubit<FavoriteState> {
 
   StreamSubscription? _favoritesSubscription;
   Position? _currentPosition;
+  int _generation = 0;
 
   FavoriteCubit({
     FavoriteRepo? repo,
@@ -60,9 +61,10 @@ class FavoriteCubit extends Cubit<FavoriteState> {
   }
 
   Future<void> loadFavorites() async {
+    final generation = ++_generation;
     _safeEmit(FavoriteLoading());
     _currentPosition = await _positionLoader();
-    if (isClosed) return;
+    if (isClosed || generation != _generation) return;
     await _favoritesSubscription?.cancel();
     if (isClosed) return;
     _favoritesSubscription = _repo.watchFavorites().listen(
@@ -72,6 +74,17 @@ class FavoriteCubit extends Cubit<FavoriteState> {
         _safeEmit(FavoriteError(error.toString()));
       },
     );
+  }
+
+  /// Delete-my-data: forget the current position, drop the watch
+  /// subscription and show an empty list. In-flight loads are
+  /// generation-discarded.
+  Future<void> resetForDelete() async {
+    _generation++;
+    _currentPosition = null;
+    await _favoritesSubscription?.cancel();
+    _favoritesSubscription = null;
+    _safeEmit(FavoriteSuccess(const []));
   }
 
   /// Serialized inside the repo: concurrent double-taps toggle in

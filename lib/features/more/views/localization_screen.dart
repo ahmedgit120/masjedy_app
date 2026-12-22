@@ -17,7 +17,11 @@ class LocalizationScreen extends StatelessWidget {
         backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: AppColor.primaryColor1, size: 20.sp),
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColor.primaryColor1,
+            size: 20.sp,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -39,7 +43,9 @@ class LocalizationScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColor.surfaceContainer,
                 borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: AppColor.outlineVariant.withValues(alpha: 0.15)),
+                border: Border.all(
+                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                ),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12.r),
@@ -103,19 +109,27 @@ class _LanguageOption extends StatelessWidget {
         child: Container(
           width: double.infinity,
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-          color: isSelected ? AppColor.primaryContainer.withValues(alpha: 0.3) : Colors.transparent,
+          color: isSelected
+              ? AppColor.primaryContainer.withValues(alpha: 0.3)
+              : Colors.transparent,
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   nativeName,
                   style: AppStyle.medium16.copyWith(
-                    color: isSelected ? AppColor.primaryColor1 : AppColor.onSurface,
+                    color: isSelected
+                        ? AppColor.primaryColor1
+                        : AppColor.onSurface,
                   ),
                 ),
               ),
               if (isSelected)
-                Icon(Icons.check_circle, color: AppColor.primaryColor1, size: 22.sp),
+                Icon(
+                  Icons.check_circle,
+                  color: AppColor.primaryColor1,
+                  size: 22.sp,
+                ),
             ],
           ),
         ),
@@ -129,7 +143,10 @@ class _DividerLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w),
-      child: Container(height: 1, color: AppColor.outlineVariant.withValues(alpha: 0.15)),
+      child: Container(
+        height: 1,
+        color: AppColor.outlineVariant.withValues(alpha: 0.15),
+      ),
     );
   }
 }

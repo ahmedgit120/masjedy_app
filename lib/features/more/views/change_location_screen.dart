@@ -39,8 +39,9 @@ class _Body extends StatelessWidget {
           OnboardingCityPicked(:final country) => country,
           _ => null,
         };
-        final CityModel? city =
-            state is OnboardingCityPicked ? state.city : null;
+        final CityModel? city = state is OnboardingCityPicked
+            ? state.city
+            : null;
         final isSaving = state is OnboardingSaving;
 
         return Scaffold(
@@ -294,7 +295,9 @@ class _SelectorTile extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: hasValue ? AppColor.primaryColor1 : AppColor.textSecondary,
+                color: hasValue
+                    ? AppColor.primaryColor1
+                    : AppColor.textSecondary,
                 size: 20.sp,
               ),
               SizedBox(width: 12.w),
@@ -303,7 +306,9 @@ class _SelectorTile extends StatelessWidget {
                   displayValue ?? placeholder,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: hasValue ? AppColor.onSurface : AppColor.textSecondary,
+                    color: hasValue
+                        ? AppColor.onSurface
+                        : AppColor.textSecondary,
                     fontSize: 15.sp,
                     fontWeight: hasValue ? FontWeight.w500 : FontWeight.w400,
                   ),
@@ -450,8 +455,10 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
                     final item = _filtered[i];
                     final isAr = context.locale.languageCode == 'ar';
                     return ListTile(
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 20.w, vertical: 2.h),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 20.w,
+                        vertical: 2.h,
+                      ),
                       title: Text(
                         isAr ? widget.labelArOf(item) : widget.labelOf(item),
                         style: TextStyle(

@@ -37,6 +37,7 @@ class AladhanPrayerTimesModel {
   final String settingsKey;
   final String ianaTimezone;
   final String source;
+  final bool timezoneIsFallback;
 
   AladhanPrayerTimesModel({
     required this.fajr,
@@ -55,6 +56,7 @@ class AladhanPrayerTimesModel {
     this.settingsKey = '',
     required this.ianaTimezone,
     this.source = 'local',
+    this.timezoneIsFallback = false,
   });
 
   factory AladhanPrayerTimesModel.fromPrayerCalculationResult({
@@ -109,6 +111,7 @@ class AladhanPrayerTimesModel {
       settingsKey: settingsKey,
       ianaTimezone: tzName,
       source: source,
+      timezoneIsFallback: result.timezoneIsFallback,
     );
   }
 
@@ -222,6 +225,7 @@ class AladhanPrayerTimesModel {
     'settingsKey': settingsKey,
     'ianaTimezone': ianaTimezone,
     'source': source,
+    'timezoneIsFallback': timezoneIsFallback,
   };
 
   factory AladhanPrayerTimesModel.fromJson(Map<String, dynamic> json) {
@@ -273,6 +277,7 @@ class AladhanPrayerTimesModel {
           : '',
       ianaTimezone: _reqString(json, 'ianaTimezone'),
       source: json['source'] is String ? json['source'] as String : 'local',
+      timezoneIsFallback: json['timezoneIsFallback'] == true,
     );
   }
 

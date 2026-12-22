@@ -77,16 +77,33 @@ class _HomePrayerViewState extends State<HomePrayerView> {
                   rootNavigator: true,
                 ).pushNamed(Routes.changeLocation);
                 if (changed == true) {
-                  await homeCubit.refreshAfterManualLocationChange();
+                  await homeCubit.refreshAfterLocationChange();
                 }
               },
             ),
 
-          HomeError(:final message, :final statusCode) => ErrorView(
-            message: message,
-            statusCode: statusCode,
-            onRetry: () => context.read<HomeCubit>().refreshPrayerTimes(),
-          ),
+          HomeError(
+            :final message,
+            :final statusCode,
+            :final manualCityFailed,
+          ) =>
+            ErrorView(
+              message: message,
+              statusCode: statusCode,
+              onRetry: () => context.read<HomeCubit>().refreshPrayerTimes(),
+              onChangeCity: manualCityFailed
+                  ? () async {
+                      final homeCubit = context.read<HomeCubit>();
+                      final changed = await Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).pushNamed(Routes.changeLocation);
+                      if (changed == true) {
+                        await homeCubit.refreshAfterLocationChange();
+                      }
+                    }
+                  : null,
+            ),
 
           _ => const HomeSkeletonView(),
         };

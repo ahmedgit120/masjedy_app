@@ -54,7 +54,10 @@ class _PrayerSettingsScreenState extends State<PrayerSettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _t('تعذّر حفظ الإعدادات، حاول مرة أخرى', 'Could not save settings, please retry'),
+            _t(
+              'تعذّر حفظ الإعدادات، حاول مرة أخرى',
+              'Could not save settings, please retry',
+            ),
           ),
         ),
       );

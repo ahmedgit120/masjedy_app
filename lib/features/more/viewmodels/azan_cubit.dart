@@ -14,6 +14,7 @@ class AzanCubit extends Cubit<AzanState> {
 
   late final Future<void> _loadFuture;
   bool _loaded = false;
+  int _generation = 0;
   bool _toggling = false;
 
   /// Taps that arrived while a toggle was in flight. Only parity
@@ -23,15 +24,24 @@ class AzanCubit extends Cubit<AzanState> {
   int _queuedTaps = 0;
 
   Future<void> _load() async {
+    final generation = _generation;
     try {
       final prefs = await SharedPreferences.getInstance();
       _loaded = true;
-      if (isClosed) return;
+      if (isClosed || generation != _generation) return;
       emit(AzanState(isAzanEnabled: prefs.getBool(_key) ?? false));
     } catch (e, st) {
       _loaded = true;
       AppLogger.exception('AzanCubit.load', e, stackTrace: st);
     }
+  }
+
+  /// Delete-my-data: back to the first-run default; a load landing
+  /// afterwards cannot restore the deleted preference.
+  void resetForDelete() {
+    _generation++;
+    _queuedTaps = 0;
+    if (!isClosed) emit(const AzanState());
   }
 
   Future<void> toggleAzan() async {

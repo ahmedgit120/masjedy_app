@@ -1,0 +1,244 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'package:mosques_app/core/constants/app_colors.dart';
+import 'package:mosques_app/core/constants/app_style.dart';
+
+/// Verbatim ODbL produced-work attribution for the bundled
+/// time-zone boundary data (timezone_finder 1.0.2, Timezone
+/// Boundary Builder 2026f, OpenStreetMap-derived). This is the
+/// exact "Required attribution" text from the package's
+/// LICENSE-DATA, including the Timezone Boundary Builder URL in
+/// parentheses — do not shorten it: the tappable links below are
+/// a convenience, not a substitute for the required text.
+const String kTimezoneBoundaryAttribution =
+    'Time zone boundary data © OpenStreetMap contributors, available '
+    'under the Open Database License (ODbL). Boundaries built by '
+    'Timezone Boundary Builder '
+    '(https://github.com/evansiroky/timezone-boundary-builder).';
+
+/// Opens an external license/source link. Returns false — never
+/// throws — when the link cannot be launched (no browser, the
+/// platform refuses, or the launcher itself errors), so the UI
+/// can show visible feedback instead of silently doing nothing.
+/// [canLaunch]/[launch] are injectable for tests; production
+/// uses url_launcher.
+Future<bool> openLicenseLink(
+  String url, {
+  Future<bool> Function(Uri uri)? canLaunch,
+  Future<bool> Function(Uri uri)? launch,
+}) async {
+  try {
+    final uri = Uri.parse(url);
+    final can = canLaunch ?? canLaunchUrl;
+    final open =
+        launch ??
+        ((Uri u) => launchUrl(u, mode: LaunchMode.externalApplication));
+    if (!await can(uri)) return false;
+    return await open(uri);
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _licensesRegistered = false;
+
+/// Registers the timezone_finder MIT code licence and the ODbL data
+/// notice explicitly: Flutter auto-collects package LICENSE files,
+/// but the package's LICENSE-DATA (ODbL) is not collected, so it is
+/// added here rather than assumed.
+void registerDataLicenses() {
+  if (_licensesRegistered) return;
+  _licensesRegistered = true;
+  LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(
+      ['timezone_finder (boundary data)'],
+      '$kTimezoneBoundaryAttribution\n\n'
+      'This app contains a Produced Work from a database under the '
+      'Open Database License (ODbL) v1.0: '
+      'https://opendatacommons.org/licenses/odbl/1-0/\n'
+      'OpenStreetMap copyright: https://www.openstreetmap.org/copyright\n'
+      'Timezone Boundary Builder: '
+      'https://github.com/evansiroky/timezone-boundary-builder\n'
+      'Boundary dataset version: 2026f (timezone_finder 1.0.2). '
+      'The boundary data remains available under the ODbL; nothing '
+      'in this app restricts recipients\' ODbL rights in that data.',
+    );
+    yield const LicenseEntryWithLineBreaks(
+      ['timezone_finder (code)'],
+      'MIT License\n\n'
+      'Copyright (c) 2026 g.Watch Software Sàrl\n\n'
+      'Permission is hereby granted, free of charge, to any person '
+      'obtaining a copy of this software and associated documentation '
+      'files (the "Software"), to deal in the Software without '
+      'restriction, including without limitation the rights to use, '
+      'copy, modify, merge, publish, distribute, sublicense, and/or '
+      'sell copies of the Software, and to permit persons to whom the '
+      'Software is furnished to do so, subject to the following '
+      'conditions:\n\n'
+      'The above copyright notice and this permission notice shall be '
+      'included in all copies or substantial portions of the '
+      'Software.\n\n'
+      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY '
+      'KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE '
+      'WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE '
+      'AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR '
+      'COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER '
+      'LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR '
+      'OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE '
+      'SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\n'
+      'NOTE ON BUNDLED DATA: This MIT licence covers the source code '
+      'of the package only. The bundled time zone boundary index is '
+      'licensed separately under the ODbL (see the boundary data '
+      'entry).',
+    );
+  });
+}
+
+/// Licenses / data-sources surface reached only from About
+/// (Settings -> About -> Open Source Licenses), deliberately
+/// kept off the main More list at Ahmed's request (2026-12-22).
+/// Shows the ODbL attribution explicitly (not buried in the license
+/// list), with tappable source links. The full open-source license
+/// page button is commented out below at Ahmed's request.
+/// Reachable without location permission or network.
+class LicensesScreen extends StatelessWidget {
+  const LicensesScreen({super.key, this.linkOpener});
+
+  /// Test seam for link opening; null uses [openLicenseLink]
+  /// (url_launcher) in production.
+  final Future<bool> Function(String url)? linkOpener;
+
+  Future<void> _open(BuildContext context, String url) async {
+    final opened = await (linkOpener ?? openLicenseLink)(url);
+    if (opened || !context.mounted) return;
+    // Visible feedback: a dead tap on an attribution link must
+    // not look like the link does not exist.
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('open_link_error'.tr())));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    registerDataLicenses();
+    return Scaffold(
+      backgroundColor: AppColor.surfaceDim,
+      appBar: AppBar(
+        title: Text('open_source_licenses'.tr(), style: AppStyle.semiBold18),
+        backgroundColor: AppColor.surfaceDim,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColor.primaryColor1,
+            size: 20.sp,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: EdgeInsets.all(20.w),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('data_sources'.tr(), style: AppStyle.bold18),
+            SizedBox(height: 12.h),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(16.w),
+              decoration: BoxDecoration(
+                color: AppColor.surfaceContainer,
+                borderRadius: BorderRadius.circular(16.r),
+                border: Border.all(
+                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'timezone_boundary_data'.tr(),
+                    style: AppStyle.semiBold18,
+                  ),
+                  SizedBox(height: 8.h),
+                  // Verbatim attribution, always in its original
+                  // wording, in both UI languages.
+                  const Text(
+                    kTimezoneBoundaryAttribution,
+                    textDirection: ui.TextDirection.ltr,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      height: 1.6,
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    'timezone_boundary_data_note'.tr(),
+                    style: AppStyle.regular14.copyWith(height: 1.6),
+                  ),
+                  SizedBox(height: 8.h),
+                  Wrap(
+                    spacing: 8.w,
+                    children: [
+                      TextButton(
+                        onPressed: () => _open(
+                          context,
+                          'https://www.openstreetmap.org/copyright',
+                        ),
+                        child: const Text('OpenStreetMap'),
+                      ),
+                      TextButton(
+                        onPressed: () => _open(
+                          context,
+                          'https://opendatacommons.org/licenses/odbl/1-0/',
+                        ),
+                        child: const Text('ODbL'),
+                      ),
+                      TextButton(
+                        onPressed: () => _open(
+                          context,
+                          'https://github.com/evansiroky/timezone-boundary-builder',
+                        ),
+                        child: const Text('Timezone Boundary Builder'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            // Commented out at Ahmed's request (2026-12-22): the
+            // "open source licenses" button that opened Flutter's
+            // showLicensePage. Kept as a comment, not deleted, so
+            // it can be restored by uncommenting this block.
+            // SizedBox(height: 16.h),
+            // SizedBox(
+            // width: double.infinity,
+            // child: OutlinedButton.icon(
+            // style: OutlinedButton.styleFrom(
+            // foregroundColor: AppColor.primaryColor1,
+            // side: const BorderSide(color: AppColor.primaryColor1),
+            // padding: EdgeInsets.symmetric(vertical: 14.h),
+            // ),
+            // onPressed: () => showLicensePage(
+            // context: context,
+            // applicationName: 'app_title'.tr(),
+            // ),
+            // icon: const Icon(Icons.description_outlined),
+            // label: Text(
+            // 'open_source_licenses'.tr(),
+            // style: const TextStyle(fontFamily: 'IBMPlexSansArabic'),
+            // ),
+            // ),
+            // ),
+          ],
+        ),
+      ),
+    );
+  }
+}

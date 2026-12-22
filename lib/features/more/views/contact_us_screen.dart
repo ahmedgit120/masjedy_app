@@ -16,7 +16,11 @@ class ContactUsScreen extends StatelessWidget {
         backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: AppColor.primaryColor1, size: 20.sp),
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColor.primaryColor1,
+            size: 20.sp,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -77,7 +81,9 @@ class _ContactCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColor.surfaceContainer,
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: AppColor.outlineVariant.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+        ),
       ),
       child: Row(
         children: [
@@ -87,13 +93,20 @@ class _ContactCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: AppStyle.medium16.copyWith(color: AppColor.onSurface)),
+                Text(
+                  title,
+                  style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
+                ),
                 SizedBox(height: 2.h),
                 Text(subtitle, style: AppStyle.regular14),
               ],
             ),
           ),
-          Icon(Icons.chevron_right, color: AppColor.outlineVariant, size: 20.sp),
+          Icon(
+            Icons.chevron_right,
+            color: AppColor.outlineVariant,
+            size: 20.sp,
+          ),
         ],
       ),
     );

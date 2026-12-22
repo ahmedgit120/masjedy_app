@@ -9,6 +9,7 @@ import 'package:mosques_app/core/cubit/location_permission_state.dart';
 import 'package:mosques_app/core/errors/failures.dart';
 import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
+import 'package:mosques_app/core/services/data_epoch.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
 import 'package:mosques_app/core/services/prayer_settings_service.dart';
 import 'package:mosques_app/core/services/shared_location_service.dart';
@@ -26,7 +27,36 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
   final LocationPermissionCubit _locationPermissionCubit;
   final Future<Position> Function() _currentPosition;
 
+  /// Explicit horizon cancellation (injectable for tests). Used
+  /// when there is no longer a valid place to adhan for: scheduling
+  /// an empty plan is guarded into KEEPING the old horizon, so
+  /// these paths must cancel directly or the previous city's adhan
+  /// keeps firing for up to 30 days.
+  final Future<bool> Function() _cancelNotifications;
+
+  /// Monotonic token for notification schedule/cancel intent.
+  /// Every [_scheduleNotifications] and every horizon cancel bumps
+  /// it; a schedule still preparing (awaiting prefs/settings)
+  /// when a newer schedule or a cancel lands must not enqueue
+  /// after it and resurrect/overwrite the newer horizon.
+  int _scheduleGeneration = 0;
+
+  Future<void> _cancelStaleHorizon(String why) async {
+    // The cancel is the newest intent: invalidate any schedule
+    // preparation still in flight so it cannot land after it.
+    _scheduleGeneration++;
+    try {
+      await _cancelNotifications();
+    } catch (e) {
+      AppLogger.exception('HomeCubit.cancelStaleHorizon.$why', e);
+    }
+  }
+
   AladhanPrayerTimesModel? _loadedPrayerTimes;
+
+  /// Source mode of the currently loaded times (manual city vs GPS),
+  /// so API corrections and cache saves keep the explicit mode.
+  bool _loadedManual = false;
   StreamSubscription<AladhanPrayerTimesModel>? _apiCorrectionSub;
   Timer? _prayerTransitionTimer;
   String? _loadedSettingsKey;
@@ -47,12 +77,14 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
 
   /// Movement beyond this on resume means the shown times belong to a
   /// different place and must be recalculated (and notifications moved).
-  static const double resumeRelocationThresholdMeters = 1000;
+  static const double resumeRelocationThresholdMeters =
+      SharedLocationService.relocationThresholdMeters;
 
   /// Minimum gap between GPS position checks on resume; rapid
   /// foreground/background flips must not spin the GPS each time.
   /// Permission/day/settings freshness is still checked every resume.
-  static const Duration resumePositionCheckThrottle = Duration(seconds: 60);
+  static const Duration resumePositionCheckThrottle =
+      SharedLocationService.positionCheckThrottle;
   DateTime? _lastResumePositionCheckAt;
 
   /// In-flight permission request, shared by concurrent callers so a
@@ -84,7 +116,11 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     required this.repository,
     required LocationPermissionCubit locationPermissionCubit,
     Future<Position> Function()? currentPosition,
-  }) : _locationPermissionCubit = locationPermissionCubit,
+    Future<bool> Function()? cancelNotifications,
+  }) : _cancelNotifications =
+           cancelNotifications ??
+           NotificationService.instance.cancelAllPrayerNotifications,
+       _locationPermissionCubit = locationPermissionCubit,
        _currentPosition =
            currentPosition ??
            (() {
@@ -118,7 +154,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
           corrected.settingsKey != loaded.settingsKey) {
         return;
       }
-      _onLoaded(corrected);
+      _onLoaded(corrected, manual: _loadedManual);
     });
   }
 
@@ -147,6 +183,23 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
           true) {
         final shown = await _tryShowCachedLocationTimes(generation);
         if (shown || _isStale(generation)) return;
+        // Manual city failed: explicit error with retry/change-city.
+        // NEVER silently fall through to GPS — that saved the GPS
+        // place as the manual city under the old city's name. The
+        // previous place's horizon is cancelled explicitly: the new
+        // city has no valid times to adhan for.
+        await _cancelStaleHorizon('manualCityFailed');
+        if (_isStale(generation)) return;
+        _loadedPrayerTimes = null;
+        _prayerTransitionTimer?.cancel();
+        _safeEmit(
+          HomeError(
+            message: 'manual_city_failed'.tr(),
+            statusCode: null,
+            manualCityFailed: true,
+          ),
+        );
+        return;
       }
       AppLogger.cubitEmit('HomeCubit', 'HomeLoading');
 
@@ -159,7 +212,13 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       if (_isStale(generation)) return;
       if (permission is! LocationPermissionGranted) {
         // Permission denied: show the permission screen only. Cached
-        // times must not be presented as if they were current.
+        // times must not be presented as if they were current, and
+        // the previous place's adhan horizon is cancelled (return
+        // to GPS + denied must not keep the old city's adhan).
+        await _cancelStaleHorizon('permissionDenied');
+        if (_isStale(generation)) return;
+        _loadedPrayerTimes = null;
+        _prayerTransitionTimer?.cancel();
         _emitPermissionDenied(permission);
         return;
       }
@@ -192,7 +251,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
             );
           },
           (prayerTimes) {
-            _onLoaded(prayerTimes);
+            _onLoaded(prayerTimes, manual: false);
             succeeded = true;
           },
         );
@@ -221,49 +280,120 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
 
   Future<void> refreshPrayerTimes() => loadPrayerTimes();
 
-  Future<void> refreshAfterManualLocationChange() async {
+  /// After any location change (manual city picked, or return to
+  /// GPS): branches on the explicit mode flag.
+  ///
+  /// - Manual: calculate the picked city; failure is an explicit
+  ///   manual-city error (retry / change city), never a GPS fallback.
+  /// - GPS: full [loadPrayerTimes] — permission check (denied shows
+  ///   the permission screen, never the old manual city), then a
+  ///   fresh fix and country resolution. Saved manual coordinates
+  ///   were already cleared by skipWithGps, and are never read here.
+  Future<void> refreshAfterLocationChange() async {
     SharedLocationService.instance.invalidateCache();
     final generation = ++_loadGeneration;
     try {
-      AppLogger.cubitEvent('HomeCubit', 'refreshAfterManualLocationChange');
-      _safeEmit(const HomeLoading());
-      AppLogger.cubitEmit('HomeCubit', 'HomeLoading [manual location change]');
-
+      AppLogger.cubitEvent('HomeCubit', 'refreshAfterLocationChange');
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       if (_isStale(generation)) return;
-      final lat = prefs.getDouble(BackgroundRescheduleService.prefsLat);
-      final lng = prefs.getDouble(BackgroundRescheduleService.prefsLng);
-      if (lat == null || lng == null) {
-        // Fall through to a normal load; clear Loading first so its
-        // duplicate-load guard does not swallow the request.
+      final manual =
+          prefs.getBool(BackgroundRescheduleService.prefsLocationManual) ==
+          true;
+      if (!manual) {
+        _loadedPrayerTimes = null;
+        _prayerTransitionTimer?.cancel();
         _safeEmit(const HomeInitial());
         await loadPrayerTimes();
         return;
       }
-      final country = prefs.getString(LocationUtils.countryCodePrefsKey);
+      _safeEmit(const HomeLoading());
+      final lat = prefs.getDouble(BackgroundRescheduleService.prefsLat);
+      final lng = prefs.getDouble(BackgroundRescheduleService.prefsLng);
+      if (lat == null || lng == null) {
+        await _cancelStaleHorizon('manualCityMissing');
+        if (_isStale(generation)) return;
+        _safeEmit(
+          HomeError(
+            message: 'manual_city_failed'.tr(),
+            statusCode: null,
+            manualCityFailed: true,
+          ),
+        );
+        return;
+      }
+      final country = LocationUtils.verifiedCachedCountry(prefs, lat, lng);
       final result = await repository.getPrayerTimesForLocation(
         latitude: lat,
         longitude: lng,
-        countryCode: (country == null || country.isEmpty) ? null : country,
+        countryCode: country.isEmpty ? null : country,
         requireExactLocation: true,
+        manual: true,
       );
       if (_isStale(generation)) return;
-      result.fold((f) => _emitError(f), _onLoaded);
+      await result.fold((_) async {
+        // New manual city could not be calculated: cancel the
+        // previous place's horizon explicitly.
+        await _cancelStaleHorizon('manualCityFailed');
+        if (_isStale(generation)) return;
+        _safeEmit(
+          HomeError(
+            message: 'manual_city_failed'.tr(),
+            statusCode: null,
+            manualCityFailed: true,
+          ),
+        );
+      }, (times) async => _onLoaded(times, manual: true));
     } catch (e, st) {
       AppLogger.exception(
-        'HomeCubit.refreshAfterManualLocationChange',
+        'HomeCubit.refreshAfterLocationChange',
         e,
         stackTrace: st,
       );
       if (_isStale(generation)) return;
-      _safeEmit(const HomeInitial());
-      await loadPrayerTimes();
+      final prefs = await SharedPreferences.getInstance();
+      final manual =
+          prefs.getBool(BackgroundRescheduleService.prefsLocationManual) ==
+          true;
+      if (manual) {
+        await _cancelStaleHorizon('manualCityFailed');
+        if (_isStale(generation)) return;
+        _safeEmit(
+          HomeError(
+            message: 'manual_city_failed'.tr(),
+            statusCode: null,
+            manualCityFailed: true,
+          ),
+        );
+      } else {
+        _safeEmit(const HomeInitial());
+        await loadPrayerTimes();
+      }
     }
+  }
+
+  /// Delete-my-data: invalidate any in-flight load, stop timers,
+  /// forget loaded times/settings and repository caches, and return
+  /// to the initial state. A stale async result landing afterwards
+  /// is generation-discarded and cannot resurrect the old place.
+  void resetForDelete() {
+    _loadGeneration++;
+    _scheduleGeneration++;
+    _prayerTransitionTimer?.cancel();
+    _loadedPrayerTimes = null;
+    _loadedSettingsKey = null;
+    _loadedManual = false;
+    _lastSchedulingWarningAt = null;
+    _lastResumePositionCheckAt = null;
+    _resumeCheckInFlight = false;
+    repository.reset();
+    _safeEmit(const HomeInitial());
   }
 
   Future<void> loadPrayerTimesForLocation({
     required double latitude,
     required double longitude,
+    required bool manual,
   }) async {
     final generation = ++_loadGeneration;
     try {
@@ -274,6 +404,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       final result = await repository.getPrayerTimesForLocation(
         latitude: latitude,
         longitude: longitude,
+        manual: manual,
       );
       if (_isStale(generation)) return;
       result.fold((failure) {
@@ -284,7 +415,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
           durationMs: 0,
         );
         _emitError(failure);
-      }, (prayerTimes) => _onLoaded(prayerTimes));
+      }, (prayerTimes) => _onLoaded(prayerTimes, manual: manual));
     } catch (e, st) {
       AppLogger.exception(
         'HomeCubit.loadPrayerTimesForLocation',
@@ -360,16 +491,17 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       final lat = prefs.getDouble(BackgroundRescheduleService.prefsLat);
       final lng = prefs.getDouble(BackgroundRescheduleService.prefsLng);
       if (lat == null || lng == null) return false;
-      final country = prefs.getString(LocationUtils.countryCodePrefsKey);
+      final country = LocationUtils.verifiedCachedCountry(prefs, lat, lng);
       final result = await repository.getPrayerTimesForLocation(
         latitude: lat,
         longitude: lng,
-        countryCode: (country == null || country.isEmpty) ? null : country,
+        countryCode: country.isEmpty ? null : country,
         requireExactLocation: true,
+        manual: true,
       );
       if (_isStale(generation)) return false;
       return result.fold((_) => false, (times) {
-        _onLoaded(times);
+        _onLoaded(times, manual: true);
         return true;
       });
     } catch (_) {
@@ -377,9 +509,10 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     }
   }
 
-  void _onLoaded(AladhanPrayerTimesModel prayerTimes) {
+  void _onLoaded(AladhanPrayerTimesModel prayerTimes, {required bool manual}) {
     if (isClosed) return;
     _loadedPrayerTimes = prayerTimes;
+    _loadedManual = manual;
     _loadedSettingsKey = prayerTimes.settingsKey;
     final currentPrayer = _getCurrentPrayerName(prayerTimes);
     final prayers = prayerTimes.toHousePrayerModels(currentPrayer);
@@ -394,20 +527,27 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     AppLogger.cubitEmit(
       'HomeCubit',
       'HomeLoaded',
-      details: 'prayers loaded for ${prayerTimes.countryCode}',
     );
 
-    _scheduleNotifications(prayerTimes);
-    BackgroundRescheduleService.cacheLastLocation(
-      prayerTimes.latitude,
-      prayerTimes.longitude,
-    );
-    _cacheTimezone(prayerTimes.ianaTimezone);
+    final epoch = DataEpoch.current;
+    // Fallback zone: display only. Never replace the notification
+    // horizon, cached location, or stored zone under a fallback.
+    if (!prayerTimes.timezoneIsFallback) {
+      _scheduleNotifications(prayerTimes, epoch: epoch);
+      BackgroundRescheduleService.cacheLastLocation(
+        prayerTimes.latitude,
+        prayerTimes.longitude,
+        manual: manual,
+        epoch: epoch,
+      );
+      _cacheTimezone(prayerTimes.ianaTimezone, epoch: epoch);
+    }
     _scheduleNextPrayerTransition(prayerTimes);
   }
 
-  Future<void> _cacheTimezone(String ianaTimezone) async {
+  Future<void> _cacheTimezone(String ianaTimezone, {int? epoch}) async {
     try {
+      if (epoch != null && !DataEpoch.isCurrent(epoch)) return;
       await AppPreferences.saveString(
         TimezoneResolver.ianaTimezonePrefsKey,
         ianaTimezone,
@@ -573,7 +713,10 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       final permission = await _ensurePermission();
       if (_loadGeneration != generationAtStart || isClosed) return;
       if (permission is! LocationPermissionGranted) {
-        // Never keep showing another place's times as current.
+        // Never keep showing another place's times as current, and
+        // cancel its adhan horizon explicitly.
+        await _cancelStaleHorizon('permissionDeniedOnResume');
+        if (_loadGeneration != generationAtStart || isClosed) return;
         _loadedPrayerTimes = null;
         _prayerTransitionTimer?.cancel();
         _emitPermissionDenied(permission);
@@ -695,18 +838,52 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
   /// Schedules the full platform horizon (30d Android / 8d iOS, incl. Sunrise) by local
   /// calculation. No network is involved, so this is instant and works
   /// in airplane mode.
-  void _scheduleNotifications(AladhanPrayerTimesModel prayerTimes) async {
+  void _scheduleNotifications(
+    AladhanPrayerTimesModel prayerTimes, {
+    int? epoch,
+  }) async {
+    if (prayerTimes.timezoneIsFallback) return;
+    final startEpoch = epoch ?? DataEpoch.current;
+    final generation = ++_scheduleGeneration;
+    bool superseded() =>
+        generation != _scheduleGeneration ||
+        !DataEpoch.isCurrent(startEpoch) ||
+        isClosed;
     try {
       final prefs = await SharedPreferences.getInstance();
       final azanEnabled = prefs.getBool('azan_enabled') ?? false;
       final settings = await PrayerSettingsService.load();
-      final prayerDays = BackgroundRescheduleService.buildPrayerDays(
+      // A newer load/cancel/delete landed while preparing: this
+      // (older) place must not schedule after it.
+      if (superseded()) return;
+      final built = BackgroundRescheduleService.buildPrayerDaysDetailed(
         latitude: prayerTimes.latitude,
         longitude: prayerTimes.longitude,
         countryCode: prayerTimes.countryCode,
         ianaTimezone: prayerTimes.ianaTimezone,
         settings: settings,
       );
+      final prayerDays = built.days;
+      if (built.skippedDays.isNotEmpty) {
+        // Polar day(s) isolated as empty maps; the rest schedules.
+        // Only a fully uncalculable horizon is a user-visible failure.
+        AppLogger.exception(
+          'HomeCubit.polarDaysSkipped',
+          '${built.skippedDays.length} day(s) skipped',
+        );
+      }
+      if (prayerDays.every((d) => d.isEmpty)) {
+        // All-polar horizon: cancel the previous place's adhan
+        // explicitly (empty-plan scheduling is guarded into
+        // keeping it), then surface the failure as before.
+        await BackgroundRescheduleService.cancelNotificationsIfHorizonEmpty(
+          prayerDays,
+          cancelNotifications: _cancelNotifications,
+          shouldCancel: () => !superseded(),
+        );
+        if (superseded()) return;
+        throw StateError('no calculable day in notification horizon');
+      }
       // If today's displayed times came from the API swap, today's
       // notifications must use exactly those times, not the local calc.
       if (prayerTimes.source == 'api-verification' && prayerDays.isNotEmpty) {
@@ -743,17 +920,19 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
           'Isha': ishaAt,
         };
       }
+      if (superseded()) return; // newer schedule/cancel/delete won
       await NotificationService.instance.schedulePrayerNotifications(
         prayerDays,
         azanEnabled: azanEnabled,
         ianaTimezone: prayerTimes.ianaTimezone,
+        epoch: startEpoch,
       );
       AppLogger.notifSchedule(
         'AllPrayers',
         count: prayerDays.length * 6,
-        timezone: prayerTimes.ianaTimezone,
       );
     } catch (e, st) {
+      if (superseded()) return; // stale preparation; newer intent owns it
       AppLogger.exception(
         'HomeCubit._scheduleNotifications',
         e,

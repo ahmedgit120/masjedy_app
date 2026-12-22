@@ -13,7 +13,6 @@ import '../../../core/cubit/time_format_cubit.dart';
 import '../../../core/extensions/time_format_helper.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/utils/timezone_resolver.dart';
-import '../../home/view/widgets/centered_action_view.dart';
 import 'widgets/share_card.dart';
 
 enum CalendarTab { calendar, monthTimes }
@@ -37,6 +36,10 @@ class CalendarScreen extends StatefulWidget {
   /// Test/screenshot only: force a location gate state.
   final CalendarLocationGate? gateOverride;
 
+  /// Test only: replace the context load (deterministic
+  /// gate-leak/reload timing). The app route never sets this.
+  final Future<CalendarLocationResult> Function()? loadOverride;
+
   const CalendarScreen({
     super.key,
     this.snapshotOverride,
@@ -45,6 +48,7 @@ class CalendarScreen extends StatefulWidget {
     this.initialTab = CalendarTab.calendar,
     this.initialMode = CalendarMode.hijri,
     this.gateOverride,
+    this.loadOverride,
   });
 
   @override
@@ -64,6 +68,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   CalendarLocationGate _gate = CalendarLocationGate.noLocation;
   bool _gateBusy = false;
   bool _contextLoaded = false;
+  bool _sharePreviewOpen = false;
   bool _userNavigated = false;
   int _generation = 0;
 
@@ -78,6 +83,14 @@ class _CalendarScreenState extends State<CalendarScreen>
   MonthPrayerTable? _tableMemo;
 
   bool get _arabic => context.locale.languageCode == 'ar';
+
+  double get _textScale => MediaQuery.textScalerOf(context).scale(1);
+
+  /// ScreenUtil size with a floor/cap so tablet/landscape does not
+  /// shrink or balloon table type; the system text scaler still
+  /// applies on top (no FittedBox cancelling it in live UI).
+  double _cappedSp(double value, double max) =>
+      value.sp.clamp(value * 0.92, max).toDouble();
 
   @override
   void initState() {
@@ -157,15 +170,42 @@ class _CalendarScreenState extends State<CalendarScreen>
 
   Future<void> _loadContext() async {
     final generation = ++_generation;
+    // Gate-leak window closed: the previous snapshot/gate are
+    // zeroed BEFORE the async reload, so stale times can never be
+    // shown or shared while loading (e.g. resume after permission
+    // was revoked or the place changed). An open share preview is
+    // invalidated for the same reason — it holds the old place's
+    // card.
+    if (_sharePreviewOpen && mounted) {
+      _sharePreviewOpen = false;
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (_contextLoaded || _snapshot != null) {
+      setState(() {
+        _snapshot = null;
+        _gate = CalendarLocationGate.noLocation;
+        _contextLoaded = false;
+        _tableMemoKey = null;
+        _tableMemo = null;
+      });
+    } else {
+      _snapshot = null;
+      _gate = CalendarLocationGate.noLocation;
+      _contextLoaded = false;
+      _tableMemoKey = null;
+      _tableMemo = null;
+    }
     final offset = widget.initialOffset ?? await HijriOffsetService.load();
-    final result = widget.gateOverride != null
+    final result = widget.loadOverride != null
+        ? await widget.loadOverride!()
+        : widget.gateOverride != null
         ? CalendarLocationResult(widget.gateOverride!)
         : widget.snapshotOverride != null
         ? CalendarLocationResult(
             CalendarLocationGate.ready,
             widget.snapshotOverride,
           )
-        : await CalendarLocationContext.load();
+        : await CalendarLocationContext.load(checkFreshFix: true);
     if (!mounted || generation != _generation) return;
     final snapshot = result.snapshot;
     setState(() {
@@ -207,7 +247,12 @@ class _CalendarScreenState extends State<CalendarScreen>
         return;
       case CalendarLocationGate.permissionDenied:
       case CalendarLocationGate.staleGps:
-        setState(() => _gateBusy = true);
+        setState(() {
+          _gateBusy = true;
+          _snapshot = null;
+          _tableMemoKey = null;
+          _tableMemo = null;
+        });
         final result = await CalendarLocationContext.refreshWithGps();
         if (!mounted) return;
         setState(() {
@@ -223,6 +268,11 @@ class _CalendarScreenState extends State<CalendarScreen>
             }
           }
         });
+      case CalendarLocationGate.timezoneUnresolved:
+        // Manual city zone unresolved: picking a city again is the
+        // recovery; never fall back to GPS silently.
+        await _gatePickCity();
+        return;
       case CalendarLocationGate.ready:
       case CalendarLocationGate.noLocation:
         return;
@@ -237,10 +287,18 @@ class _CalendarScreenState extends State<CalendarScreen>
     if (mounted) _loadContext();
   }
 
-  /// Dedicated accept-permission / update-location gate, like home:
-  /// no stored times are shown behind it.
-  Widget _locationGateView() {
+  /// Permission/stale gate for the TIMES sections only. The
+  /// calendar grid, Hijri offset and converter are pure calendar
+  /// maths and always work; no stored times are shown or shared
+  /// behind this card, and opening the calendar never pops a
+  /// permission dialog by itself (the button below is the ask).
+  Widget _locationGateCard() {
     final (title, message, actionLabel) = switch (_gate) {
+      CalendarLocationGate.timezoneUnresolved => (
+        'calendar_timezone_unresolved_title'.tr(),
+        'calendar_timezone_unresolved_message'.tr(),
+        'pick_city_manually'.tr(),
+      ),
       CalendarLocationGate.staleGps => (
         'calendar_location_stale_title'.tr(),
         'calendar_location_stale_message'.tr(),
@@ -262,17 +320,104 @@ class _CalendarScreenState extends State<CalendarScreen>
         'permission_denied_action'.tr(),
       ),
     };
-    return CenteredActionView(
-      icon: Icons.location_off,
-      iconColor: AppColor.textSecondary,
-      title: title,
-      message: message,
-      onRetry: _gateBusy ? () {} : _gatePrimaryAction,
-      retryLabel: actionLabel,
-      onSecondary: _gateBusy ? null : _gatePickCity,
-      secondaryLabel: 'pick_city_manually'.tr(),
+    return Container(
+      padding: EdgeInsets.all(20.r),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+        ),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.location_off,
+            color: AppColor.textSecondary,
+            size: 40,
+          ),
+          SizedBox(height: 12.h),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 17.sp,
+              fontWeight: FontWeight.w800,
+              color: AppColor.onSurface,
+            ),
+          ),
+          SizedBox(height: 8.h),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 13.sp,
+              height: 1.5,
+              color: AppColor.textSecondary,
+            ),
+          ),
+          SizedBox(height: 16.h),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColor.primaryColor1,
+              foregroundColor: AppColor.onPrimary,
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: _gateBusy ? null : _gatePrimaryAction,
+            child: Text(actionLabel, textAlign: TextAlign.center),
+          ),
+          SizedBox(height: 8.h),
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: _gateBusy ? null : _gatePickCity,
+            child: Text('pick_city_manually'.tr(), textAlign: TextAlign.center),
+          ),
+        ],
+      ),
     );
   }
+
+  /// Fallback-zone label: the zone was not resolved from this
+  /// place's coordinates, so times are approximate and sharing
+  /// (image/PDF) is blocked rather than exporting them as the
+  /// place's own times.
+  Widget _timezoneFallbackBanner() {
+    return Container(
+      key: const ValueKey('timezone-fallback-banner'),
+      padding: EdgeInsets.all(12.r),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: AppColor.badgeGold.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.warning_amber_outlined,
+            color: AppColor.badgeGold,
+            size: 20.sp,
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              'timezone_fallback_message'.tr(),
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 12.5.sp,
+                height: 1.5,
+                color: AppColor.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool get _timezoneIsFallback => _snapshot?.timezoneIsFallback ?? false;
 
   // ── Month navigation ──────────────────────────────────────────────
 
@@ -447,23 +592,31 @@ class _CalendarScreenState extends State<CalendarScreen>
         ),
       ),
       body: SafeArea(
-        child: _gateBlocksTimes
-            ? _locationGateView()
-            : ListView(
-                padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32.h),
-                children: [
-                  _tabToggle(),
-                  SizedBox(height: 16.h),
-                  _modeAndNavRow(),
-                  SizedBox(height: 12.h),
-                  if (_tab == CalendarTab.calendar) ..._calendarSection(),
-                  if (_tab == CalendarTab.monthTimes) ..._monthSection(),
-                  SizedBox(height: 20.h),
-                  _offsetCard(),
-                  SizedBox(height: 16.h),
-                  _converterCard(),
-                ],
-              ),
+        // Tablet/landscape: content is capped and centered instead
+        // of stretching edge to edge; phones are unaffected.
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32.h),
+              children: [
+                _tabToggle(),
+                SizedBox(height: 16.h),
+                _modeAndNavRow(),
+                SizedBox(height: 12.h),
+                if (_tab == CalendarTab.calendar) ..._calendarSection(),
+                if (_tab == CalendarTab.monthTimes)
+                  ...(_gateBlocksTimes
+                      ? [_locationGateCard()]
+                      : _monthSection()),
+                SizedBox(height: 20.h),
+                _offsetCard(),
+                SizedBox(height: 16.h),
+                _converterCard(),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -501,43 +654,50 @@ class _CalendarScreenState extends State<CalendarScreen>
     required VoidCallback onTap,
   }) {
     return Expanded(
-      child: Material(
-        color: selected ? AppColor.primaryColor1 : Colors.transparent,
-        borderRadius: BorderRadius.circular(11.r),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(11.r),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 10.h),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 18.sp,
-                  color: selected
-                      ? AppColor.onPrimary
-                      : AppColor.onSurfaceVariant,
-                ),
-                SizedBox(width: 6.w),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w700,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: ExcludeSemantics(
+          child: Material(
+            color: selected ? AppColor.primaryColor1 : Colors.transparent,
+            borderRadius: BorderRadius.circular(11.r),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(11.r),
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 18.sp,
                         color: selected
                             ? AppColor.onPrimary
                             : AppColor.onSurfaceVariant,
                       ),
-                    ),
+                      SizedBox(width: 6.w),
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14.sp,
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? AppColor.onPrimary
+                                : AppColor.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -569,6 +729,8 @@ class _CalendarScreenState extends State<CalendarScreen>
         Row(
           children: [
             IconButton(
+              tooltip: 'previous_month'.tr(),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               // In RTL the "previous month" chevron points right.
               icon: Icon(
                 _arabic ? Icons.chevron_right : Icons.chevron_left,
@@ -591,6 +753,8 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
             ),
             IconButton(
+              tooltip: 'next_month'.tr(),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(
                 _arabic ? Icons.chevron_left : Icons.chevron_right,
                 color: _canGoNext
@@ -610,33 +774,45 @@ class _CalendarScreenState extends State<CalendarScreen>
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: selected
-          ? AppColor.primaryColor1.withValues(alpha: 0.18)
-          : AppColor.surfaceContainer,
-      borderRadius: BorderRadius.circular(20.r),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20.r),
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-          decoration: BoxDecoration(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: selected
+              ? AppColor.primaryColor1.withValues(alpha: 0.18)
+              : AppColor.surfaceContainer,
+          borderRadius: BorderRadius.circular(20.r),
+          child: InkWell(
             borderRadius: BorderRadius.circular(20.r),
-            border: Border.all(
-              color: selected
-                  ? AppColor.primaryColor1
-                  : AppColor.outlineVariant.withValues(alpha: 0.4),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 13.sp,
-              fontWeight: FontWeight.w700,
-              color: selected
-                  ? AppColor.primaryColor1
-                  : AppColor.onSurfaceVariant,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20.r),
+                  border: Border.all(
+                    color: selected
+                        ? AppColor.primaryColor1
+                        : AppColor.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 13.sp,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? AppColor.primaryColor1
+                        : AppColor.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -694,46 +870,75 @@ class _CalendarScreenState extends State<CalendarScreen>
             color: AppColor.outlineVariant.withValues(alpha: 0.15),
           ),
         ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                for (final h in headers)
-                  Expanded(
-                    child: Text(
-                      h,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.w700,
-                        color: AppColor.secondaryColor,
-                      ),
+        // Large system text: the week grid grows wider and scrolls
+        // horizontally so day numbers stay full-size and whole,
+        // instead of wrapping digit-by-digit or being scaled down.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final minWidth = _textScale > 1.3 ? 360 * _textScale : 0.0;
+            final width = constraints.maxWidth > minWidth
+                ? constraints.maxWidth
+                : minWidth;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: width,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        for (final h in headers)
+                          Expanded(
+                            child: Text(
+                              h,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.w700,
+                                color: AppColor.secondaryColor,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-              ],
-            ),
-            SizedBox(height: 8.h),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-                childAspectRatio: 0.82,
+                    SizedBox(height: 8.h),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      // Row height grows with system text scale; text
+                      // is never scaled back down by a FittedBox. Cell
+                      // WIDTH cannot reach 48dp on phones at 1.0 (7
+                      // columns x 48dp = 336dp before padding, over a
+                      // 320-390dp screen) — documented exception;
+                      // height is always >= 48dp, and at large text
+                      // the scrolled grid gives cells full width.
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 7,
+                        mainAxisSpacing: 4,
+                        crossAxisSpacing: 4,
+                        mainAxisExtent: (62 * _textScale.clamp(1.0, 2.0))
+                            .clamp(62.0, 132.0)
+                            .toDouble(),
+                      ),
+                      itemCount: leadingBlanks + days.length,
+                      itemBuilder: (context, index) {
+                        if (index < leadingBlanks) {
+                          return const SizedBox.shrink();
+                        }
+                        return _dayCell(days[index - leadingBlanks]);
+                      },
+                    ),
+                  ],
+                ),
               ),
-              itemCount: leadingBlanks + days.length,
-              itemBuilder: (context, index) {
-                if (index < leadingBlanks) return const SizedBox.shrink();
-                return _dayCell(days[index - leadingBlanks]);
-              },
-            ),
-          ],
+            );
+          },
         ),
       ),
       SizedBox(height: 16.h),
       _selectedDayCard(),
+      if (_gateBlocksTimes) ...[SizedBox(height: 16.h), _locationGateCard()],
     ];
   }
 
@@ -741,66 +946,79 @@ class _CalendarScreenState extends State<CalendarScreen>
     final hijri = HijriCalendar.fromGregorian(day, offset: _offset);
     final isToday = day == _today;
     final isSelected = day == _selectedDay;
+    final isFriday = day.weekday == DateTime.friday;
     final primary = _mode == CalendarMode.hijri
         ? '${hijri?.day ?? '—'}'
         : '${day.day}';
     final secondary = _mode == CalendarMode.hijri
         ? '${day.day}/${day.month}'
         : '${hijri?.day ?? '—'}';
-    return Material(
-      color: isToday
-          ? AppColor.primaryColor1
-          : isSelected
-          ? AppColor.surfaceContainerHighest
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(10.r),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10.r),
-        onTap: () => setState(() {
-          _userNavigated = true;
-          _selectedDay = day;
-        }),
-        child: Container(
-          decoration: BoxDecoration(
+    final semanticsLabel = [
+      _weekdayName(day),
+      if (hijri != null) _hijriFull(hijri),
+      _gregorianFull(day),
+      if (isFriday) 'friday_label'.tr(),
+      if (isToday) 'today'.tr(),
+      if (isSelected) 'selected'.tr(),
+    ].join(' · ');
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: semanticsLabel,
+      child: ExcludeSemantics(
+        child: Material(
+          color: isToday
+              ? AppColor.primaryColor1
+              : isSelected
+              ? AppColor.surfaceContainerHighest
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10.r),
+          child: InkWell(
             borderRadius: BorderRadius.circular(10.r),
-            border: Border.all(
-              color: isSelected && !isToday
-                  ? AppColor.primaryColor1
-                  : Colors.transparent,
-            ),
-          ),
-          // Scale down at large system text instead of overflowing
-          // the fixed-aspect day cell.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  primary,
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w700,
-                    color: isToday
-                        ? AppColor.onPrimary
-                        : day.weekday == DateTime.friday
-                        ? AppColor.badgeGold
-                        : AppColor.onSurface,
-                  ),
+            onTap: () => setState(() {
+              _userNavigated = true;
+              _selectedDay = day;
+            }),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10.r),
+                border: Border.all(
+                  color: isSelected && !isToday
+                      ? AppColor.primaryColor1
+                      : Colors.transparent,
                 ),
-                Text(
-                  secondary,
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 9.5.sp,
-                    color: isToday
-                        ? AppColor.onPrimary.withValues(alpha: 0.75)
-                        : AppColor.textSecondary,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    primary,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: _cappedSp(16, 20),
+                      fontWeight: FontWeight.w700,
+                      color: isToday
+                          ? AppColor.onPrimary
+                          : isFriday
+                          ? AppColor.badgeGold
+                          : AppColor.onSurface,
+                    ),
                   ),
-                ),
-              ],
+                  Text(
+                    secondary,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: _cappedSp(9.5, 12),
+                      color: isToday
+                          ? AppColor.onPrimary.withValues(alpha: 0.75)
+                          : AppColor.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -865,7 +1083,13 @@ class _CalendarScreenState extends State<CalendarScreen>
               color: AppColor.onSurfaceVariant,
             ),
           ),
-          if (dayTimes?.times != null) ...[
+          if (!_gateBlocksTimes &&
+              dayTimes?.times != null &&
+              _timezoneIsFallback) ...[
+            SizedBox(height: 12.h),
+            _timezoneFallbackBanner(),
+          ],
+          if (!_gateBlocksTimes && dayTimes?.times != null) ...[
             SizedBox(height: 12.h),
             Wrap(
               alignment: WrapAlignment.center,
@@ -884,31 +1108,61 @@ class _CalendarScreenState extends State<CalendarScreen>
               ],
             ),
           ],
-          SizedBox(height: 12.h),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColor.primaryColor1,
-              side: const BorderSide(color: AppColor.primaryColor1),
+          // No location / uncalculable day: no share button at all
+          // instead of sharing an empty date card.
+          if (!_gateBlocksTimes && dayTimes?.times != null) ...[
+            SizedBox(height: 12.h),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColor.primaryColor1,
+                side: const BorderSide(color: AppColor.primaryColor1),
+                minimumSize: const Size(48, 48),
+              ),
+              // Fallback zone: share (image/PDF) blocked, not
+              // silently exported as this place's times.
+              onPressed: _timezoneIsFallback ? null : () => _shareDay(dayTimes),
+              icon: const Icon(Icons.share_outlined, size: 18),
+              label: Text('share_day'.tr()),
             ),
-            onPressed: () => _shareDay(dayTimes),
-            icon: const Icon(Icons.share_outlined, size: 18),
-            label: Text('share_day'.tr()),
-          ),
+          ],
         ],
       ),
     );
   }
 
+  /// Tracked share preview: [_loadContext] pops it if the gate/
+  /// place changes underneath, so a stale card can never be sent.
+  Future<void> _openSharePreview({
+    required ShareCardData data,
+    required String pngName,
+    required String pdfName,
+  }) async {
+    if (_timezoneIsFallback) return; // never export fallback times
+    _sharePreviewOpen = true;
+    try {
+      await showSharePreview(
+        context,
+        arabic: _arabic,
+        pngName: pngName,
+        pdfName: pdfName,
+        data: data,
+      );
+    } finally {
+      _sharePreviewOpen = false;
+    }
+  }
+
   void _shareDay(MonthDayTimes? dayTimes) {
+    if (_snapshot == null || dayTimes?.times == null || _timezoneIsFallback) {
+      return;
+    }
     final hijri = HijriCalendar.fromGregorian(_selectedDay, offset: _offset);
     final rows = <List<String>>[
       if (dayTimes?.times != null)
         for (var i = 0; i < 6; i++)
           [_prayerNames[i], _formatTime(dayTimes!.times![i])],
     ];
-    showSharePreview(
-      context,
-      arabic: _arabic,
+    _openSharePreview(
       pngName: ShareExport.dayPngName,
       pdfName: ShareExport.dayPdfName,
       data: ShareCardData(
@@ -917,6 +1171,10 @@ class _CalendarScreenState extends State<CalendarScreen>
           '${_weekdayName(_selectedDay)} · ${_gregorianFull(_selectedDay)}',
         ],
         locationLine: _snapshot?.cityLabel(arabic: _arabic),
+        methodLine: _snapshot == null
+            ? null
+            : '${'calculation_method'.tr()}: '
+                  '\u2066${MonthPrayerTimesService.build(snapshot: _snapshot!, gregorianDays: [_selectedDay], hijriOffset: _offset, todayAtLocation: _today).methodName}\u2069',
         rows: rows,
         footerLines: ['share_footer'.tr()],
       ),
@@ -1001,7 +1259,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       // Keep Arabic and Latin fragments on separate, bidi-isolated
       // lines so the method/timezone never reorder confusingly.
       Text(
-        '$_ummAlQuraLabel · \u2066${snapshot.ianaTimezone}\u2069',
+        // The IANA zone name is a clock setting, never displayed or
+        // shared as a place label (manual or GPS).
+        _ummAlQuraLabel,
         textAlign: TextAlign.center,
         style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
@@ -1020,6 +1280,10 @@ class _CalendarScreenState extends State<CalendarScreen>
           color: AppColor.textSecondary,
         ),
       ),
+      if (snapshot.timezoneIsFallback) ...[
+        SizedBox(height: 10.h),
+        _timezoneFallbackBanner(),
+      ],
       SizedBox(height: 10.h),
       Container(
         decoration: BoxDecoration(
@@ -1036,14 +1300,32 @@ class _CalendarScreenState extends State<CalendarScreen>
           // all seven columns always fit whole (390px phones and
           // narrower), with cell text scaling down instead of the
           // last column (Isha in RTL) clipping at the edge.
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10.w),
-            child: Column(
-              children: [
-                _monthRow(['day'.tr(), ..._prayerNames], header: true),
-                for (final day in table.days) _monthDayRow(day),
-              ],
-            ),
+          // Large system text: the table grows wider and scrolls
+          // horizontally with full-size numbers, instead of a
+          // FittedBox shrinking the text back down. At 1.0 it fits
+          // the available width exactly as before.
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final minWidth = 560 * _textScale.clamp(1.0, 2.0);
+              final width = constraints.maxWidth > minWidth
+                  ? constraints.maxWidth
+                  : minWidth;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: width,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w),
+                    child: Column(
+                      children: [
+                        _monthRow(['day'.tr(), ..._prayerNames], header: true),
+                        for (final day in table.days) _monthDayRow(day),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1062,8 +1344,11 @@ class _CalendarScreenState extends State<CalendarScreen>
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColor.primaryColor1,
           side: const BorderSide(color: AppColor.primaryColor1),
+          minimumSize: const Size(48, 48),
         ),
-        onPressed: () => _shareMonth(table),
+        onPressed: snapshot.timezoneIsFallback
+            ? null
+            : () => _shareMonth(table),
         icon: const Icon(Icons.share_outlined, size: 18),
         label: Text('share_month'.tr()),
       ),
@@ -1124,88 +1409,97 @@ class _CalendarScreenState extends State<CalendarScreen>
       color: AppColor.primaryColor1.withValues(alpha: 0.75),
       width: 1.1,
     );
-    return Container(
-      key: isFriday
-          ? ValueKey('month-friday-row-${day.gregorianDay.day}')
-          : null,
-      decoration: BoxDecoration(
-        color: rowColor,
-        border: isFriday
-            ? BorderDirectional(
-                start: BorderSide(
-                  color: AppColor.primaryColor1.withValues(alpha: 0.9),
-                  width: 3.5,
-                ),
-                // Close the frame on the last column's side (Isha
-                // in RTL) — Ahmed: «اقفل الصف».
-                end: fridayRule,
-                top: fridayRule,
-                bottom: fridayRule,
-              )
-            : Border(
-                bottom: BorderSide(
-                  color: AppColor.outlineVariant.withValues(alpha: 0.42),
-                  width: 0.7,
-                ),
-              ),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _monthCell(
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '$primary · $secondary\n${_weekdayName(day.gregorianDay)}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 10.5.sp,
-                    height: 1.25,
-                    fontWeight: day.isToday || isFriday
-                        ? FontWeight.w800
-                        : FontWeight.w600,
-                    color: isFriday ? AppColor.badgeGold : AppColor.onSurface,
-                  ),
-                ),
-              ),
-              index: 0,
-            ),
-            for (var i = 0; i < 6; i++)
-              _monthCell(
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    day.times == null ? '—' : _formatTime(day.times![i]),
-                    softWrap: false,
-                    textAlign: TextAlign.center,
-                    // Full Arabic line box (forced strut) so the
-                    // time — including the descender tail of «م» —
-                    // centres inside the row and never crosses the
-                    // Friday frame's bottom rule.
-                    strutStyle: StrutStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 11.5.sp,
-                      height: 1.35,
-                      forceStrutHeight: true,
+    final rowLabel = [
+      _weekdayName(day.gregorianDay),
+      if (day.hijriLabel != null) _hijriFull(day.hijriLabel!),
+      _gregorianFull(day.gregorianDay),
+      if (isFriday) 'friday_label'.tr(),
+      if (day.isToday) 'today'.tr(),
+      if (day.times != null)
+        for (var i = 0; i < 6; i++)
+          '${_prayerNames[i]} ${_formatTime(day.times![i])}',
+    ].join(' · ');
+    return Semantics(
+      label: rowLabel,
+      child: ExcludeSemantics(
+        child: Container(
+          key: isFriday
+              ? ValueKey('month-friday-row-${day.gregorianDay.day}')
+              : null,
+          decoration: BoxDecoration(
+            color: rowColor,
+            border: isFriday
+                ? BorderDirectional(
+                    start: BorderSide(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.9),
+                      width: 3.5,
                     ),
+                    // Close the frame on the last column's side (Isha
+                    // in RTL) — Ahmed: «اقفل الصف».
+                    end: fridayRule,
+                    top: fridayRule,
+                    bottom: fridayRule,
+                  )
+                : Border(
+                    bottom: BorderSide(
+                      color: AppColor.outlineVariant.withValues(alpha: 0.42),
+                      width: 0.7,
+                    ),
+                  ),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _monthCell(
+                  Text(
+                    '$primary · $secondary\n${_weekdayName(day.gregorianDay)}',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 11.5.sp,
-                      height: 1.35,
-                      fontWeight: day.isToday
+                      fontSize: _cappedSp(10.5, 13),
+                      height: 1.25,
+                      fontWeight: day.isToday || isFriday
                           ? FontWeight.w800
-                          : isFriday
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: AppColor.onSurface,
+                          : FontWeight.w600,
+                      color: isFriday ? AppColor.badgeGold : AppColor.onSurface,
                     ),
                   ),
+                  index: 0,
                 ),
-                index: i + 1,
-              ),
-          ],
+                for (var i = 0; i < 6; i++)
+                  _monthCell(
+                    Text(
+                      day.times == null ? '—' : _formatTime(day.times![i]),
+                      softWrap: false,
+                      textAlign: TextAlign.center,
+                      // Full Arabic line box (forced strut) so the
+                      // time — including the descender tail of «م» —
+                      // centres inside the row and never crosses the
+                      // Friday frame's bottom rule.
+                      strutStyle: StrutStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: _cappedSp(11.5, 14),
+                        height: 1.35,
+                        forceStrutHeight: true,
+                      ),
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: _cappedSp(11.5, 14),
+                        height: 1.35,
+                        fontWeight: day.isToday
+                            ? FontWeight.w800
+                            : isFriday
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: AppColor.onSurface,
+                      ),
+                    ),
+                    index: i + 1,
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -1228,18 +1522,14 @@ class _CalendarScreenState extends State<CalendarScreen>
           children: [
             for (var i = 0; i < cells.length; i++)
               _monthCell(
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    cells[i],
-                    softWrap: false,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppColor.primaryColor1,
-                    ),
+                Text(
+                  cells[i],
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: _cappedSp(11.5, 14),
+                    fontWeight: FontWeight.w800,
+                    color: AppColor.primaryColor1,
                   ),
                 ),
                 index: i,
@@ -1252,6 +1542,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   }
 
   void _shareMonth(MonthPrayerTable table) {
+    if (_timezoneIsFallback || table.timezoneIsFallback) return;
     final rows = <List<String>>[
       for (final day in table.days)
         [
@@ -1267,9 +1558,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     // Shared image/PDF: no marker for the day it was shared from —
     // only Fridays are distinguished (Ahmed's call). The in-app
     // table keeps its today highlight.
-    showSharePreview(
-      context,
-      arabic: _arabic,
+    _openSharePreview(
       pngName: ShareExport.monthPngName,
       pdfName: ShareExport.monthPdfName,
       data: ShareCardData(
@@ -1282,9 +1571,9 @@ class _CalendarScreenState extends State<CalendarScreen>
           for (var i = 0; i < table.days.length; i++)
             if (table.days[i].gregorianDay.weekday == DateTime.friday) i,
         },
-        subtitleLines: [
-          '$_ummAlQuraLabel · ${'calculation_method'.tr()}: \u2066${table.methodName}\u2069',
-        ],
+        subtitleLines: [_ummAlQuraLabel],
+        methodLine:
+            '${'calculation_method'.tr()}: \u2066${table.methodName}\u2069',
         footerLines: ['share_footer'.tr()],
       ),
     );
@@ -1468,29 +1757,29 @@ class _CalendarScreenState extends State<CalendarScreen>
             ),
           ),
           SizedBox(height: 8.h),
-          Row(
-            children: [
-              Expanded(
-                child: _dropdown<int>(
+          // Large system text: fields stack full-width so month
+          // names stay whole instead of squeezing into thirds.
+          if (_textScale > 1.3)
+            Column(
+              children: [
+                _dropdown<int>(
+                  semanticsLabel: 'converter_day'.tr(),
                   value: _convDay,
                   items: [for (var d = 1; d <= 30; d++) d],
                   label: (d) => '$d',
                   onChanged: (v) => setState(() => _convDay = v),
                 ),
-              ),
-              SizedBox(width: 8.w),
-              Expanded(
-                flex: 2,
-                child: _dropdown<int>(
+                SizedBox(height: 8.h),
+                _dropdown<int>(
+                  semanticsLabel: 'converter_month'.tr(),
                   value: _convMonth,
                   items: [for (var m = 1; m <= 12; m++) m],
                   label: (m) => monthNames[m - 1],
                   onChanged: (v) => setState(() => _convMonth = v),
                 ),
-              ),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: _dropdown<int>(
+                SizedBox(height: 8.h),
+                _dropdown<int>(
+                  semanticsLabel: 'converter_year'.tr(),
                   value: _convYear,
                   items: [
                     for (
@@ -1503,9 +1792,50 @@ class _CalendarScreenState extends State<CalendarScreen>
                   label: (y) => '$y',
                   onChanged: (v) => setState(() => _convYear = v),
                 ),
-              ),
-            ],
-          ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: _dropdown<int>(
+                    semanticsLabel: 'converter_day'.tr(),
+                    value: _convDay,
+                    items: [for (var d = 1; d <= 30; d++) d],
+                    label: (d) => '$d',
+                    onChanged: (v) => setState(() => _convDay = v),
+                  ),
+                ),
+                SizedBox(width: 8.w),
+                Expanded(
+                  flex: 2,
+                  child: _dropdown<int>(
+                    semanticsLabel: 'converter_month'.tr(),
+                    value: _convMonth,
+                    items: [for (var m = 1; m <= 12; m++) m],
+                    label: (m) => monthNames[m - 1],
+                    onChanged: (v) => setState(() => _convMonth = v),
+                  ),
+                ),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: _dropdown<int>(
+                    semanticsLabel: 'converter_year'.tr(),
+                    value: _convYear,
+                    items: [
+                      for (
+                        var y = HijriCalendar.minYear;
+                        y <= HijriCalendar.maxYear;
+                        y++
+                      )
+                        y,
+                    ],
+                    label: (y) => '$y',
+                    onChanged: (v) => setState(() => _convYear = v),
+                  ),
+                ),
+              ],
+            ),
           SizedBox(height: 6.h),
           Text(
             convGregorian != null
@@ -1525,34 +1855,39 @@ class _CalendarScreenState extends State<CalendarScreen>
   }
 
   Widget _dropdown<T>({
+    required String semanticsLabel,
     required T value,
     required List<T> items,
     required String Function(T) label,
     required ValueChanged<T> onChanged,
   }) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 10.w),
-      decoration: BoxDecoration(
-        color: AppColor.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(10.r),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isExpanded: true,
-          dropdownColor: AppColor.surfaceContainerHigh,
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: 13.sp,
-            color: AppColor.onSurface,
+    return Semantics(
+      label: semanticsLabel,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: EdgeInsets.symmetric(horizontal: 10.w),
+        decoration: BoxDecoration(
+          color: AppColor.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10.r),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<T>(
+            value: value,
+            isExpanded: true,
+            dropdownColor: AppColor.surfaceContainerHigh,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 13.sp,
+              color: AppColor.onSurface,
+            ),
+            items: [
+              for (final item in items)
+                DropdownMenuItem<T>(value: item, child: Text(label(item))),
+            ],
+            onChanged: (v) {
+              if (v != null) onChanged(v);
+            },
           ),
-          items: [
-            for (final item in items)
-              DropdownMenuItem<T>(value: item, child: Text(label(item))),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
         ),
       ),
     );

@@ -14,6 +14,12 @@ class ShareCardData {
   final String title;
   final List<String> subtitleLines;
   final String? locationLine;
+
+  /// Calculation-method line, kept as its OWN field because method
+  /// names reveal the country (Egyptian General Authority, Algeria,
+  /// Diyanet Turkiye...). Hiding the place must hide this too —
+  /// structurally, never by filtering subtitle text.
+  final String? methodLine;
   final List<String>? headerRow;
   final List<List<String>> rows;
   final int? highlightRow;
@@ -28,6 +34,7 @@ class ShareCardData {
     required this.title,
     this.subtitleLines = const [],
     this.locationLine,
+    this.methodLine,
     this.headerRow,
     required this.rows,
     this.highlightRow,
@@ -36,6 +43,14 @@ class ShareCardData {
     this.isMonth = false,
   });
 
+  /// True when the card carries anything that identifies the place:
+  /// a place name OR a calculation method. The hide switch must be
+  /// offered whenever this is true — including GPS month shares,
+  /// which have no place name but do have a method.
+  bool get hasIdentifyingInfo => locationLine != null || methodLine != null;
+
+  /// Place name AND method removed. Subtitles (dates, Umm al-Qura)
+  /// and footer stay; the timezone never enters share data at all.
   ShareCardData withoutLocation() => ShareCardData(
     title: title,
     subtitleLines: subtitleLines,
@@ -122,6 +137,19 @@ class ShareCard extends StatelessWidget {
                   color: AppColor.badgeGold,
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (data.methodLine != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                data.methodLine!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  color: AppColor.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.35,
                 ),
               ),
             ],
@@ -252,6 +280,19 @@ class ShareCard extends StatelessWidget {
                     color: AppColor.badgeGold,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              if (data.methodLine != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  data.methodLine!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    color: AppColor.onSurfaceVariant,
+                    fontSize: 14,
+                    height: 1.35,
                   ),
                 ),
               ],
@@ -480,6 +521,9 @@ Future<void> showSharePreview(
 }) {
   return showDialog<void>(
     context: context,
+    // Darker, fully opaque sheet: the preview must read as a solid
+    // card over a dimmed screen, never translucent.
+    barrierColor: Colors.black.withValues(alpha: 0.78),
     builder: (_) => _SharePreviewDialog(
       data: data,
       arabic: arabic,
@@ -556,7 +600,8 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
     final data = _hideLocation ? widget.data.withoutLocation() : widget.data;
     final maxPreviewHeight = MediaQuery.sizeOf(context).height * 0.52;
     return AlertDialog(
-      backgroundColor: AppColor.surfaceContainer,
+      backgroundColor: AppColor.surfaceDim,
+      surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       title: Text(
         'share_preview'.tr(),
@@ -582,12 +627,11 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
                   ),
                 ),
               ),
-              if (widget.data.locationLine != null)
+              if (widget.data.hasIdentifyingInfo)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  dense: true,
                   title: Text(
-                    'hide_location_in_share'.tr(),
+                    'hide_location_and_method_in_share'.tr(),
                     style: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       color: AppColor.onSurface,
