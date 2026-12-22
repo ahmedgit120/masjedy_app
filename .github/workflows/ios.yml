@@ -1,0 +1,115 @@
+name: ios-build
+on:
+  push:
+    branches: ['ci/ios-build-temp']
+    paths-ignore: ['ci-result.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      delete: ${{ steps.c.outputs.delete }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        run: |
+          if [ -f DELETE_BRANCH ]; then echo "delete=true" >> "$GITHUB_OUTPUT"; else echo "delete=false" >> "$GITHUB_OUTPUT"; fi
+  delete-branch:
+    needs: check
+    if: needs.check.outputs.delete == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/ci%2Fios-build-temp"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  build:
+    needs: check
+    if: needs.check.outputs.delete != 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode binary assets
+        run: |
+          python3 - <<'PY'
+          import base64, pathlib
+          for f in pathlib.Path('.').rglob('*.b64'):
+              out = f.with_name(f.name[:-4])
+              out.write_bytes(base64.b64decode(f.read_bytes()))
+              f.unlink()
+              print('decoded', out)
+          PY
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+      - name: Versions
+        run: |
+          flutter --version
+          xcodebuild -version
+          pod --version
+      - name: Pub get and iOS config
+        run: |
+          flutter pub get
+          flutter build ios --config-only --release --no-codesign || true
+          ls -la ios/
+          cat ios/Podfile || echo "no Podfile yet"
+      - name: Raise deployment target to 14.0 (workmanager_apple floor)
+        run: |
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" ios/Runner.xcodeproj/project.pbxproj
+          if [ -f ios/Podfile ]; then
+            sed -i '' "s/platform :ios, '13.0'/platform :ios, '14.0'/; s/platform :ios, '12.0'/platform :ios, '14.0'/" ios/Podfile
+            grep -n "platform" ios/Podfile || true
+          fi
+      - name: Pod install (download-only)
+        run: |
+          cd ios && pod install --repo-update 2>&1 | tee ../pod-install.log
+      - name: Build iOS release no-codesign
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign -v 2>&1 | tee build-ios.log
+      - name: Measure app and attempt IPA
+        if: always()
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          if [ -d "$APP" ]; then
+            du -sh "$APP"; du -sk "$APP"
+            ls -la "$APP"
+            mkdir -p Payload && cp -R "$APP" Payload/
+            zip -qry Runner-unsigned.ipa Payload
+            ls -lh Runner-unsigned.ipa
+            shasum -a 256 Runner-unsigned.ipa
+          else
+            echo "Runner.app not found"; find build -maxdepth 4 -type d | head -40
+          fi
+          flutter build ipa --release --no-codesign 2>&1 | tee build-ipa.log || echo "flutter build ipa --no-codesign failed (expected without signing)"
+          find build -name "*.ipa" -exec ls -lh {} \;
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-output
+          path: |
+            Runner-unsigned.ipa
+            build-ios.log
+            build-ipa.log
+            pod-install.log
+            ios/Podfile.lock
+          if-no-files-found: ignore
+      - name: Commit result back to CI branch
+        if: always()
+        run: |
+          {
+            echo "run_id=$GITHUB_RUN_ID sha=$GITHUB_SHA"
+            echo "job_status=${{ job.status }}"
+            ls -lh Runner-unsigned.ipa 2>/dev/null || echo "no unsigned ipa"
+            du -sk build/ios/iphoneos/Runner.app 2>/dev/null || echo "no Runner.app"
+            echo "--- pod-install tail ---"; tail -50 pod-install.log 2>/dev/null || true
+            echo "--- build-ios tail ---"; tail -100 build-ios.log 2>/dev/null || true
+            echo "--- build-ipa tail ---"; tail -50 build-ipa.log 2>/dev/null || true
+          } > ci-result.txt
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add ci-result.txt
+          git commit -m "ci result [skip ci]" || exit 0
+          git push origin HEAD:ci/ios-build-temp
