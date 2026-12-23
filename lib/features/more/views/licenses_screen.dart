@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
 import 'package:mosques_app/features/adhkar/models/adhkar_models.dart';
+import 'package:mosques_app/features/seasonal/kahf_repository.dart';
 
 /// Verbatim ODbL produced-work attribution for the bundled
 /// time-zone boundary data (timezone_finder 1.0.2, Timezone
@@ -67,6 +68,16 @@ void registerDataLicenses() {
       'bundled in the app and read fully offline; no audio is '
       'bundled. Arabic chapter titles are Masjedy editorial '
       'translations of the dataset English titles.',
+    );
+    yield const LicenseEntryWithLineBreaks(
+      ['Tanzil Quran Text (Uthmani, Version 1.1) — Surah Al-Kahf'],
+      '$kTanzilAttribution\n\n'
+      'Licensed under the Creative Commons Attribution 3.0 '
+      'licence (CC BY 3.0): '
+      'https://creativecommons.org/licenses/by/3.0/\n'
+      'Source: https://tanzil.net — Surah Al-Kahf (110 verses) is '
+      'bundled verbatim in the app and read fully offline; the '
+      'text is not changed in any way.',
     );
     yield const LicenseEntryWithLineBreaks(
       ['Noto Sans (transliteration font)'],
@@ -278,6 +289,57 @@ class LicensesScreen extends StatelessWidget {
                           'https://creativecommons.org/licenses/by/4.0/',
                         ),
                         child: const Text('CC BY 4.0'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 16.h),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(16.w),
+              decoration: BoxDecoration(
+                color: AppColor.surfaceContainer,
+                borderRadius: BorderRadius.circular(16.r),
+                border: Border.all(
+                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('kahf_tanzil_data'.tr(), style: AppStyle.semiBold18),
+                  SizedBox(height: 8.h),
+                  // Verbatim Tanzil notice, original wording in
+                  // both UI languages.
+                  const Text(
+                    kTanzilAttribution,
+                    textDirection: ui.TextDirection.ltr,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      height: 1.6,
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    'kahf_tanzil_note'.tr(),
+                    style: AppStyle.regular14.copyWith(height: 1.6),
+                  ),
+                  SizedBox(height: 8.h),
+                  Wrap(
+                    spacing: 8.w,
+                    children: [
+                      TextButton(
+                        onPressed: () => _open(context, 'https://tanzil.net'),
+                        child: const Text('Tanzil'),
+                      ),
+                      TextButton(
+                        onPressed: () => _open(
+                          context,
+                          'https://creativecommons.org/licenses/by/3.0/',
+                        ),
+                        child: const Text('CC BY 3.0'),
                       ),
                     ],
                   ),

@@ -10,6 +10,10 @@ import 'package:mosques_app/features/more/views/localization_screen.dart';
 import 'package:mosques_app/features/more/views/theme_screen.dart';
 import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
 import 'package:mosques_app/features/adhkar/views/adhkar_screen.dart';
+import 'package:mosques_app/features/seasonal/views/friday_screen.dart';
+import 'package:mosques_app/features/seasonal/views/kahf_screen.dart';
+import 'package:mosques_app/features/seasonal/views/ramadan_screen.dart';
+import 'package:mosques_app/features/seasonal/views/seasonal_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
@@ -52,6 +56,15 @@ class AppRouter {
       case Routes.adhkar:
         // Bundled offline dataset; no arguments, no location.
         return _createRoute(const AdhkarScreen(), settings);
+      case Routes.seasonal:
+        return _createRoute(const SeasonalScreen(), settings);
+      case Routes.ramadan:
+        return _createRoute(const RamadanScreen(), settings);
+      case Routes.friday:
+        return _createRoute(const FridayScreen(), settings);
+      case Routes.kahf:
+        // Bundled verbatim Tanzil text; no arguments, no location.
+        return _createRoute(const KahfScreen(), settings);
       case Routes.mosqueDetails:
         final args = settings.arguments;
         final preview = args is MosqueModel ? args : null;

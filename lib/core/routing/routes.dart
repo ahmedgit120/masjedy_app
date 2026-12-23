@@ -16,4 +16,8 @@ class Routes {
   static const String prayerSettings = '/prayerSettingsScreen';
   static const String calendar = '/calendarScreen';
   static const String adhkar = '/adhkarScreen';
+  static const String seasonal = '/seasonalScreen';
+  static const String ramadan = '/ramadanScreen';
+  static const String friday = '/fridayScreen';
+  static const String kahf = '/kahfScreen';
 }

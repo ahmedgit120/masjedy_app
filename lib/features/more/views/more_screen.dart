@@ -17,6 +17,8 @@ import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/theme_cubit.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
 import 'package:mosques_app/features/more/views/widgets/delete_progress_dialog.dart';
+import 'package:mosques_app/core/calendar/hijri_calendar.dart';
+import 'package:mosques_app/features/seasonal/seasonal_logic.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -227,6 +229,8 @@ class _PreferencesGroup extends StatelessWidget {
             _CalendarRow(),
             _DividerLine(),
             _AdhkarRow(),
+            _DividerLine(),
+            _SeasonalRow(),
           ],
         ),
       ],
@@ -501,6 +505,75 @@ class _AdhkarRow extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context, rootNavigator: true).pushNamed(Routes.adhkar),
+    );
+  }
+}
+
+/// Phase 3 entry (Ramadan & Friday). Always visible; a badge
+/// appears in Ramadan / on Thu–Fri (seasonal_logic.highlighted).
+class _SeasonalRow extends StatefulWidget {
+  @override
+  State<_SeasonalRow> createState() => _SeasonalRowState();
+}
+
+class _SeasonalRowState extends State<_SeasonalRow> {
+  SeasonalState? _state;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = seasonalStateFor(DateTime.now());
+    HijriOffsetService.load().then((offset) {
+      if (mounted) {
+        setState(
+          () => _state = seasonalStateFor(DateTime.now(), hijriOffset: offset),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _state;
+    final badge = state == null
+        ? null
+        : state.isRamadan
+        ? 'seasonal_badge_ramadan'.tr()
+        : state.kahfHighlighted
+        ? 'seasonal_badge_friday'.tr()
+        : null;
+    return _SettingsRow(
+      icon: Icons.nightlight_round_outlined,
+      title: 'seasonal'.tr(),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (badge != null) ...[
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+              decoration: BoxDecoration(
+                color: AppColor.primaryContainer.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999.r),
+                border: Border.all(
+                  color: AppColor.primaryColor1.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(
+                badge,
+                style: AppStyle.medium12.copyWith(color: AppColor.badgeGold),
+              ),
+            ),
+            SizedBox(width: 6.w),
+          ],
+          Icon(
+            Icons.chevron_right,
+            color: AppColor.outlineVariant,
+            size: 20.sp,
+          ),
+        ],
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.seasonal),
     );
   }
 }
