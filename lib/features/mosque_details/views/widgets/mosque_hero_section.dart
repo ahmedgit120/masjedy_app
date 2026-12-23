@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../mosque_search/models/mosque_image.dart';
 import '../../models/mosque_detail_model.dart';
@@ -140,59 +139,21 @@ class _HeroBackground extends StatelessWidget {
             ],
           ),
         ),
-        // Visible photo credit (CC BY / CC BY-SA require it).
-        // Tapping opens the Commons source page when available.
-        if (mosque.image != null && mosque.image!.requiresAttribution)
+        // Photo credit stays hidden per Ahmed's decision:
+        // 98% transparent, non-tappable info icon, no popup.
+        // Attribution data is kept in the model and licenses
+        // remain in Settings -> About.
+        if (mosque.image != null)
           Positioned(
             top: 12.h,
             left: 12.w,
-            right: 72.w,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Semantics(
-                button: mosque.image!.sourcePageUrl != null,
-                label: mosque.image!.creditLabel,
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(999.r),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999.r),
-                    onTap: mosque.image!.sourcePageUrl == null
-                        ? null
-                        : () => launchUrl(
-                            Uri.parse(mosque.image!.sourcePageUrl!),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 10.w,
-                        vertical: 5.h,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.photo_camera_outlined,
-                            size: 12.sp,
-                            color: Colors.white,
-                          ),
-                          SizedBox(width: 5.w),
-                          Flexible(
-                            child: Text(
-                              mosque.image!.creditLabel,
-                              style: TextStyle(
-                                fontSize: 10.sp,
-                                color: Colors.white,
-                                height: 1.25,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.02,
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 18.sp,
+                  color: Colors.white,
                 ),
               ),
             ),

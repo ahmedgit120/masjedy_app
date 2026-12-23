@@ -93,10 +93,6 @@ class FavoriteScreen extends StatelessWidget {
                               statusLabel: favorite.openingHours,
                               amenities: favorite.amenities,
                               imageUrl: favorite.imageUrl,
-                              imageCredit:
-                                  (favorite.image?.requiresAttribution ?? false)
-                                  ? favorite.image!.creditLabel
-                                  : null,
                               trailing: IconButton(
                                 splashRadius: 20,
                                 splashColor: AppColor.secondaryColor.withValues(

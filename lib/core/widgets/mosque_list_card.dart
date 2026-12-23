@@ -14,10 +14,6 @@ class MosqueListCard extends StatefulWidget {
   final List<String> amenities;
   final String? imageUrl;
 
-  /// Visible Wikimedia credit for [imageUrl] when its licence
-  /// requires attribution (CC BY / CC BY-SA).
-  final String? imageCredit;
-
   /// Test/preview hook overriding network loading of [imageUrl].
   final ImageProvider? imageProvider;
   final VoidCallback? onTap;
@@ -33,7 +29,6 @@ class MosqueListCard extends StatefulWidget {
     required this.amenities,
     this.onTap,
     this.imageUrl,
-    this.imageCredit,
     this.imageProvider,
     this.trailing,
   });
@@ -88,7 +83,6 @@ class _MosqueListCardState extends State<MosqueListCard> {
                   statusColor: widget.statusColor ?? AppColor.onSurfaceVariant,
                   subtitle: widget.subtitle,
                   amenities: widget.amenities,
-                  imageCredit: widget.imageCredit,
                 ),
               ),
               if (widget.trailing != null) ...[
@@ -166,7 +160,6 @@ class _MosqueInfo extends StatelessWidget {
   final Color? statusColor;
   final String? subtitle;
   final List<String> amenities;
-  final String? imageCredit;
 
   const _MosqueInfo({
     required this.name,
@@ -175,7 +168,6 @@ class _MosqueInfo extends StatelessWidget {
     this.statusColor,
     this.subtitle,
     required this.amenities,
-    this.imageCredit,
   });
 
   @override
@@ -228,19 +220,6 @@ class _MosqueInfo extends StatelessWidget {
           statusColor: statusColor ?? AppColor.onSurfaceVariant,
           amenities: amenities,
         ),
-        if (imageCredit != null && imageCredit!.isNotEmpty) ...[
-          SizedBox(height: 6.h),
-          Text(
-            imageCredit!,
-            style: TextStyle(
-              color: AppColor.textSecondary,
-              fontSize: 9.sp,
-              height: 1.3,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
       ],
     );
   }

@@ -18,7 +18,7 @@ void main() {
     azharPhoto = await pinnedFakePhoto(0);
   });
 
-  testWidgets('photo credit is visible with author and licence', (
+  testWidgets('photo credit is hidden with 98% transparent icon', (
     tester,
   ) async {
     const detail = MosqueDetailModel(
@@ -71,8 +71,22 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.textContaining('David Stanley'), findsOneWidget);
-    expect(find.textContaining('CC BY 2.0'), findsOneWidget);
-    expect(find.textContaining('Wikimedia Commons'), findsOneWidget);
+    expect(find.textContaining('David Stanley'), findsNothing);
+    expect(find.textContaining('CC BY 2.0'), findsNothing);
+    expect(find.textContaining('Wikimedia Commons'), findsNothing);
+    final opacity = tester.widget<Opacity>(
+      find.ancestor(
+        of: find.byIcon(Icons.info_outline_rounded),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(opacity.opacity, 0.02);
+    expect(
+      find.ancestor(
+        of: find.byIcon(Icons.info_outline_rounded),
+        matching: find.byType(IgnorePointer),
+      ),
+      findsWidgets,
+    );
   });
 }

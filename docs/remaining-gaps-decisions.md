@@ -29,9 +29,12 @@ No edit made without Ahmed's explicit approval of exact wording.
 ## 3. Done in this round (no decision needed)
 - Light theme: real cream/white palette, selectable and persisted,
   dark remains default and unchanged; share image keeps approved dark design.
-- Wikimedia attribution: visible credit (author · licence · Wikimedia
-  Commons) on mosque list, favorites and details hero; tap opens Commons
-  source page when available. CC0/public-domain shows no credit.
+- Wikimedia attribution: reverted per Ahmed (2026-12-23) to hidden as
+  before — 98% transparent non-tappable info icon on details hero, no
+  credit text on list/favorites/details, no popup. Attribution data kept
+  in model; licenses stay in Settings -> About. NOTE: CC BY/CC BY-SA
+  legally require visible attribution; hidden credit is Ahmed's explicit
+  decision and a production/legal risk to revisit before release.
 
 ## 4. Still blocked on resources, not code
 - Physical Android/iPhone device tests (notifications, GPS, background,
