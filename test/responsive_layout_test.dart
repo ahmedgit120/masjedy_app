@@ -10,7 +10,7 @@ import 'package:mosques_app/features/calendar/views/widgets/share_card.dart';
 import 'package:mosques_app/features/more/views/more_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 
 import 'screenshot_mosque_harness.dart';
 
@@ -55,7 +55,9 @@ Widget _scaled(Widget child, double textScale) {
 ShareCardData _monthShareData() => ShareCardData(
   isMonth: true,
   title: 'مواقيت الشهر · رجب 1448 هـ',
-  subtitleLines: const ['أم القرى · طريقة الحساب: Egyptian General Authority'],
+  subtitleLines: const ['أم القرى'],
+  locationLine: 'القاهرة، مصر',
+  methodLine: 'طريقة الحساب: Egyptian General Authority',
   headerRow: const [
     'اليوم',
     'الفجر',
@@ -68,7 +70,15 @@ ShareCardData _monthShareData() => ShareCardData(
   rows: [
     for (var d = 1; d <= 30; d++)
       // Weekday + number, longest weekday name, as in production.
-      ['الأربعاء $d', '5:08 ص', '6:40 ص', '11:49 ص', '2:37 م', '4:56 م', '6:19 م'],
+      [
+        'الأربعاء $d',
+        '5:08 ص',
+        '6:40 ص',
+        '11:49 ص',
+        '2:37 م',
+        '4:56 م',
+        '6:19 م',
+      ],
   ],
   fridayRows: const {1, 8, 15, 22, 29},
   footerLines: const ['أُعدّت هذه المواقيت بعناية في تطبيق مسجدي'],
@@ -167,6 +177,37 @@ void main() {
         }
       }
     }
+
+    // More than no-exception: content is present and usable.
+    // Tablet month: centered content capped at 720dp, table whole.
+    await pump(calendar(CalendarTab.monthTimes), const Size(768, 1024), 1.0);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byType(ListView).first).width,
+      lessThanOrEqualTo(720),
+    );
+    expect(find.text('القاهرة، مصر'), findsOneWidget);
+    // Month at text 2.0 on a small phone: table scrolls horizontally
+    // and times render whole (never shrunk by FittedBox).
+    await pump(calendar(CalendarTab.monthTimes), const Size(320, 568), 2.0);
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      ),
+      findsWidgets,
+    );
+    expect(find.textContaining('5:08'), findsWidgets);
+    // Calendar at text 2.0: grid scrolls, day numbers whole.
+    await pump(calendar(CalendarTab.calendar), const Size(320, 568), 2.0);
+    expect(tester.takeException(), isNull);
+    expect(find.text('رجب 1448 هـ'), findsOneWidget);
+    // Hidden share data drops place AND method structurally.
+    final hidden = _monthShareData().withoutLocation();
+    expect(hidden.locationLine, isNull);
+    expect(hidden.methodLine, isNull);
+    expect(hidden.hasIdentifyingInfo, isFalse);
 
     // Evidence captures: smallest phone and tablet month tables.
     await pump(calendar(CalendarTab.monthTimes), const Size(320, 568), 1.0);

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -121,13 +122,58 @@ Future<ImageProvider?> downloadNearbyCommonsPhoto(
   }
 }
 
+/// Deterministic fake mosque photo, rendered locally (no network):
+/// a fixed gradient + dome/minaret silhouette per [seed]. Pinned
+/// for screenshot_mosque_list so the golden cannot flake on
+/// Wikimedia availability, throttling, or a changed upstream photo.
+/// Used by list, details, and photo-credit screenshots alike.
+Future<ImageProvider> pinnedFakePhoto(int seed) async {
+  const size = 228.0;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final palettes = <List<Color>>[
+    [const Color(0xFF1E2A4A), const Color(0xFF8B7335)],
+    [const Color(0xFF0F1B33), const Color(0xFF2A3A5C)],
+  ];
+  final colors = palettes[seed % palettes.length];
+  canvas.drawRect(
+    const Rect.fromLTWH(0, 0, size, size),
+    Paint()
+      ..shader = ui.Gradient.linear(
+        Offset.zero,
+        const Offset(size, size),
+        colors,
+      ),
+  );
+  final gold = Paint()..color = const Color(0xFFD4AF52);
+  // Dome + finial + minaret silhouette, fixed geometry.
+  canvas.drawArc(
+    const Rect.fromLTWH(54, 84, 120, 120),
+    3.14159,
+    3.14159,
+    true,
+    gold,
+  );
+  canvas.drawRect(const Rect.fromLTWH(44, 144, 140, 84), gold);
+  canvas.drawRect(const Rect.fromLTWH(111, 40, 6, 48), gold);
+  canvas.drawCircle(const Offset(114, 36), 8, gold);
+  canvas.drawRect(const Rect.fromLTWH(184, 64, 14, 164), gold);
+  canvas.drawCircle(const Offset(191, 56), 12, gold);
+  final image = await recorder.endRecording().toImage(
+    size.toInt(),
+    size.toInt(),
+  );
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  return MemoryImage(bytes!.buffer.asUint8List());
+}
+
 Future<void> setUpScreenshotHarness() async {
   HttpOverrides.global = RealHttpOverrides();
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
-    const MethodChannel('plugins.flutter.io/path_provider'),
-    (call) async => '/tmp',
-  );
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (call) async => '/tmp',
+      );
   SharedPreferences.setMockInitialValues({});
   await EasyLocalization.ensureInitialized();
   for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
@@ -149,12 +195,12 @@ Future<void> setUpScreenshotHarness() async {
   await icons.load();
 }
 
-Widget wrapScreenshot(Widget child) {
+Widget wrapScreenshot(Widget child, {Locale locale = const Locale('ar')}) {
   return EasyLocalization(
     supportedLocales: const [Locale('en'), Locale('ar')],
     path: 'assets/translations',
     fallbackLocale: const Locale('ar'),
-    startLocale: const Locale('ar'),
+    startLocale: locale,
     child: Builder(
       builder: (context) => ScreenUtilInit(
         designSize: const Size(390, 911),

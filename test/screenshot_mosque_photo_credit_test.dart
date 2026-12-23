@@ -15,7 +15,7 @@ void main() {
 
   setUpAll(() async {
     await setUpScreenshotHarness();
-    azharPhoto = await downloadCommonsImage(azharImage.url);
+    azharPhoto = await pinnedFakePhoto(0);
   });
 
   testWidgets('info glyph is decorative and opens no popup', (tester) async {

@@ -9,7 +9,7 @@ import 'package:mosques_app/core/calendar/month_prayer_times.dart';
 import 'package:mosques_app/core/calendar/share_export.dart';
 import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
 import 'package:mosques_app/features/calendar/views/widgets/share_card.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 
 import 'screenshot_mosque_harness.dart';
 
@@ -164,9 +164,7 @@ void main() {
       expect(cardBoundary, isNotNull);
       final image = await cardBoundary!.toImage(pixelRatio: 3.0);
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      final pdf = await ShareExport.buildPdfFromPng(
-        png!.buffer.asUint8List(),
-      );
+      final pdf = await ShareExport.buildPdfFromPng(png!.buffer.asUint8List());
       expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
       final out = File(
         '/home/hatch/workspace/your_files/masjedy-month-times.pdf',

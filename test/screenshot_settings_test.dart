@@ -60,16 +60,14 @@ void main() {
     );
   }
 
-  Future<void> capture(
-    WidgetTester tester,
-    Widget child,
-    String golden,
-  ) async {
+  Future<void> capture(WidgetTester tester, Widget child, String golden) async {
     tester.view.physicalSize = const Size(780, 1688);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(wrap(child));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile(golden));
   }
@@ -81,5 +79,4 @@ void main() {
       'goldens/masjedy-prayer-settings.png',
     );
   });
-
 }

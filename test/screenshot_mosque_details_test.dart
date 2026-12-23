@@ -15,7 +15,7 @@ void main() {
 
   setUpAll(() async {
     await setUpScreenshotHarness();
-    azharPhoto = await downloadCommonsImage(azharImage.url);
+    azharPhoto = await pinnedFakePhoto(0);
   });
 
   testWidgets('mosque details screenshot with real photo', (tester) async {

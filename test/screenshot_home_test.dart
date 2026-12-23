@@ -14,7 +14,7 @@ import 'package:mosques_app/features/home/model/home_model.dart';
 import 'package:mosques_app/features/home/model/prayer_countdown_logic.dart';
 import 'package:mosques_app/features/home/view/widgets/loaded_view.dart';
 
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 
 import 'screenshot_mosque_harness.dart';
 
