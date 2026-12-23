@@ -6,7 +6,7 @@ import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
 
 /// Prayer calculation settings: method, madhab, high-latitude rule,
 /// per-prayer minute adjustments. Silent API verification is always on
-/// (no toggle) and swaps in API times when they differ.
+/// (no toggle) and swaps in API times when they differ (never Asr).
 /// Saving reschedules notifications immediately; the home screen picks
 /// the change up on resume via its settings-key check.
 class PrayerSettingsScreen extends StatefulWidget {
@@ -104,10 +104,7 @@ class _PrayerSettingsScreenState extends State<PrayerSettingsScreen> {
                     DropdownMenuItem<String?>(
                       value: null,
                       child: Text(
-                        _t(
-                          'تلقائي حسب الدولة (الطريقة الرسمية)',
-                          'Automatic by country (official method)',
-                        ),
+                        _t('تلقائي حسب الدولة', 'Automatic by country'),
                       ),
                     ),
                     for (final o in PrayerMethodMapper.options)

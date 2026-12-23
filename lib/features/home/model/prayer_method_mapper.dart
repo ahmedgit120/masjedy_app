@@ -7,12 +7,22 @@ class PrayerMethodOption {
   final String id;
   final String name;
   final int apiMethod;
+
+  /// Aladhan `methodSettings` (FajrAngle,Maghrib,IshaAngle) sent
+  /// with method 99 (custom) when Aladhan's named method does not
+  /// reproduce the local/official preset. Only JAKIM needs this:
+  /// Aladhan method 17 is Fajr 20°/Isha 18°, while JAKIM e-Solat
+  /// uses 18°/18° (verified live 2026-12-23, see
+  /// docs/prayer-accuracy.md), an 11-minute Fajr difference no
+  /// `tune` should paper over.
+  final String? apiMethodSettings;
   final CalculationParameters Function() _preset;
 
   const PrayerMethodOption({
     required this.id,
     required this.name,
     required this.apiMethod,
+    this.apiMethodSettings,
     required CalculationParameters Function() preset,
   }) : _preset = preset;
 
@@ -34,6 +44,49 @@ class PrayerMethodMapper {
   static CalculationParameters _dubaiParameters() {
     final params = CalculationMethodParameters.dubai();
     params.methodAdjustments[Prayer.asr] = 1;
+    return params;
+  }
+
+  /// True JAKIM preset (Malaysia): Fajr/Isha 18°/18° with ihtiyat
+  /// offsets. The Singapore preset (20°/18°) previously used for MY
+  /// put Kuala Lumpur Fajr 11 minutes before the official JAKIM
+  /// e-Solat table. Against e-Solat zone WLY01, 2026-12-23
+  /// (06:02/07:13/13:15/16:38/19:12/20:27) this preset displays
+  /// 06:01/07:13/13:15/16:38/19:12/20:27 — within 1 minute on
+  /// every prayer (Sunrise floored, the rest ceiled).
+  static CalculationParameters _jakimParameters() {
+    final params = CalculationParameters(
+      method: CalculationMethod.other,
+      fajrAngle: 18,
+      ishaAngle: 18,
+    );
+    params.methodAdjustments = {
+      Prayer.fajr: 2,
+      Prayer.dhuhr: 2,
+      Prayer.asr: 1,
+      Prayer.maghrib: 1,
+      Prayer.isha: 1,
+    };
+    return params;
+  }
+
+  /// Kemenag preset with ihtiyat: the stock adhan_dart Indonesian
+  /// preset (20°/18°, Dhuhr +1) ran a uniform −2 min (Sunrise +3)
+  /// against the Kemenag-sourced Jakarta table, the signature of
+  /// the missing 2-minute ihtiyat. Adding +2 to every prayer start
+  /// (total Dhuhr +3 incl. the stock +1) and −2 to Sunrise (the
+  /// end of Fajr, floored on display) reproduces Jakarta
+  /// 2026-12-23 exactly: 04:14/05:34/11:55/15:21/18:09/19:25.
+  static CalculationParameters _indonesianParameters() {
+    final params = CalculationMethodParameters.indonesian();
+    params.methodAdjustments = {
+      Prayer.fajr: 2,
+      Prayer.sunrise: -2,
+      Prayer.dhuhr: 3,
+      Prayer.asr: 2,
+      Prayer.maghrib: 2,
+      Prayer.isha: 2,
+    };
     return params;
   }
 
@@ -94,15 +147,26 @@ class PrayerMethodMapper {
     ),
     PrayerMethodOption(
       id: 'singapore',
-      name: 'Singapore / Malaysia',
+      name: 'Singapore (MUIS)',
       apiMethod: 11,
       preset: CalculationMethodParameters.singapore,
+    ),
+    PrayerMethodOption(
+      id: 'jakim',
+      name: 'JAKIM, Malaysia',
+      // NOT Aladhan 17 (Fajr 20°, ≠ e-Solat); custom 99 at 18/18.
+      // Maghrib setting is 0 (minutes after sunset), not null:
+      // Aladhan returns Maghrib≈midnight for '18,null,18' when a
+      // latitudeAdjustmentMethod is also sent (verified live).
+      apiMethod: 99,
+      apiMethodSettings: '18,0,18',
+      preset: _jakimParameters,
     ),
     PrayerMethodOption(
       id: 'indonesian',
       name: 'KEMENAG, Indonesia',
       apiMethod: 20,
-      preset: CalculationMethodParameters.indonesian,
+      preset: _indonesianParameters,
     ),
     PrayerMethodOption(
       id: 'northAmerica',
@@ -179,17 +243,30 @@ class PrayerMethodMapper {
     return options.first; // Muslim World League
   }
 
-  /// Official/default method per country. Unknown country -> MWL.
+  /// Default method per country. Honesty note (2026-12-23 audit):
+  /// only some of these are verified against the authority's own
+  /// published table (TR/Diyanet, MY/JAKIM e-Solat, SA/Umm al-Qura
+  /// directly; EG/KW/AE/MA/ID via attributed republications). The
+  /// rest are the named authority's standard preset or a regional
+  /// default, NOT a verified official table — see
+  /// docs/prayer-accuracy.md for the per-country status. The UI
+  /// therefore says "Automatic by country", never "official".
+  /// Unmapped countries get Muslim World League (18°/17°).
   static const Map<String, String> _countryMethod = {
     'EG': 'egyptian',
     'SA': 'ummAlQura',
+    // YE: regional default, unverified — also inherits the Umm
+    // al-Qura Ramadan Isha +120. Flagged in docs/prayer-accuracy.md.
     'YE': 'ummAlQura',
     'KW': 'kuwait',
     'QA': 'qatar',
     'AE': 'dubai',
+    // BH/OM: Gulf Region preset (19.5°/90 min), unverified against
+    // an official Bahraini/Omani table.
     'BH': 'gulfRegion',
     'OM': 'gulfRegion',
     'JO': 'jordan',
+    // PS: Jordan preset incl. Maghrib +5, unverified.
     'PS': 'jordan',
     'PK': 'karachi',
     'IN': 'karachi',
@@ -197,13 +274,28 @@ class PrayerMethodMapper {
     'AF': 'karachi',
     'LK': 'karachi',
     'NP': 'karachi',
+    // Central Asia: Hanafi-majority, Karachi angles (18°/18°) are
+    // the regional convention; no verified official table.
+    'UZ': 'karachi',
+    'KZ': 'karachi',
+    'KG': 'karachi',
+    'TJ': 'karachi',
+    'TM': 'karachi',
+    'MM': 'karachi',
     'TR': 'turkiye',
-    'MY': 'singapore',
+    // Balkans stay on MWL (see intentionalMwlCountries): practice
+    // is Diyanet-influenced, but the Turkiye preset's ihtiyat
+    // adjustments are Turkey's own and unverified for the Balkans.
+    'MY': 'jakim',
     'SG': 'singapore',
+    // BN: Singapore preset (20°/18°) kept per product decision;
+    // Brunei's own table was not verified in the 2026-12-23 audit.
     'BN': 'singapore',
     'ID': 'indonesian',
     'US': 'northAmerica',
     'CA': 'northAmerica',
+    // GB/IE: Moonsighting Committee is a product choice, not "the"
+    // UK/Irish official method (none exists nationally).
     'GB': 'moonsightingCommittee',
     'IE': 'moonsightingCommittee',
     'FR': 'france',
@@ -215,14 +307,87 @@ class PrayerMethodMapper {
     'PT': 'portugal',
   };
 
-  /// Countries where the Hanafi Asr is the predominant/official practice.
+  /// Countries deliberately left on the MWL default: either MWL
+  /// angles are the common convention there or no preset in the app
+  /// is a defensible match for the local authority (e.g. IQ/AZ are
+  /// Shia-majority — Jafari is available as a manual override, but
+  /// imposing it country-wide on large Sunni populations would be
+  /// its own error). Pinned by test so a mapping change is a
+  /// deliberate diff. Any other unmapped country also gets MWL.
+  static const Set<String> intentionalMwlCountries = {
+    'IQ',
+    'SY',
+    'LB',
+    'LY',
+    'SD',
+    'MR',
+    'ML',
+    'NE',
+    'NG',
+    'SN',
+    'SO',
+    'DJ',
+    'ET',
+    'AZ',
+    'MV',
+    'TH',
+    'PH',
+    'AU',
+    'DE',
+    'NL',
+    'ES',
+    'SE',
+    'NO',
+    'DK',
+    'FI',
+    'GR',
+    'CY',
+    'GE',
+    'CN',
+    'MN',
+    'UA',
+    'IS',
+    'NZ',
+    'ZA',
+    'KE',
+    'TZ',
+    'GH',
+    'CM',
+    'CI',
+    'BF',
+    'BA',
+    'AL',
+    'XK',
+    'MK',
+    'ME',
+    'RS',
+    'BG',
+  };
+
+  /// True when [code] has an explicit entry in [_countryMethod]
+  /// (as opposed to the MWL fallback).
+  static bool isCountryMapped(String code) =>
+      _countryMethod.containsKey(code.toUpperCase());
+
+  /// Countries where the Hanafi (second) Asr is the predominant
+  /// practice. Deliberately NOT here:
+  /// - TR: Turkey is Hanafi-majority, but Diyanet's official
+  ///   calendar publishes the FIRST (Shafi) Asr — auto-Hanafi put
+  ///   Istanbul Asr +38 min vs Diyanet (2026-12-23). Auto follows
+  ///   the official calendar; Hanafi remains a user override.
+  /// - AZ/IQ: Shia-majority, shadow factor 1.
+  /// - PS: Shafi practice (JO is Hanafi with the same preset).
   static const Set<String> _hanafiCountries = {
     'PK',
     'IN',
     'BD',
     'AF',
-    'TR',
-    'IQ',
+    'NP',
+    'MM',
+    'CN',
+    'MN',
+    'UA',
+    'RU',
     'SY',
     'JO',
     'LB',
@@ -231,7 +396,6 @@ class PrayerMethodMapper {
     'KG',
     'TJ',
     'TM',
-    'AZ',
     'AL',
     'XK',
     'BA',
@@ -241,10 +405,15 @@ class PrayerMethodMapper {
     'BG',
   };
 
+  /// Exposed for tests/documentation: the auto-madhab table.
+  static bool isHanafiAutoCountry(String code) =>
+      _hanafiCountries.contains(code.toUpperCase());
+
   static PrayerMethodOption optionForCountry(String code) =>
       byId(_countryMethod[code.toUpperCase()]);
 
-  /// Explicit user override wins, otherwise the country's official method.
+  /// Explicit user override wins, otherwise the country's default method
+  /// (see _countryMethod honesty note).
   static PrayerMethodOption resolve(String countryCode, PrayerSettings s) =>
       s.methodId != null ? byId(s.methodId) : optionForCountry(countryCode);
 

@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// User-controlled prayer calculation settings.
 ///
 /// Everything here is stored on-device only. [methodId] == null means
-/// "automatic": the official method for the resolved country is used.
+/// "automatic": the default method for the resolved country is used.
 /// [madhab] == 'auto' means the predominant madhab for the country.
 class PrayerSettings {
   final String? methodId;
@@ -50,6 +50,7 @@ class PrayerSettings {
     'jafari',
     'russia',
     'portugal',
+    'jakim',
   };
 
   static const prayerKeys = <String>[

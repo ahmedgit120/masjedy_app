@@ -234,10 +234,14 @@ void main() {
         days: 5,
         startDate: DateTime.utc(2026, 12, 1),
       );
-      expect(polar.days.every((d) => d.isEmpty), isTrue);
+      // Polar fallback (2026-12-23): Longyearbyen December now
+      // calculates, so the explicit-cancel path is exercised with
+      // a genuinely empty horizon below.
+      expect(polar.days.every((d) => d.length == 6), isTrue);
+      final emptyHorizon = <Map<String, tz.TZDateTime>>[const {}, const {}];
       expect(
         await BackgroundRescheduleService.cancelNotificationsIfHorizonEmpty(
-          polar.days,
+          emptyHorizon,
           cancelNotifications: cancel,
         ),
         isTrue,

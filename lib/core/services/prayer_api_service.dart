@@ -37,21 +37,40 @@ class PrayerApiService {
       (value * 1000).roundToDouble() / 1000;
 
   /// Aladhan `tune` offsets (Imsak,Fajr,Sunrise,Dhuhr,Asr,Maghrib,
-  /// Sunset,Isha,Midnight) needed to align its Dubai method 16 with
-  /// the local/official Dubai adjustments. Method 16 already carries
-  /// Dhuhr +3 and Maghrib +3 in its meta offsets, so those must NOT
-  /// be repeated (double-counting); it lacks Sunrise -3 and our
-  /// custom Asr +1, which made the silent swap delay Dubai sunrise
-  /// by 3 minutes. Other methods need no tune: their local preset
-  /// adjustments already match Aladhan's offsets.
+  /// Sunset,Isha,Midnight) needed to align Aladhan with the local
+  /// preset (its ihtiyat/method adjustments plus this app's
+  /// ceil-display / floor-Sunrise rounding vs Aladhan's
+  /// nearest-minute). Verified live 2026-12-23 for jakim and
+  /// indonesian (docs/prayer-accuracy.md); Dubai method 16 already
+  /// carries Dhuhr +3 and Maghrib +3 in its meta offsets, so those
+  /// must NOT be repeated (double-counting); it lacks Sunrise -3
+  /// and our custom Asr +1. Methods absent here are assumed to
+  /// need no tune — that assumption is UNVERIFIED for jordan,
+  /// algerian, tunisia, france, gulfRegion, qatar, kuwait, russia,
+  /// tehran, jafari, ummAlQura and turkiye (their Aladhan meta
+  /// offsets were not all recorded); the 10-minute swap bound and
+  /// the never-swap-Asr rule limit the damage, see
+  /// docs/prayer-accuracy.md.
   static const _tuneByMethodId = <String, String>{
     // Local preset Dhuhr +1, Aladhan offset 0.
     'muslimWorldLeague': '0,0,0,1,0,0,0,0,0',
     'egyptian': '0,0,0,1,0,0,0,0,0',
     'karachi': '0,0,0,1,0,0,0,0,0',
     'singapore': '0,0,0,1,0,0,0,0,0',
-    'indonesian': '0,0,0,1,0,0,0,0,0',
     'northAmerica': '0,0,0,1,0,0,0,0,0',
+    // JAKIM via custom method 99 (18/18): local ihtiyat
+    // Fajr+2/Dhuhr+2/Asr+1/Maghrib+1/Isha+1 plus rounding
+    // alignment. Live KL 2026-12-23: raw API
+    // 05:59/07:14/13:12/16:36/19:10/20:25 -> tuned
+    // 06:01/07:13/13:15/16:38/19:12/20:27 = local display,
+    // within 1 min of e-Solat WLY01 on every prayer.
+    'jakim': '0,2,-1,3,2,2,0,2,0',
+    // Kemenag ihtiyat +2 (Sunrise -2) on top of stock Dhuhr +1,
+    // plus rounding alignment. Live Jakarta 2026-12-23: raw API
+    // method 20 04:12/05:37/11:52/15:19/18:06/19:22 -> tuned
+    // 04:14/05:34/11:55/15:21/18:09/19:25 = local display =
+    // Kemenag-sourced official table.
+    'indonesian': '0,2,-3,3,2,3,0,3,0',
     // Local Dhuhr +5 / Maghrib +3, Aladhan offsets 0.
     'moonsightingCommittee': '0,0,0,5,0,3,3,0,0',
     // Aladhan already carries Dhuhr/Maghrib +3; Sunrise/Asr missing.
@@ -62,8 +81,7 @@ class PrayerApiService {
     'portugal': '0,0,0,0,0,0,0,-2,0',
   };
 
-  static String? tuneForMethodId(String methodId) =>
-      _tuneByMethodId[methodId];
+  static String? tuneForMethodId(String methodId) => _tuneByMethodId[methodId];
 
   /// Shifts an "HH:mm" time by [minutes] (wrapping within the day).
   static String shiftHhMm(String value, int minutes) {
@@ -160,7 +178,6 @@ class PrayerApiService {
     required String countryCode,
     required String ianaTimezone,
     DateTime? date,
-    double altitude = 0,
     PrayerSettings settings = const PrayerSettings(),
   }) async {
     final effectiveDate = date ?? TimezoneResolver.todayAt(ianaTimezone);
@@ -184,6 +201,8 @@ class PrayerApiService {
           'latitude': roundCoordinate(latitude),
           'longitude': roundCoordinate(longitude),
           'method': option.apiMethod,
+          if (option.apiMethodSettings != null)
+            'methodSettings': option.apiMethodSettings,
           'school': hanafi ? 1 : 0,
           'timezonestring': ianaTimezone,
           'latitudeAdjustmentMethod': latAdj,
@@ -239,7 +258,7 @@ class PrayerApiService {
       return AladhanPrayerTimesModel.fromApiResponse(
         latitude: latitude,
         longitude: longitude,
-        altitude: altitude,
+        altitude: 0, // sea-level convention; see docs/prayer-accuracy.md
         date: effectiveDate,
         ianaTimezone: ianaTimezone,
         countryCode: countryCode,

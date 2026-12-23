@@ -90,14 +90,15 @@ void main() {
 
     // (date, fajr, sunrise, dhuhr, asr, maghrib, isha)
     // Asr is the pre-override doc value minus 2 minutes
-    // (2026-12-23: 15:19 -> 15:17; 2026-06-21: 15:47 -> 15:45);
-    // all other prayers are the doc values unchanged, proving the
-    // override touches Asr only on real Dubai dates in both seasons.
+    // (2026-12-23: 15:19 -> 15:17; 2026-06-21: 15:47 -> 15:45).
+    // Sunrise is 1 minute earlier than the doc's ceil values
+    // since the 2026-12-23 Sunrise-floor fix; every other prayer
+    // is the doc value unchanged.
     final cases = <(DateTime, String, String, String, String, String, String)>[
       (
         DateTime.utc(2026, 12, 23),
         '05:39',
-        '06:58',
+        '06:57', // Sunrise floored (end of Fajr), was ceil 06:58
         '12:21',
         '15:17',
         '17:39',
@@ -106,7 +107,7 @@ void main() {
       (
         DateTime.utc(2026, 6, 21),
         '03:59',
-        '05:27',
+        '05:26', // Sunrise floored, was ceil 05:27
         '12:24',
         '15:45',
         '19:15',
@@ -163,7 +164,10 @@ void main() {
       expect(PrayerApiService.tuneForMethodId('dubai'), '0,0,-3,0,1,0,0,0,0');
       expect(PrayerApiService.tuneForMethodId('egyptian'), '0,0,0,1,0,0,0,0,0');
       expect(PrayerApiService.tuneForMethodId('morocco'), '0,0,-3,0,0,0,0,0,0');
-      expect(PrayerApiService.tuneForMethodId('moonsightingCommittee'), '0,0,0,5,0,3,3,0,0');
+      expect(
+        PrayerApiService.tuneForMethodId('moonsightingCommittee'),
+        '0,0,0,5,0,3,3,0,0',
+      );
       expect(PrayerApiService.tuneForMethodId('ummAlQura'), isNull);
     });
   });

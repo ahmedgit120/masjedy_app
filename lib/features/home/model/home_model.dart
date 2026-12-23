@@ -29,6 +29,11 @@ class AladhanPrayerTimesModel {
   final String isha;
   final double latitude;
   final double longitude;
+
+  /// Legacy field, always 0: prayer times are calculated at sea
+  /// level by decision (docs/prayer-accuracy.md). Kept so old
+  /// caches/tests still parse; never populated from GPS, never
+  /// persisted.
   final double altitude;
   final DateTime date;
   final String countryCode;
@@ -48,7 +53,7 @@ class AladhanPrayerTimesModel {
     required this.isha,
     required this.latitude,
     required this.longitude,
-    required this.altitude,
+    this.altitude = 0,
     required this.date,
     required this.countryCode,
     required this.methodName,
@@ -72,10 +77,21 @@ class AladhanPrayerTimesModel {
     final tzName = result.ianaTimezone;
     final localDate = date ?? TimezoneResolver.nowAt(tzName);
     final fajr = TimezoneResolver.formatHhMm(result.prayerTimes.fajr, tzName);
-    final sunrise = TimezoneResolver.formatHhMm(
+    // Sunrise is the END of Fajr: floored, never ceiled (see
+    // TimezoneResolver.formatHhMm) — except that when Fajr and
+    // Sunrise instants are seconds apart (polar summer) the floor
+    // can land a minute before the ceiled Fajr; display Sunrise
+    // as the Fajr minute then, never before it.
+    var sunrise = TimezoneResolver.formatHhMm(
       result.prayerTimes.sunrise,
       tzName,
+      floor: true,
     );
+    int mins(String t) =>
+        int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+    if (mins(sunrise) < mins(fajr) && mins(fajr) - mins(sunrise) <= 1) {
+      sunrise = fajr;
+    }
     final dhuhr = TimezoneResolver.formatHhMm(result.prayerTimes.dhuhr, tzName);
     final asr = TimezoneResolver.formatHhMm(result.prayerTimes.asr, tzName);
     final maghrib = TimezoneResolver.formatHhMm(
@@ -83,17 +99,13 @@ class AladhanPrayerTimesModel {
       tzName,
     );
     final isha = TimezoneResolver.formatHhMm(result.prayerTimes.isha, tzName);
-    // Rounded display times must still be chronological (post-
-    // midnight Isha allowed); otherwise reject rather than show a
-    // broken schedule.
-    validateChronological(
-      fajr: fajr,
-      sunrise: sunrise,
-      dhuhr: dhuhr,
-      asr: asr,
-      maghrib: maghrib,
-      isha: isha,
-    );
+    // No string-level chronological validation here: the instants
+    // were already guard-checked in AdhanPrayerService, and at
+    // polar latitudes a legitimate day (Fajr late the previous
+    // evening, Maghrib after midnight) can span >= 24 h of wall
+    // clock and would be rejected by validateChronological.
+    // That check still guards API responses and cached JSON,
+    // where no instant-level proof exists.
     return AladhanPrayerTimesModel(
       fajr: fajr,
       sunrise: sunrise,
@@ -176,10 +188,14 @@ class AladhanPrayerTimesModel {
   /// Clock times must be chronological once post-midnight entries
   /// are unwrapped: at high latitudes Maghrib and/or Isha can fall
   /// after midnight (e.g. Maghrib 00:27, Isha 00:32 in Tromso in
-  /// June), so each entry that is not after its predecessor is read
-  /// as belonging to the following night. The unwrapped sequence
-  /// must strictly increase and finish before the next Fajr —
-  /// anything else (daytime Isha, Asr after Maghrib, ...) is corrupt.
+  /// June), so each entry earlier than its predecessor is read as
+  /// belonging to the following night. Equal adjacent minutes are
+  /// accepted: at polar latitudes two real instants seconds apart
+  /// can display as the same HH:mm, and rejecting the day would
+  /// leave the user with no times while notifications (instant-
+  /// based) schedule fine. The unwrapped sequence must finish
+  /// before the next Fajr — anything else (daytime Isha, Asr after
+  /// Maghrib, ...) is corrupt.
   static void validateChronological({
     required String fajr,
     required String sunrise,
@@ -194,14 +210,27 @@ class AladhanPrayerTimesModel {
     final unwrapped = <int>[raw.first];
     for (var i = 1; i < raw.length; i++) {
       var v = raw[i];
-      while (v <= unwrapped.last) {
+      // A 1-minute display inversion (floored Sunrise vs ceiled
+      // Fajr seconds apart at polar latitudes) is rounding, not
+      // corruption: read it as equal instead of unwrapping a day.
+      if (v < unwrapped.last &&
+          unwrapped.last - v <= 1 &&
+          unwrapped.last < 24 * 60) {
+        v = unwrapped.last;
+      }
+      while (v < unwrapped.last) {
         v += 24 * 60;
       }
       unwrapped.add(v);
     }
-    // Fajr..Asr are daytime prayers: they may not unwrap past
-    // midnight, and the whole day must end before the next Fajr.
-    if (unwrapped[3] >= 24 * 60 || unwrapped.last >= raw.first + 24 * 60) {
+    // The whole unwrapped day must span less than 24 h (end
+    // before the next Fajr). Fajr/Sunrise may legitimately fall
+    // late the previous evening at high latitude in summer
+    // (23:47/23:52 with Dhuhr 11:45), which unwraps the daytime
+    // prayers past 24:00 — span, not absolute position, is the
+    // corruption check. Degenerate API polar sets span >24 h and
+    // are still rejected.
+    if (unwrapped.last - unwrapped.first >= 24 * 60) {
       throw const FormatException('Prayer times are not chronological');
     }
   }
@@ -217,7 +246,8 @@ class AladhanPrayerTimesModel {
     // caches: exact coordinates never need to sit in storage.
     'latitude': (latitude * 1000).round() / 1000,
     'longitude': (longitude * 1000).round() / 1000,
-    'altitude': altitude,
+    // Altitude is not persisted: sea-level convention, and the
+    // exact GPS altitude has no business sitting in the cache.
     'date': date.toIso8601String(),
     'countryCode': countryCode,
     'methodName': methodName,

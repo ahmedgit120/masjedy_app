@@ -485,12 +485,27 @@ class TimezoneResolver {
   /// Formats a UTC [DateTime] as HH:mm in [ianaTimezone], rounding UP to
   /// the next minute whenever there are leftover seconds, so a displayed
   /// or notified time never precedes the calculated instant.
-  static String formatHhMm(DateTime? utcTime, String ianaTimezone) {
+  ///
+  /// With [floor] the time is rounded DOWN instead. That is the safe
+  /// direction for Sunrise only: sunrise is the END of Fajr, so
+  /// showing/notifying it up to 59 s late (the ceil) would tell the
+  /// user Fajr is still in time after the sun has risen. Every
+  /// prayer start keeps the ceil.
+  static String formatHhMm(
+    DateTime? utcTime,
+    String ianaTimezone, {
+    bool floor = false,
+  }) {
     if (utcTime == null) return '00:00';
     var local = utcToLocationLocal(utcTime, ianaTimezone);
-    if (local.second > 0 || local.millisecond > 0) {
+    if (!floor &&
+        (local.second > 0 || local.millisecond > 0 || local.microsecond > 0)) {
       local = local.add(
-        Duration(seconds: 60 - local.second, milliseconds: -local.millisecond),
+        Duration(
+          seconds: 60 - local.second,
+          milliseconds: -local.millisecond,
+          microseconds: -local.microsecond,
+        ),
       );
     }
     return '${local.hour.toString().padLeft(2, '0')}:'

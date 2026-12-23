@@ -572,19 +572,24 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     final location = tz.getLocation(prayerTimes.ianaTimezone);
     final now = tz.TZDateTime.now(location);
 
-    var ishaAt = _toLocationDateTime(prayerTimes.isha, location, now);
-    if (_parseMinutes(prayerTimes.isha) <= _parseMinutes(prayerTimes.maghrib)) {
-      // Isha crosses midnight: tonight's Isha is tomorrow 00:xx.
-      ishaAt = ishaAt.add(const Duration(days: 1));
-    }
-    final upcomingPrayerTimes = [
-      _toLocationDateTime(prayerTimes.fajr, location, now),
-      _toLocationDateTime(prayerTimes.sunrise, location, now),
-      _toLocationDateTime(prayerTimes.dhuhr, location, now),
-      _toLocationDateTime(prayerTimes.asr, location, now),
-      _toLocationDateTime(prayerTimes.maghrib, location, now),
-      ishaAt,
-    ].where((t) => t.isAfter(now)).toList()..sort();
+    // Sequential unwrap anchored on the model's own date: a
+    // post-midnight Maghrib AND Isha (Tromsø June 00:27/00:32)
+    // both belong to the following night. Unwrapping only Isha
+    // (the old code) left both in the early morning of the model
+    // date, so the highlight/countdown never advanced that
+    // evening.
+    final unwrapped = BackgroundRescheduleService.unwrapDayTimes(
+      date: prayerTimes.date,
+      ianaTimezone: prayerTimes.ianaTimezone,
+      fajr: prayerTimes.fajr,
+      sunrise: prayerTimes.sunrise,
+      dhuhr: prayerTimes.dhuhr,
+      asr: prayerTimes.asr,
+      maghrib: prayerTimes.maghrib,
+      isha: prayerTimes.isha,
+    );
+    final upcomingPrayerTimes =
+        unwrapped.values.where((t) => t.isAfter(now)).toList()..sort();
 
     if (upcomingPrayerTimes.isNotEmpty) {
       final next = upcomingPrayerTimes.first;
@@ -793,7 +798,8 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       final starts = <int>[];
       for (final prayer in prayers) {
         var v = prayer.$2;
-        while (starts.isNotEmpty && v <= starts.last) {
+        // Equal adjacent minutes (polar) stay; only earlier unwraps.
+        while (starts.isNotEmpty && v < starts.last) {
           v += 24 * 60;
         }
         starts.add(v);
@@ -816,20 +822,6 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
     final h = int.tryParse(parts[0]) ?? 0;
     final m = int.tryParse(parts[1]) ?? 0;
     return h * 60 + m;
-  }
-
-  /// Converts an "HH:mm" string into a [TZDateTime] on [now]'s date in the
-  /// prayer location's timezone. This is the timezone-aware replacement for the
-  /// old [_toTodayDateTime] that used the device timezone.
-  tz.TZDateTime _toLocationDateTime(
-    String hhmm,
-    tz.Location location,
-    tz.TZDateTime now,
-  ) {
-    final parts = hhmm.split(':');
-    final h = int.tryParse(parts[0]) ?? 0;
-    final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-    return tz.TZDateTime(location, now.year, now.month, now.day, h, m);
   }
 
   /// Schedules the full platform horizon (30d Android / 8d iOS, incl. Sunrise) by local
@@ -884,38 +876,13 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       // If today's displayed times came from the API swap, today's
       // notifications must use exactly those times, not the local calc.
       if (prayerTimes.source == 'api-verification' && prayerDays.isNotEmpty) {
-        final location = tz.getLocation(prayerTimes.ianaTimezone);
-        tz.TZDateTime at(String hhmm, tz.TZDateTime? after) {
-          final parts = hhmm.split(':');
-          var dt = tz.TZDateTime(
-            location,
-            prayerTimes.date.year,
-            prayerTimes.date.month,
-            prayerTimes.date.day,
-            int.parse(parts[0]),
-            int.parse(parts[1]),
-          );
-          // Unwrap post-midnight Maghrib/Isha onto the next night.
-          while (after != null && !dt.isAfter(after)) {
-            dt = dt.add(const Duration(days: 1));
-          }
-          return dt;
-        }
-
-        final fajrAt = at(prayerTimes.fajr, null);
-        final sunriseAt = at(prayerTimes.sunrise, fajrAt);
-        final dhuhrAt = at(prayerTimes.dhuhr, sunriseAt);
-        final asrAt = at(prayerTimes.asr, dhuhrAt);
-        final maghribAt = at(prayerTimes.maghrib, asrAt);
-        final ishaAt = at(prayerTimes.isha, maghribAt);
-        prayerDays[0] = {
-          'Fajr': fajrAt,
-          'Sunrise': sunriseAt,
-          'Dhuhr': dhuhrAt,
-          'Asr': asrAt,
-          'Maghrib': maghribAt,
-          'Isha': ishaAt,
-        };
+        // Same merge as background maintenance (sequential unwrap,
+        // local Asr always) so foreground/background can never
+        // disagree about tonight's adhan.
+        prayerDays[0] = BackgroundRescheduleService.mergeApiVerifiedDay(
+          cached: prayerTimes,
+          localDay: prayerDays[0],
+        );
       }
       if (superseded()) return; // newer schedule/cancel/delete won
       await NotificationService.instance.schedulePrayerNotifications(

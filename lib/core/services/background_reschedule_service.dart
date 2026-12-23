@@ -15,6 +15,7 @@ import 'app_logger.dart';
 import 'initialization_guard.dart';
 import 'notification_service.dart';
 import 'prayer_cache_service.dart';
+import '../../features/home/model/home_model.dart';
 import '../../features/home/model/prayer_method_mapper.dart';
 import 'prayer_notification_config.dart';
 import 'prayer_settings_service.dart';
@@ -127,7 +128,7 @@ class BackgroundRescheduleService {
   /// - A successful geocode wins.
   /// - After travelling, a failed geocode yields '' (unknown ->
   ///   global default method), NEVER the previous place's country:
-  ///   pinning the old official method to a new country is a silent
+  ///   pinning the old country's method to a new country is a silent
   ///   wrong answer, while '' is retried on the next run.
   /// - Without travel, a failed geocode keeps the cached country,
   ///   which still describes the same place.
@@ -765,6 +766,91 @@ class BackgroundRescheduleService {
     }
   }
 
+  /// Reconstructs one day's instants from HH:mm strings anchored on
+  /// [date] in [ianaTimezone], unwrapping sequentially: each entry
+  /// that is not after its predecessor belongs to the following
+  /// night. This is THE unwrap used by the foreground merge, the
+  /// background merge and the home transition timer — the paths
+  /// previously disagreed, and the background one put a
+  /// post-midnight Maghrib (Tromsø June: Maghrib 00:27, Isha
+  /// 00:32) on the previous night, silently losing that adhan.
+  static Map<String, tz.TZDateTime> unwrapDayTimes({
+    required DateTime date,
+    required String ianaTimezone,
+    required String fajr,
+    required String sunrise,
+    required String dhuhr,
+    required String asr,
+    required String maghrib,
+    required String isha,
+  }) {
+    final location = tz.getLocation(ianaTimezone);
+    tz.TZDateTime at(String hhmm, tz.TZDateTime? after) {
+      final parts = hhmm.split(':');
+      var dt = tz.TZDateTime(
+        location,
+        date.year,
+        date.month,
+        date.day,
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+      );
+      // A minute or two earlier is display rounding (floored
+      // Sunrise vs ceiled Fajr), not next-day: clamp to the
+      // predecessor. Strictly earlier by more unwraps; equal
+      // minutes stay (polar days can display two prayers in the
+      // same minute).
+      if (after != null &&
+          dt.isBefore(after) &&
+          after.difference(dt) <= const Duration(minutes: 2)) {
+        return after;
+      }
+      while (after != null && dt.isBefore(after)) {
+        dt = dt.add(const Duration(days: 1));
+      }
+      return dt;
+    }
+
+    final fajrAt = at(fajr, null);
+    final sunriseAt = at(sunrise, fajrAt);
+    final dhuhrAt = at(dhuhr, sunriseAt);
+    final asrAt = at(asr, dhuhrAt);
+    final maghribAt = at(maghrib, asrAt);
+    final ishaAt = at(isha, maghribAt);
+    return {
+      'Fajr': fajrAt,
+      'Sunrise': sunriseAt,
+      'Dhuhr': dhuhrAt,
+      'Asr': asrAt,
+      'Maghrib': maghribAt,
+      'Isha': ishaAt,
+    };
+  }
+
+  /// Today's notification instants when the displayed times came
+  /// from the API swap: the API-verified HH:mm strings, unwrapped
+  /// sequentially — except Asr, which always stays the LOCAL
+  /// calculation (Aladhan's Asr is never swapped in; a stale cache
+  /// written before that rule must not resurrect it either).
+  static Map<String, tz.TZDateTime> mergeApiVerifiedDay({
+    required AladhanPrayerTimesModel cached,
+    required Map<String, tz.TZDateTime> localDay,
+  }) {
+    final merged = unwrapDayTimes(
+      date: cached.date,
+      ianaTimezone: cached.ianaTimezone,
+      fajr: cached.fajr,
+      sunrise: cached.sunrise,
+      dhuhr: cached.dhuhr,
+      asr: cached.asr,
+      maghrib: cached.maghrib,
+      isha: cached.isha,
+    );
+    final localAsr = localDay['Asr'];
+    if (localAsr != null) merged['Asr'] = localAsr;
+    return merged;
+  }
+
   static Future<void> _mergeApiVerifiedToday(
     List<Map<String, tz.TZDateTime>> prayerDays, {
     required double latitude,
@@ -784,31 +870,10 @@ class BackgroundRescheduleService {
         settingsKey: settings.cacheKeyFragment,
       );
       if (cached == null || cached.source != 'api-verification') return;
-      final location = tz.getLocation(ianaTimezone);
-      tz.TZDateTime at(String hhmm, {bool afterMaghrib = false}) {
-        final parts = hhmm.split(':');
-        var dt = tz.TZDateTime(
-          location,
-          cached.date.year,
-          cached.date.month,
-          cached.date.day,
-          int.parse(parts[0]),
-          int.parse(parts[1]),
-        );
-        if (afterMaghrib && !dt.isAfter(prayerDays.first['Maghrib']!)) {
-          dt = dt.add(const Duration(days: 1));
-        }
-        return dt;
-      }
-
-      prayerDays[0] = {
-        'Fajr': at(cached.fajr),
-        'Sunrise': at(cached.sunrise),
-        'Dhuhr': at(cached.dhuhr),
-        'Asr': at(cached.asr),
-        'Maghrib': at(cached.maghrib),
-        'Isha': at(cached.isha, afterMaghrib: true),
-      };
+      prayerDays[0] = mergeApiVerifiedDay(
+        cached: cached,
+        localDay: prayerDays.first,
+      );
     } catch (e) {
       AppLogger.exception('BackgroundReschedule.mergeApiToday', e);
     }
@@ -872,25 +937,43 @@ class BackgroundRescheduleService {
           date: calcDate,
           settings: settings,
         );
-        tz.TZDateTime at(DateTime utc) {
+        tz.TZDateTime at(DateTime utc, {bool floor = false}) {
           // Keep the real instant (polar Maghrib/Isha can fall after
-          // midnight on the next calendar day), rounded up to the minute
-          // to match the displayed times.
+          // midnight on the next calendar day), rounded to the minute
+          // exactly as displayed: ceil for prayer starts, floor for
+          // Sunrise (the end of Fajr).
           var local = tz.TZDateTime.from(utc, location);
-          if (local.second > 0 || local.millisecond > 0) {
+          if (!floor &&
+              (local.second > 0 ||
+                  local.millisecond > 0 ||
+                  local.microsecond > 0)) {
             local = local.add(
               Duration(
                 seconds: 60 - local.second,
                 milliseconds: -local.millisecond,
+                microseconds: -local.microsecond,
+              ),
+            );
+          } else if (floor) {
+            local = local.subtract(
+              Duration(
+                seconds: local.second,
+                milliseconds: local.millisecond,
+                microseconds: local.microsecond,
               ),
             );
           }
           return local;
         }
 
+        final fajrAt = at(calc.prayerTimes.fajr);
+        var sunriseAt = at(calc.prayerTimes.sunrise, floor: true);
+        // Seconds-apart polar Fajr/Sunrise: the floored Sunrise
+        // must not notify before the ceiled Fajr.
+        if (sunriseAt.isBefore(fajrAt)) sunriseAt = fajrAt;
         result.add({
-          'Fajr': at(calc.prayerTimes.fajr),
-          'Sunrise': at(calc.prayerTimes.sunrise),
+          'Fajr': fajrAt,
+          'Sunrise': sunriseAt,
           'Dhuhr': at(calc.prayerTimes.dhuhr),
           'Asr': at(calc.prayerTimes.asr),
           'Maghrib': at(calc.prayerTimes.maghrib),

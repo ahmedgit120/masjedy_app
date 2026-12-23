@@ -192,7 +192,10 @@ void main() {
     test('Isha after midnight accepted, Isha before Maghrib rejected', () {
       expect(fromApi('00:30').isha, '00:30');
       expect(fromApi('23:55').isha, '23:55');
-      expect(() => fromApi('23:30'), throwsFormatException); // == Maghrib
+      // == Maghrib is accepted: polar instants seconds apart can
+      // display in the same minute (2026-12-23 fix).
+      expect(fromApi('23:30').isha, '23:30');
+      expect(() => fromApi('23:20'), throwsFormatException); // before Maghrib
       expect(() => fromApi('18:00'), throwsFormatException); // daytime
       expect(() => fromApi('02:30'), throwsFormatException); // after Fajr
     });

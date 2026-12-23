@@ -435,9 +435,10 @@ void main() {
 
   group('defect 6: polar day isolation', () {
     test(
-      'empty map per failed day, rest of horizon built, IDs stable',
+      'Svalbard December now calculates every day (polar fallback)',
       () async {
-        // Svalbard, December: first 18 days uncalculable, then valid.
+        // Before the 2026-12-23 polar-Asr fallback the first 18
+        // days were uncalculable; now the whole horizon builds.
         final built = BackgroundRescheduleService.buildPrayerDaysDetailed(
           latitude: 78.2232,
           longitude: 15.6267,
@@ -448,16 +449,9 @@ void main() {
           startDate: DateTime.utc(2026, 12, 1),
         );
         expect(built.days.length, 30);
-        expect(built.skippedDays, isNotEmpty);
-        expect(built.days.first, isEmpty);
-        expect(built.days.last, isNotEmpty);
-        // Every skipped day is an empty map at its own index.
-        for (final skipped in built.skippedDays) {
-          final index = skipped.difference(DateTime.utc(2026, 12, 1)).inDays;
-          expect(built.days[index], isEmpty, reason: '$skipped');
-        }
-        // Plan: IDs belong to their absolute epoch-day even though the
-        // first days are empty (no index shift).
+        expect(built.skippedDays, isEmpty);
+        expect(built.days.every((d) => d.length == 6), isTrue);
+        // Plan IDs belong to their absolute epoch-day (no shift).
         final plan = NotificationService.planNotifications(
           built.days,
           DateTime.utc(2026, 11, 30),
@@ -479,7 +473,20 @@ void main() {
             reason: '${entry.prayerName} dayIndex ${entry.dayIndex}',
           );
         }
-        // Diff: previously scheduled IDs for a now-skipped day are stale.
+        // Isolation mechanism: a day that still fails (here forced
+        // via invalid coordinates) becomes an empty map at its own
+        // index, and its previously scheduled IDs go stale.
+        final broken = BackgroundRescheduleService.buildPrayerDaysDetailed(
+          latitude: 91,
+          longitude: 15.6267,
+          countryCode: '',
+          ianaTimezone: 'Arctic/Longyearbyen',
+          settings: const PrayerSettings(),
+          days: 30,
+          startDate: DateTime.utc(2026, 12, 1),
+        );
+        expect(broken.skippedDays.length, 30);
+        expect(broken.days.every((d) => d.isEmpty), isTrue);
         final desired = {for (final e in plan) e.id: 'sig'};
         final skippedId = notificationIdForEpochDay(
           epochDay: epochDayForDate(2026, 12, 1),
@@ -487,17 +494,18 @@ void main() {
           isPreAlert: false,
         );
         final diff = NotificationService.diffPlan(
-          desiredSignatures: desired,
+          desiredSignatures: <int, String>{},
           storedSignatures: {skippedId: 'old'},
           pendingIds: {skippedId},
         );
         expect(diff.stale, contains(skippedId));
+        expect(desired, isNotEmpty);
       },
     );
 
     test('all days uncalculable: all empty, no throw', () {
       final built = BackgroundRescheduleService.buildPrayerDaysDetailed(
-        latitude: 78.2232,
+        latitude: 91,
         longitude: 15.6267,
         countryCode: '',
         ianaTimezone: 'Arctic/Longyearbyen',

@@ -37,7 +37,8 @@ PrayerCountdownSnapshot computePrayerCountdown({
   final starts = <int>[];
   for (final t in times) {
     var v = mins(t);
-    while (starts.isNotEmpty && v <= starts.last) {
+    // Equal adjacent minutes (polar) stay; only earlier unwraps.
+    while (starts.isNotEmpty && v < starts.last) {
       v += day;
     }
     starts.add(v);

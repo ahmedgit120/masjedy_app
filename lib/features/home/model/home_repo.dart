@@ -30,8 +30,10 @@ import 'prayer_method_mapper.dart';
 ///    [HomeRepository.maxApiDifferenceMinutes] for any prayer —
 ///    silently replaces the displayed times via [apiCorrections],
 ///    updates the cache, and the caller reschedules notifications so
-///    adhan matches what is shown. Anything further off is treated as
-///    a wrong-day/wrong-method response and local times stay.
+///    adhan matches what is shown. Asr is exempt: it is never taken
+///    from the API (see apiCorrectionFor). Anything further off is
+///    treated as a wrong-day/wrong-method response and local times
+///    stay.
 typedef CountryGeocoder = Future<String> Function(double lat, double lng);
 
 typedef PrayerApiFetcher =
@@ -41,7 +43,6 @@ typedef PrayerApiFetcher =
       required String countryCode,
       required String ianaTimezone,
       DateTime? date,
-      double altitude,
       PrayerSettings settings,
     });
 
@@ -152,7 +153,12 @@ class HomeRepository {
       fajr: shifted(api.fajr, settings.adjustmentFor('fajr')),
       sunrise: shifted(api.sunrise, settings.adjustmentFor('sunrise')),
       dhuhr: shifted(api.dhuhr, settings.adjustmentFor('dhuhr')),
-      asr: shifted(api.asr, settings.adjustmentFor('asr')),
+      // Asr is NEVER swapped from the API: Aladhan's Asr carries a
+      // declination-epoch error that reaches ~7 min at high
+      // latitude (Reykjavik 2026-01-15: API −7.3 min vs exact),
+      // while the corrected local Asr is exact. The local Asr
+      // already includes method + user adjustments.
+      asr: local.asr,
       maghrib: shifted(api.maghrib, settings.adjustmentFor('maghrib')),
       isha: shifted(api.isha, settings.adjustmentFor('isha')),
       latitude: api.latitude,
@@ -171,7 +177,6 @@ class HomeRepository {
         corrected.fajr == local.fajr &&
         corrected.sunrise == local.sunrise &&
         corrected.dhuhr == local.dhuhr &&
-        corrected.asr == local.asr &&
         corrected.maghrib == local.maghrib &&
         corrected.isha == local.isha;
     if (identical) return null;
@@ -185,7 +190,8 @@ class HomeRepository {
       (local.fajr, corrected.fajr),
       (local.sunrise, corrected.sunrise),
       (local.dhuhr, corrected.dhuhr),
-      (local.asr, corrected.asr),
+      // Asr excluded from the bound too: a far-off API Asr must not
+      // veto an otherwise valid correction of the other prayers.
       (local.maghrib, corrected.maghrib),
       (local.isha, corrected.isha),
     ];
@@ -202,10 +208,11 @@ class HomeRepository {
     try {
       final position = await SharedLocationService.instance
           .getCurrentLocation();
+      // GPS altitude is deliberately not read: sea-level
+      // convention, see docs/prayer-accuracy.md.
       return _calculatePrayerTime(
         position.latitude,
         position.longitude,
-        altitude: position.altitude,
         manual: false,
       );
     } catch (e, st) {
@@ -274,7 +281,6 @@ class HomeRepository {
   Future<Either<Failure, AladhanPrayerTimesModel>> _calculatePrayerTime(
     double latitude,
     double longitude, {
-    double? altitude,
     DateTime? date,
     String? countryOverride,
     String? timezoneOverride,
@@ -421,7 +427,7 @@ class HomeRepository {
         latitude: latitude,
         longitude: longitude,
         countryCode: countryCode,
-        altitude: altitude ?? 0,
+        altitude: 0,
         date: effectiveDate,
         settingsKey: settings.cacheKeyFragment,
       );
@@ -509,7 +515,6 @@ class HomeRepository {
         final api = await _apiFetcher(
           latitude: local.latitude,
           longitude: local.longitude,
-          altitude: local.altitude,
           countryCode: countryCode,
           ianaTimezone: local.ianaTimezone,
           date: local.date,
