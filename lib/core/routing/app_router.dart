@@ -9,6 +9,7 @@ import 'package:mosques_app/features/more/views/contact_us_screen.dart';
 import 'package:mosques_app/features/more/views/localization_screen.dart';
 import 'package:mosques_app/features/more/views/theme_screen.dart';
 import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
+import 'package:mosques_app/features/adhkar/views/adhkar_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
@@ -48,6 +49,9 @@ class AppRouter {
         // No arguments: the screen loads the saved location context
         // itself, so coordinates never travel through a route.
         return _createRoute(const CalendarScreen(), settings);
+      case Routes.adhkar:
+        // Bundled offline dataset; no arguments, no location.
+        return _createRoute(const AdhkarScreen(), settings);
       case Routes.mosqueDetails:
         final args = settings.arguments;
         final preview = args is MosqueModel ? args : null;

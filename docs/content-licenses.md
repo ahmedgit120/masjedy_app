@@ -134,3 +134,36 @@ source, version, license, size/impact, distribution method.
   أن المشاركة بلا أي إسناد مسموحة. الخيار الآمن المقترح لقرار
   Ahmed: عرض التجاوزات نفسها تحت ODbL v1.0 بجانب الإسناد
   القائم. يبقى هذا بوابة صريحة قبل الإنتاج.
+
+## المرحلة 2 — الأذكار الشاملة (OpenDua v0.0.5)
+
+### OpenDua dataset v0.0.5 — حصن المسلم (132 بابًا، 267 ذكرًا)
+- المصدر: https://opendua.org/developers ، واجهة
+  https://api.opendua.org/v2 (حد 60 طلبًا/دقيقة). التنزيل تم مرة
+  واحدة وقت البناء من الحزمة الكاملة الرسمية
+  https://opendua.org/v0.0.5/catalogue.json (729KB) بدل 267 طلبًا،
+  ثم حُوّلت بـ `tools/build_adhkar_asset.py` إلى الأصل المضمّن
+  `assets/data/adhkar_opendua_v0.0.5.json` (317,748 بايت،
+  SHA-256: `95cf070222215de22b01b9ed2c28530efd9b395e17b6d287e56217016b211bad`).
+  لا أي طلب شبكي وقت التشغيل؛ الأذكار تعمل دون اتصال تمامًا
+  (قيد: لا خادم، كل شيء على الجهاز).
+- الترخيص: CC BY 4.0. الإسناد الحرفي المطلوب، ظاهر في تذييل
+  شاشات الأذكار وفي «المزيد ← حول التطبيق ← تراخيص المصادر
+  المفتوحة» ومسجّل في LicenseRegistry:
+
+  "OpenDua dataset v0.0.5 (https://opendua.org), by Ihsan Labs at the Human Development Fund. Based on Hisn al-Muslim by Sa'id ibn Ali ibn Wahf al-Qahtani. OpenDua editorial text, dataset structure and the recitation by Muhammad Jumah are licensed CC BY 4.0. OpenDua makes no ownership claim over the underlying religious texts."
+
+- ما حُذف في التحويل فقط: روابط التسجيلات الصوتية (لا صوت
+  مضمّن في هذه المرحلة؛ الإسناد أعلاه يبقى حرفيًا كما هو)،
+  وقائمة `duas` المكررة، ومصفوفات `references` الفارغة.
+  النصوص العربية بالتشكيل والنطق اللاتيني والترجمة الإنجليزية
+  وأعداد التكرار والصيغ (صباح/مساء وغيرها) والتصنيفات كما هي
+  دون تغيير.
+- عناوين الأبواب والتصنيفات العربية: ترجمة تحريرية من مسجدي
+  لعناوين مجموعة البيانات الإنجليزية (المجموعة لا توفر عناوين
+  عربية)؛ ليست من OpenDua وتحتاج مراجعة Ahmed قبل الإنتاج.
+- التوزيع: مضمّنة في التطبيق. التحديث فقط بإصدار تطبيق جديد
+  بعد مراجعة إصدار البيانات واختبارات السلامة
+  (`test/adhkar_test.dart`: 132/267، الإسناد، لا روابط صوت/API).
+- المفضلة وإعدادات العرض محلية في SharedPreferences وتُحذف مع
+  «حذف بياناتي».

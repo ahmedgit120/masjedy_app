@@ -15,4 +15,5 @@ class Routes {
   static const String changeLocation = '/changeLocationScreen';
   static const String prayerSettings = '/prayerSettingsScreen';
   static const String calendar = '/calendarScreen';
+  static const String adhkar = '/adhkarScreen';
 }

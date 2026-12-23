@@ -225,6 +225,8 @@ class _PreferencesGroup extends StatelessWidget {
             _PrayerSettingsRow(),
             _DividerLine(),
             _CalendarRow(),
+            _DividerLine(),
+            _AdhkarRow(),
           ],
         ),
       ],
@@ -482,6 +484,23 @@ class _CalendarRow extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context, rootNavigator: true).pushNamed(Routes.calendar),
+    );
+  }
+}
+
+class _AdhkarRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.menu_book_outlined,
+      title: 'adhkar'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.adhkar),
     );
   }
 }

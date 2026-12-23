@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
+import 'package:mosques_app/features/adhkar/models/adhkar_models.dart';
 
 /// Verbatim ODbL produced-work attribution for the bundled
 /// time-zone boundary data (timezone_finder 1.0.2, Timezone
@@ -56,6 +57,17 @@ void registerDataLicenses() {
   if (_licensesRegistered) return;
   _licensesRegistered = true;
   LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(
+      ['OpenDua dataset v0.0.5 (adhkar)'],
+      '$kOpenDuaAttribution\n\n'
+      'Licensed under the Creative Commons Attribution 4.0 '
+      'International licence (CC BY 4.0): '
+      'https://creativecommons.org/licenses/by/4.0/\n'
+      'Source: https://opendua.org/developers — the dataset is '
+      'bundled in the app and read fully offline; no audio is '
+      'bundled. Arabic chapter titles are Masjedy editorial '
+      'translations of the dataset English titles.',
+    );
     yield const LicenseEntryWithLineBreaks(
       ['timezone_finder (boundary data)'],
       '$kTimezoneBoundaryAttribution\n\n'
@@ -206,6 +218,58 @@ class LicensesScreen extends StatelessWidget {
                           'https://github.com/evansiroky/timezone-boundary-builder',
                         ),
                         child: const Text('Timezone Boundary Builder'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 16.h),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(16.w),
+              decoration: BoxDecoration(
+                color: AppColor.surfaceContainer,
+                borderRadius: BorderRadius.circular(16.r),
+                border: Border.all(
+                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('adhkar_opendua_data'.tr(), style: AppStyle.semiBold18),
+                  SizedBox(height: 8.h),
+                  // Verbatim attribution, always in its original
+                  // wording, in both UI languages.
+                  const Text(
+                    kOpenDuaAttribution,
+                    textDirection: ui.TextDirection.ltr,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      height: 1.6,
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    'adhkar_opendua_note'.tr(),
+                    style: AppStyle.regular14.copyWith(height: 1.6),
+                  ),
+                  SizedBox(height: 8.h),
+                  Wrap(
+                    spacing: 8.w,
+                    children: [
+                      TextButton(
+                        onPressed: () =>
+                            _open(context, 'https://opendua.org/developers'),
+                        child: const Text('OpenDua'),
+                      ),
+                      TextButton(
+                        onPressed: () => _open(
+                          context,
+                          'https://creativecommons.org/licenses/by/4.0/',
+                        ),
+                        child: const Text('CC BY 4.0'),
                       ),
                     ],
                   ),

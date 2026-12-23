@@ -1,0 +1,636 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_style.dart';
+import '../data/adhkar_repository.dart';
+import '../models/adhkar_models.dart';
+import 'adhkar_chapter_screen.dart';
+
+/// Adhkar home: morning/evening quick access, search, favorites,
+/// topical categories (dataset tags) and all 132 chapters.
+/// Content is the bundled OpenDua v0.0.5 dataset — fully offline.
+class AdhkarScreen extends StatefulWidget {
+  const AdhkarScreen({super.key, this.dataset, this.repository});
+
+  /// Test seams: inject a parsed dataset or a repository.
+  final AdhkarDataset? dataset;
+  final AdhkarRepository? repository;
+
+  @override
+  State<AdhkarScreen> createState() => _AdhkarScreenState();
+}
+
+class _AdhkarScreenState extends State<AdhkarScreen> {
+  AdhkarDataset? _dataset;
+  bool _loadFailed = false;
+  String _query = '';
+  bool _favoritesOnly = false;
+  Set<String> _favorites = {};
+  final _searchController = TextEditingController();
+
+  bool get _isAr => context.locale.languageCode == 'ar';
+
+  @override
+  void initState() {
+    super.initState();
+    _dataset = widget.dataset;
+    if (_dataset == null) {
+      (widget.repository ?? AdhkarRepository())
+          .load()
+          .then((dataset) {
+            if (mounted) setState(() => _dataset = dataset);
+          })
+          .catchError((_) {
+            if (mounted) setState(() => _loadFailed = true);
+          });
+    }
+    _loadFavorites();
+  }
+
+  Future<void> _loadFavorites() async {
+    final ids = await AdhkarPreferences.loadFavorites();
+    if (mounted) setState(() => _favorites = ids);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _openChapter(
+    AdhkarChapter chapter, {
+    String? variationId,
+    String? highlightEntryId,
+  }) {
+    final dataset = _dataset!;
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AdhkarChapterScreen(
+              dataset: dataset,
+              title: chapter.title(_isAr),
+              entries: dataset.entriesOfChapter(chapter.id),
+              preferredVariationId: variationId,
+              highlightEntryId: highlightEntryId,
+            ),
+          ),
+        )
+        .then((_) => _loadFavorites());
+  }
+
+  void _openEntries(String title, List<AdhkarEntry> entries) {
+    final dataset = _dataset!;
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AdhkarChapterScreen(
+              dataset: dataset,
+              title: title,
+              entries: entries,
+            ),
+          ),
+        )
+        .then((_) => _loadFavorites());
+  }
+
+  void _openEntry(AdhkarEntry entry) {
+    final dataset = _dataset!;
+    _openChapter(
+      dataset.chapterById(entry.chapterId),
+      highlightEntryId: entry.id,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColor.surfaceDim,
+      appBar: AppBar(
+        title: Text('adhkar'.tr(), style: AppStyle.semiBold18),
+        backgroundColor: AppColor.surfaceDim,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColor.primaryColor1,
+            size: 20.sp,
+          ),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: _body(),
+    );
+  }
+
+  Widget _body() {
+    if (_loadFailed) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(24.w),
+          child: Text(
+            'adhkar_load_error'.tr(),
+            textAlign: TextAlign.center,
+            style: AppStyle.regular16,
+          ),
+        ),
+      );
+    }
+    final dataset = _dataset;
+    if (dataset == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColor.primaryColor1),
+      );
+    }
+    final searching = _query.trim().isNotEmpty;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 0),
+              sliver: SliverList.list(
+                children: [
+                  Text(
+                    'adhkar_subtitle'.tr(),
+                    style: AppStyle.regular14.copyWith(height: 1.5),
+                  ),
+                  SizedBox(height: 14.h),
+                  _quickAccessRow(dataset),
+                  SizedBox(height: 14.h),
+                  _searchField(),
+                  SizedBox(height: 10.h),
+                  _favoritesChip(),
+                  SizedBox(height: 16.h),
+                ],
+              ),
+            ),
+            if (_favoritesOnly)
+              _favoritesSliver(dataset)
+            else if (searching)
+              _searchSliver(dataset)
+            else ...[
+              _sectionTitle('adhkar_categories'.tr()),
+              _tagsSliver(dataset),
+              _sectionTitle('adhkar_all_chapters'.tr()),
+              _chaptersSliver(dataset),
+            ],
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
+              sliver: SliverToBoxAdapter(child: AdhkarAttributionFooter()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _quickAccessRow(AdhkarDataset dataset) {
+    final chapter = dataset.chapterById(kMorningEveningChapterId);
+    return Row(
+      children: [
+        Expanded(
+          child: _QuickCard(
+            icon: Icons.wb_sunny_outlined,
+            label: 'adhkar_morning'.tr(),
+            onTap: () => _openChapter(chapter, variationId: 'morning'),
+          ),
+        ),
+        SizedBox(width: 12.w),
+        Expanded(
+          child: _QuickCard(
+            icon: Icons.nightlight_outlined,
+            label: 'adhkar_evening'.tr(),
+            onTap: () => _openChapter(chapter, variationId: 'evening'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _searchField() {
+    return Semantics(
+      textField: true,
+      label: 'adhkar_search_hint'.tr(),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (value) => setState(() => _query = value),
+        style: AppStyle.regular16,
+        decoration: InputDecoration(
+          hintText: 'adhkar_search_hint'.tr(),
+          hintStyle: AppStyle.regular14,
+          prefixIcon: const Icon(Icons.search, color: AppColor.primaryColor1),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.clear),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
+                  },
+                ),
+          filled: true,
+          fillColor: AppColor.surfaceContainer,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14.r),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: 16.w,
+            vertical: 14.h,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _favoritesChip() {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        button: true,
+        selected: _favoritesOnly,
+        label: 'adhkar_favorites'.tr(),
+        child: Material(
+          color: _favoritesOnly
+              ? AppColor.primaryContainer
+              : AppColor.surfaceContainer,
+          borderRadius: BorderRadius.circular(24.r),
+          child: InkWell(
+            onTap: () => setState(() => _favoritesOnly = !_favoritesOnly),
+            borderRadius: BorderRadius.circular(24.r),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _favoritesOnly ? Icons.favorite : Icons.favorite_border,
+                    size: 18.sp,
+                    color: AppColor.primaryColor1,
+                  ),
+                  SizedBox(width: 6.w),
+                  Text(
+                    '${'adhkar_favorites'.tr()} (${_favorites.length})',
+                    style: AppStyle.medium14,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 10.h),
+      sliver: SliverToBoxAdapter(
+        child: Text(
+          title,
+          style: AppStyle.bold18.copyWith(color: AppColor.primaryColor1),
+        ),
+      ),
+    );
+  }
+
+  Widget _tagsSliver(AdhkarDataset dataset) {
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w),
+      sliver: SliverToBoxAdapter(
+        child: Wrap(
+          spacing: 8.w,
+          runSpacing: 8.h,
+          children: [
+            for (final tag in dataset.tags)
+              Semantics(
+                button: true,
+                label: tag.title(_isAr),
+                child: Material(
+                  color: AppColor.surfaceContainer,
+                  borderRadius: BorderRadius.circular(24.r),
+                  child: InkWell(
+                    onTap: () => _openEntries(
+                      tag.title(_isAr),
+                      dataset.entriesWithTag(tag.id),
+                    ),
+                    borderRadius: BorderRadius.circular(24.r),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14.w,
+                        vertical: 10.h,
+                      ),
+                      child: Text(
+                        '${tag.title(_isAr)} · ${tag.entryCount}',
+                        style: AppStyle.medium14,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chaptersSliver(AdhkarDataset dataset) {
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.crossAxisExtent >= 640 ? 2 : 1;
+          if (columns == 1) {
+            return SliverList.builder(
+              itemCount: dataset.chapters.length,
+              itemBuilder: (context, index) => Padding(
+                padding: EdgeInsets.only(bottom: 10.h),
+                child: _ChapterTile(
+                  chapter: dataset.chapters[index],
+                  isAr: _isAr,
+                  onTap: () => _openChapter(dataset.chapters[index]),
+                ),
+              ),
+            );
+          }
+          return SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              mainAxisExtent: 84,
+            ),
+            itemCount: dataset.chapters.length,
+            itemBuilder: (context, index) => _ChapterTile(
+              chapter: dataset.chapters[index],
+              isAr: _isAr,
+              onTap: () => _openChapter(dataset.chapters[index]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _searchSliver(AdhkarDataset dataset) {
+    final chapters = searchAdhkarChapters(dataset, _query);
+    final entries = searchAdhkar(dataset, _query);
+    if (chapters.isEmpty && entries.isEmpty) {
+      return SliverPadding(
+        padding: EdgeInsets.all(24.w),
+        sliver: SliverToBoxAdapter(
+          child: Text(
+            'adhkar_no_results'.tr(),
+            textAlign: TextAlign.center,
+            style: AppStyle.regular16,
+          ),
+        ),
+      );
+    }
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w),
+      sliver: SliverList.list(
+        children: [
+          for (final chapter in chapters)
+            Padding(
+              padding: EdgeInsets.only(bottom: 10.h),
+              child: _ChapterTile(
+                chapter: chapter,
+                isAr: _isAr,
+                onTap: () => _openChapter(chapter),
+              ),
+            ),
+          for (final entry in entries)
+            Padding(
+              padding: EdgeInsets.only(bottom: 10.h),
+              child: _EntryTile(
+                entry: entry,
+                chapterTitle: dataset.chapterById(entry.chapterId).title(_isAr),
+                onTap: () => _openEntry(entry),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _favoritesSliver(AdhkarDataset dataset) {
+    final entries = dataset.entries
+        .where((entry) => _favorites.contains(entry.id))
+        .toList();
+    if (entries.isEmpty) {
+      return SliverPadding(
+        padding: EdgeInsets.all(24.w),
+        sliver: SliverToBoxAdapter(
+          child: Text(
+            'adhkar_no_favorites'.tr(),
+            textAlign: TextAlign.center,
+            style: AppStyle.regular16.copyWith(height: 1.6),
+          ),
+        ),
+      );
+    }
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w),
+      sliver: SliverList.list(
+        children: [
+          for (final entry in entries)
+            Padding(
+              padding: EdgeInsets.only(bottom: 10.h),
+              child: _EntryTile(
+                entry: entry,
+                chapterTitle: dataset.chapterById(entry.chapterId).title(_isAr),
+                onTap: () => _openEntry(entry),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickCard extends StatelessWidget {
+  const _QuickCard({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16.r),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 72),
+            padding: EdgeInsets.all(16.w),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16.r),
+              border: Border.all(
+                color: AppColor.primaryColor1.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, color: AppColor.primaryColor1, size: 28.sp),
+                SizedBox(width: 10.w),
+                Expanded(child: Text(label, style: AppStyle.semiBold16)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChapterTile extends StatelessWidget {
+  const _ChapterTile({
+    required this.chapter,
+    required this.isAr,
+    required this.onTap,
+  });
+
+  final AdhkarChapter chapter;
+  final bool isAr;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: chapter.title(isAr),
+      child: Material(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(14.r),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14.r),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColor.surfaceContainerHigh,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${chapter.number}',
+                    style: AppStyle.semiBold14.copyWith(
+                      color: AppColor.primaryColor1,
+                    ),
+                  ),
+                ),
+                SizedBox(width: 12.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        chapter.title(isAr),
+                        style: AppStyle.medium16,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        chapter.entryCount == 1
+                            ? 'adhkar_entry_count_one'.tr()
+                            : 'adhkar_entries_count'.tr(
+                                namedArgs: {'count': '${chapter.entryCount}'},
+                              ),
+                        style: AppStyle.regular12,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: AppColor.outlineVariant,
+                  size: 20.sp,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EntryTile extends StatelessWidget {
+  const _EntryTile({
+    required this.entry,
+    required this.chapterTitle,
+    required this.onTap,
+  });
+
+  final AdhkarEntry entry;
+  final String chapterTitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: chapterTitle,
+      child: Material(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(14.r),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14.r),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '$chapterTitle · ${entry.number}',
+                  style: AppStyle.regular12.copyWith(
+                    color: AppColor.secondaryColor,
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  entry.previewArabic,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppStyle.regular16.copyWith(height: 1.7),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
