@@ -8,10 +8,18 @@ import 'package:mosques_app/features/more/views/change_location_screen.dart';
 import 'package:mosques_app/features/more/views/contact_us_screen.dart';
 import 'package:mosques_app/features/more/views/localization_screen.dart';
 import 'package:mosques_app/features/more/views/theme_screen.dart';
+import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
+import 'package:mosques_app/features/adhkar/views/adhkar_screen.dart';
+import 'package:mosques_app/features/seasonal/views/friday_screen.dart';
+import 'package:mosques_app/features/seasonal/views/kahf_screen.dart';
+import 'package:mosques_app/features/seasonal/views/ramadan_screen.dart';
+import 'package:mosques_app/features/seasonal/views/seasonal_screen.dart';
+import 'package:mosques_app/features/worship/views/worship_screen.dart';
+import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
+import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
+import 'package:mosques_app/features/more/views/adhan_sound_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
-import 'package:mosques_app/features/mosque_details/repo/mosque_details_repo.dart';
-import 'package:mosques_app/features/mosque_details/viewmodels/mosque_details_cubit.dart';
 import 'package:mosques_app/features/mosque_details/views/mosque_details_screen.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 
@@ -19,43 +27,71 @@ class AppRouter {
   Route generateRoute(RouteSettings settings) {
     switch (settings.name) {
       case Routes.onboarding:
-        return _createRoute(const OnboardingScreen());
+        return _createRoute(const OnboardingScreen(), settings);
       case Routes.homeScreen:
-        return _createRoute(const HomeScreen());
+        return _createRoute(const HomeScreen(), settings);
       case Routes.searchScreen:
-      // return _createRoute(SearchScreen());
       case Routes.favScreen:
-      // return _createRoute(FavScreen());
       case Routes.more:
-      // return _createRoute(MoreScreen());
+        // These are bottom-nav tabs, not standalone pages; landing on
+        // About Us (the old fall-through) was simply wrong.
+        return _createRoute(const BottomNavScreen(), settings);
       case Routes.aboutUs:
-        return _createRoute(const AboutUsScreen());
+        return _createRoute(const AboutUsScreen(), settings);
       case Routes.localization:
-        return _createRoute(const LocalizationScreen());
+        return _createRoute(const LocalizationScreen(), settings);
       case Routes.themeMode:
-        return _createRoute(const ThemeScreen());
+        return _createRoute(const ThemeScreen(), settings);
       case Routes.contactUs:
-        return _createRoute(const ContactUsScreen());
+        return _createRoute(const ContactUsScreen(), settings);
       case Routes.privacyPolicy:
-        return _createRoute(const PrivacyPolicyScreen());
+        return _createRoute(const PrivacyPolicyScreen(), settings);
       case Routes.supportCenter:
-        return _createRoute(const SupportCenterScreen());
+        return _createRoute(const SupportCenterScreen(), settings);
       case Routes.changeLocation:
-        return _createRoute(const ChangeLocationScreen());
+        return _createRoute(const ChangeLocationScreen(), settings);
+      case Routes.prayerSettings:
+        return _createRoute(const PrayerSettingsScreen(), settings);
+      case Routes.adhanSoundSettings:
+        return _createRoute(const AdhanSoundSettingsScreen(), settings);
+      case Routes.calendar:
+        // No arguments: the screen loads the saved location context
+        // itself, so coordinates never travel through a route.
+        return _createRoute(const CalendarScreen(), settings);
+      case Routes.adhkar:
+        // Bundled offline dataset; no arguments, no location.
+        return _createRoute(const AdhkarScreen(), settings);
+      case Routes.seasonal:
+        return _createRoute(const SeasonalScreen(), settings);
+      case Routes.ramadan:
+        return _createRoute(const RamadanScreen(), settings);
+      case Routes.friday:
+        return _createRoute(const FridayScreen(), settings);
+      case Routes.worship:
+        return _createRoute(const WorshipScreen(), settings);
+      case Routes.mushaf:
+        // Bundled verbatim Tanzil text; no arguments, no location.
+        return _createRoute(const MushafScreen(), settings);
+      case Routes.kahf:
+        // Bundled verbatim Tanzil text; no arguments, no location.
+        return _createRoute(const KahfScreen(), settings);
       case Routes.mosqueDetails:
         final args = settings.arguments;
         final preview = args is MosqueModel ? args : null;
-        final mosqueId = args is MosqueModel ? args.id : args as String? ?? '';
+        final mosqueId = args is MosqueModel
+            ? args.id
+            : args is String
+            ? args
+            : '';
         return _createRoute(
-          MosqueDetailsScreen(
-            cubit: MosqueDetailsCubit(MosqueDetailsRepo())
-              ..loadMosqueDetails(mosqueId, preview: preview),
-          ),
+          MosqueDetailsScreen(mosqueId: mosqueId, preview: preview),
+          settings,
         );
       case Routes.bottomNavScreen:
-        return _createRoute(const BottomNavScreen());
+        return _createRoute(const BottomNavScreen(), settings);
       default:
         return MaterialPageRoute(
+          settings: settings,
           builder: (_) => Scaffold(
             body: Center(child: Text('No route defined for ${settings.name}')),
           ),
@@ -63,8 +99,9 @@ class AppRouter {
     }
   }
 
-  PageRouteBuilder _createRoute(Widget page) {
+  PageRouteBuilder _createRoute(Widget page, [RouteSettings? settings]) {
     return PageRouteBuilder(
+      settings: settings,
       transitionDuration: const Duration(milliseconds: 400),
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {

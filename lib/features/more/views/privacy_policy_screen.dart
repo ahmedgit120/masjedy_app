@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -19,7 +21,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
         backgroundColor: AppColor.surfaceDim,
         appBar: AppBar(
           title: Text('privacy_policy'.tr(), style: AppStyle.semiBold18),
-          backgroundColor: AppColor.appBarColor,
+          backgroundColor: AppColor.surfaceDim,
           elevation: 0,
           leading: IconButton(
             icon: Icon(
@@ -120,17 +122,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
                     _PolicySection(
                       title: 'privacy_data_security_title'.tr(),
                       content: 'privacy_data_security_content'.tr(),
-                    ),
-                    SizedBox(height: 24.h),
-
-                    // Third Party Services
-                    _PolicySection(
-                      title: 'privacy_third_party_title'.tr(),
-                      content: 'privacy_third_party_content'.tr(),
-                      bulletPoints: [
-                        'privacy_bullet_google_places'.tr(),
-                        'privacy_bullet_google_maps'.tr(),
-                      ],
                     ),
                     SizedBox(height: 24.h),
 

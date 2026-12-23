@@ -3,35 +3,63 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
+import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
 
-class MosqueListCard extends StatelessWidget {
+class MosqueListCard extends StatefulWidget {
   final String name;
   final String distanceLabel;
-  final String statusLabel;
+  final String? statusLabel;
   final Color statusColor;
+  final String? subtitle;
   final List<String> amenities;
   final String? imageUrl;
-  final VoidCallback onTap;
+
+  /// Test/preview hook overriding network loading of [imageUrl].
+  final ImageProvider? imageProvider;
+  final VoidCallback? onTap;
   final Widget? trailing;
 
   const MosqueListCard({
     super.key,
     required this.name,
     required this.distanceLabel,
-    required this.statusLabel,
-    required this.statusColor,
+    this.statusLabel,
+    this.statusColor = AppColor.onSurfaceVariant,
+    this.subtitle,
     required this.amenities,
-    required this.onTap,
+    this.onTap,
     this.imageUrl,
+    this.imageProvider,
     this.trailing,
   });
 
   @override
+  State<MosqueListCard> createState() => _MosqueListCardState();
+}
+
+class _MosqueListCardState extends State<MosqueListCard> {
+  DateTime? _lastTap;
+
+  void _handleTap() {
+    // Guard against double-taps pushing the details route twice.
+    final now = DateTime.now();
+    if (_lastTap != null &&
+        now.difference(_lastTap!) < const Duration(milliseconds: 800)) {
+      return;
+    }
+    _lastTap = now;
+    widget.onTap?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final onTap = widget.onTap;
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap,
+        onTap: onTap == null ? null : _handleTap,
+        splashColor: AppColor.primaryColor1.withValues(alpha: 0.08),
+        highlightColor: AppColor.primaryColor1.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(20.r),
         child: Ink(
           padding: EdgeInsets.all(12.w),
@@ -42,18 +70,25 @@ class MosqueListCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _MosqueIconBox(imageUrl: imageUrl),
+              _MosqueIconBox(
+                imageUrl: widget.imageUrl,
+                imageProvider: widget.imageProvider,
+              ),
               SizedBox(width: 12.w),
               Expanded(
                 child: _MosqueInfo(
-                  name: name,
-                  distanceLabel: distanceLabel,
-                  statusLabel: statusLabel,
-                  statusColor: statusColor,
-                  amenities: amenities,
+                  name: widget.name,
+                  distanceLabel: widget.distanceLabel,
+                  statusLabel: widget.statusLabel,
+                  statusColor: widget.statusColor,
+                  subtitle: widget.subtitle,
+                  amenities: widget.amenities,
                 ),
               ),
-              if (trailing != null) ...[SizedBox(width: 8.w), trailing!],
+              if (widget.trailing != null) ...[
+                SizedBox(width: 8.w),
+                widget.trailing!,
+              ],
             ],
           ),
         ),
@@ -64,8 +99,9 @@ class MosqueListCard extends StatelessWidget {
 
 class _MosqueIconBox extends StatelessWidget {
   final String? imageUrl;
+  final ImageProvider? imageProvider;
 
-  const _MosqueIconBox({this.imageUrl});
+  const _MosqueIconBox({this.imageUrl, this.imageProvider});
 
   @override
   Widget build(BuildContext context) {
@@ -82,9 +118,23 @@ class _MosqueIconBox extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(14.r),
         ),
-        child: imageUrl != null
+        child: imageProvider != null
+            ? Image(
+                image: imageProvider!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _fallbackIcon(),
+              )
+            : MosqueImage.isAllowedImageUrl(imageUrl)
             ? CachedNetworkImage(
                 imageUrl: imageUrl!,
+                memCacheWidth: 228,
+                maxWidthDiskCache: 228,
+                // Wikimedia requires a descriptive User-Agent;
+                // generic clients can be throttled/rejected.
+                httpHeaders: const {
+                  'User-Agent':
+                      'Masjedy/1.0 (Flutter prayer app; mosque photos)',
+                },
                 fit: BoxFit.cover,
                 placeholder: (context, url) => _fallbackIcon(),
                 errorWidget: (context, url, error) => _fallbackIcon(),
@@ -97,7 +147,7 @@ class _MosqueIconBox extends StatelessWidget {
   Widget _fallbackIcon() => Center(
     child: Icon(
       Icons.mosque_rounded,
-      color: AppColor.primaryColor,
+      color: AppColor.primaryColor1,
       size: 36.sp,
     ),
   );
@@ -106,15 +156,17 @@ class _MosqueIconBox extends StatelessWidget {
 class _MosqueInfo extends StatelessWidget {
   final String name;
   final String distanceLabel;
-  final String statusLabel;
+  final String? statusLabel;
   final Color statusColor;
+  final String? subtitle;
   final List<String> amenities;
 
   const _MosqueInfo({
     required this.name,
     required this.distanceLabel,
-    required this.statusLabel,
-    required this.statusColor,
+    this.statusLabel,
+    this.statusColor = AppColor.onSurfaceVariant,
+    this.subtitle,
     required this.amenities,
   });
 
@@ -153,6 +205,15 @@ class _MosqueInfo extends StatelessWidget {
             ),
           ],
         ),
+        if (subtitle != null && subtitle!.isNotEmpty) ...[
+          SizedBox(height: 4.h),
+          Text(
+            subtitle!,
+            style: TextStyle(color: AppColor.onSurfaceVariant, fontSize: 11.sp),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
         SizedBox(height: 8.h),
         _StatusRow(
           statusLabel: statusLabel,
@@ -165,24 +226,28 @@ class _MosqueInfo extends StatelessWidget {
 }
 
 class _StatusRow extends StatelessWidget {
-  final String statusLabel;
+  final String? statusLabel;
   final Color statusColor;
   final List<String> amenities;
 
   const _StatusRow({
-    required this.statusLabel,
-    required this.statusColor,
+    this.statusLabel,
+    this.statusColor = AppColor.onSurfaceVariant,
     required this.amenities,
   });
 
   @override
   Widget build(BuildContext context) {
-    final badges = <Widget>[_Chip(label: statusLabel.tr(), color: statusColor)];
+    final badges = <Widget>[
+      if (statusLabel != null)
+        _Chip(label: statusLabel!.tr(), color: statusColor),
+    ];
 
     for (final amenity in amenities) {
       badges.add(_Chip(label: amenity.tr(), color: AppColor.onSurfaceVariant));
     }
 
+    if (badges.isEmpty) return const SizedBox.shrink();
     return Wrap(spacing: 6.w, runSpacing: 4.h, children: badges);
   }
 }
@@ -207,7 +272,6 @@ class _Chip extends StatelessWidget {
           color: color,
           fontSize: 10.sp,
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.5,
         ),
       ),
     );

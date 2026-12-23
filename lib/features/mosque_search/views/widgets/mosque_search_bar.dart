@@ -18,10 +18,7 @@ class MosqueSearchBar extends StatelessWidget {
       ),
       child: TextField(
         onChanged: onChanged,
-        style: TextStyle(
-          color: AppColor.onSurface,
-          fontSize: 14.sp,
-        ),
+        style: TextStyle(color: AppColor.onSurface, fontSize: 14.sp),
         decoration: InputDecoration(
           hintText: 'search_hint'.tr(),
           hintStyle: TextStyle(

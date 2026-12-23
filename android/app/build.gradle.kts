@@ -7,7 +7,18 @@ plugins {
 
 android {
     namespace = "com.example.mosques_app"
-    compileSdk = flutter.compileSdkVersion
+    // Explicit 36, not flutter.compileSdkVersion (decided in the
+    // isolated tree 2026-12-22): locked sqflite_android 2.4.2+3
+    // declares compileSdk 36 and references
+    // Build.VERSION_CODES.BAKLAVA (API 36). The repo app value
+    // (flutter.compileSdkVersion) already equalled 36; the build
+    // broke because android/build.gradle.kts forced 35 on plugin
+    // subprojects. Pinning the number here stops a Flutter-default
+    // change from silently moving it; the root file forces the
+    // same 36 on plugins. compileSdk is compile-time only;
+    // targetSdk below is the runtime-behaviour decision.
+    compileSdk = 36
+    buildToolsVersion = "35.0.0"
     ndkVersion = "29.0.14033849"
 
     compileOptions {
@@ -43,6 +54,12 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // TimeChangeReceiver compile classpath: workmanager_android declares
+    // androidx.work as `implementation` (runtime-only for the app module),
+    // so the receiver cannot compile without this. Version matches
+    // the locked workmanager_android 0.9.2 dependency (2.11.2); no new runtime
+    // artifact enters the APK/AAB.
+    implementation("androidx.work:work-runtime:2.11.2")
 }
 
 flutter {

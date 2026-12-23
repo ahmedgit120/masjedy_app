@@ -7,14 +7,17 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/cubit/time_format_cubit.dart';
 import 'package:mosques_app/core/extensions/time_format_helper.dart';
+import 'package:mosques_app/core/utils/timezone_resolver.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
+import 'package:mosques_app/features/home/model/prayer_countdown_logic.dart';
 import 'package:mosques_app/features/home/view/widgets/prayer_countdown_card.dart';
 import 'package:mosques_app/features/home/view/widgets/sun_timing_card.dart';
 
 class _PrayerInfo {
-  final String name;
+  final String nameKey; // translation key, resolved at build time so
+  // a language change renames the countdown immediately
   final String time; // 24-hour "HH:MM"
-  const _PrayerInfo(this.name, this.time);
+  const _PrayerInfo(this.nameKey, this.time);
 }
 
 /// Stateless — only rebuilds when HomeCubit emits new prayer data or when
@@ -113,40 +116,37 @@ class _CountdownTimerState extends State<_CountdownTimer> {
   }
 
   List<_PrayerInfo> _buildPrayers() => [
-    _PrayerInfo('fajr'.tr(), widget.prayerTimes.fajr),
-    _PrayerInfo('dhuhr'.tr(), widget.prayerTimes.dhuhr),
-    _PrayerInfo('asr'.tr(), widget.prayerTimes.asr),
-    _PrayerInfo('maghrib'.tr(), widget.prayerTimes.maghrib),
-    _PrayerInfo('isha'.tr(), widget.prayerTimes.isha),
+    _PrayerInfo('fajr', widget.prayerTimes.fajr),
+    _PrayerInfo('dhuhr', widget.prayerTimes.dhuhr),
+    _PrayerInfo('asr', widget.prayerTimes.asr),
+    _PrayerInfo('maghrib', widget.prayerTimes.maghrib),
+    _PrayerInfo('isha', widget.prayerTimes.isha),
   ];
 
-  int _toMinutes(String t) {
-    final parts = t.split(':');
-    if (parts.length < 2) return 0;
-    return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+  PrayerCountdownSnapshot _snapshot() {
+    DateTime now;
+    try {
+      // "Now" at the prayer location, not on the device: a manually
+      // picked city may be in a completely different timezone.
+      now = TimezoneResolver.nowAt(widget.prayerTimes.ianaTimezone);
+    } catch (_) {
+      // Timezone database unavailable (should not happen after app
+      // startup): device time beats a crashed countdown.
+      now = DateTime.now();
+    }
+    return computePrayerCountdown(
+      times: _prayers.map((p) => p.time).toList(),
+      now: now,
+    );
   }
 
   void _computePrayers() {
-    final nowMin = DateTime.now().hour * 60 + DateTime.now().minute;
-    _PrayerInfo? current;
-    _PrayerInfo? next;
-    for (int i = 0; i < _prayers.length; i++) {
-      if (nowMin >= _toMinutes(_prayers[i].time)) {
-        current = _prayers[i];
-        next = _prayers[(i + 1) % _prayers.length];
-      }
-    }
-    _current = current ?? _prayers.last;
-    _next = next ?? _prayers.first;
+    final snap = _snapshot();
+    _current = _prayers[snap.currentIndex];
+    _next = _prayers[snap.nextIndex];
   }
 
-  Duration _computeRemaining() {
-    final now = DateTime.now();
-    final nowSec = now.hour * 3600 + now.minute * 60 + now.second;
-    int diffSec = _toMinutes(_next.time) * 60 - nowSec;
-    if (diffSec < 0) diffSec += 86400;
-    return Duration(seconds: diffSec);
-  }
+  Duration _computeRemaining() => _snapshot().remaining;
 
   void _tick(Timer _) {
     if (!mounted) return;
@@ -164,8 +164,8 @@ class _CountdownTimerState extends State<_CountdownTimer> {
   @override
   Widget build(BuildContext context) {
     return PrayerCountdownCard(
-      currentPrayerName: _current.name,
-      nextPrayerName: _next.name,
+      currentPrayerName: _current.nameKey.tr(),
+      nextPrayerName: _next.nameKey.tr(),
       remaining: _remaining,
       formattedCountdown: _formatCountdown(_remaining),
       circleSize: widget.circleSize,

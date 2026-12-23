@@ -1,5 +1,6 @@
 import 'package:adhan_dart/adhan_dart.dart';
 import 'package:flutter/foundation.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 /// Validation result containing any detected issues
 class ValidationResult {
@@ -34,7 +35,23 @@ class PrayerValidationService {
   /// - Sunrise is between 4 AM and 10 AM
   /// - Maghrib is between 4 PM and 8 PM
   /// - Asr/Dhuhr intervals are reasonable (> 2 hours, < 8 hours)
-  static ValidationResult validate(PrayerTimes times) {
+  static ValidationResult validate(PrayerTimes times, {String? ianaTimezone}) {
+    // adhan_dart returns UTC instants; wall-clock checks must convert to
+    // the prayer location first (previously UTC hours were read as local,
+    // producing meaningless warnings).
+    DateTime local(DateTime utc) {
+      if (ianaTimezone == null) return utc;
+      try {
+        return tz.TZDateTime.from(utc, tz.getLocation(ianaTimezone));
+      } catch (_) {
+        return utc;
+      }
+    }
+
+    final fajr = local(times.fajr);
+    final sunrise = local(times.sunrise);
+    final maghrib = local(times.maghrib);
+    final isha = local(times.isha);
     if (kDebugMode) debugPrint('[PrayerValidation] Starting validation...');
 
     final warnings = <String>[];
@@ -49,36 +66,33 @@ class PrayerValidationService {
     }
 
     // 2. Check if Fajr is dangerously early (before 3 AM)
-    if (times.fajr.hour < 3) {
+    if (fajr.hour < 3) {
       warnings.add(
-        'Fajr time is very early (${times.fajr.hour}:${times.fajr.minute}). '
+        'Fajr time is very early (${fajr.hour}:${fajr.minute}). '
         'Verify location coordinates are correct.',
       );
     }
 
     // 3. Check if Isha is dangerously late (after 3 AM)
-    if (times.isha.hour > 23 ||
-        (times.isha.hour == 0 && times.isha.minute > 0)) {
-      if (times.isha.hour > 3 && times.isha.hour < 12) {
-        warnings.add(
-          'Isha time seems late (${times.isha.hour}:${times.isha.minute}). '
-          'Check location timezone.',
-        );
-      }
+    if (isha.hour >= 0 && isha.hour < 3) {
+      warnings.add(
+        'Isha falls after midnight (${isha.hour}:${isha.minute}). '
+        'Expected only at high latitudes.',
+      );
     }
 
     // 4. Check Sunrise is reasonable (between 4 AM and 10 AM)
-    if (times.sunrise.hour < 4 || times.sunrise.hour > 10) {
+    if (sunrise.hour < 4 || sunrise.hour > 10) {
       warnings.add(
-        'Sunrise time unusual (${times.sunrise.hour}:${times.sunrise.minute}). '
+        'Sunrise time unusual (${sunrise.hour}:${sunrise.minute}). '
         'This is expected near polar regions.',
       );
     }
 
     // 5. Check Maghrib is reasonable (between 4 PM and 8 PM)
-    if (times.maghrib.hour < 16 || times.maghrib.hour > 20) {
+    if (maghrib.hour < 15 || maghrib.hour > 21) {
       warnings.add(
-        'Maghrib time unusual (${times.maghrib.hour}:${times.maghrib.minute}). '
+        'Maghrib time unusual (${maghrib.hour}:${maghrib.minute}). '
         'This is expected near polar regions.',
       );
     }

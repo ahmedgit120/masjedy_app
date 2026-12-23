@@ -6,8 +6,14 @@ class BottomNavCubit extends Cubit<BottomNavState> {
 
   int currentIndex = 0;
 
+  void resetForDelete() {
+    currentIndex = 0;
+    if (!isClosed) emit(BottomNavInitial());
+  }
+
   void changeTab(int index) {
+    if (index < 0 || index > 3 || index == currentIndex) return;
     currentIndex = index;
-    emit(BottomNavChanged(index));
+    if (!isClosed) emit(BottomNavChanged(index));
   }
 }

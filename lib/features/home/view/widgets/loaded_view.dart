@@ -35,7 +35,6 @@ class LoadedView extends StatelessWidget {
 
             // // ── Digital clock ────────────────────────────────────────────────
             // DigitalClockSection(),
-
             SizedBox(height: 12.h),
 
             // ── Upper section: live countdown card ───────────────────────────
@@ -50,7 +49,7 @@ class LoadedView extends StatelessWidget {
             // ── Lower section: full daily schedule ───────────────────────────
             PrayerScheduleSection(prayers: prayers),
 
-            SizedBox(height: 80.h),
+            SizedBox(height: 102.h),
           ],
         ),
       ),

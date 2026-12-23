@@ -4,14 +4,14 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 class TextStyles {
   static const _font = 'IBMPlexSansArabic';
 
-  static TextStyle Title = TextStyle(
+  static TextStyle title = TextStyle(
     fontFamily: _font,
     fontSize: 30.sp,
     fontWeight: FontWeight.w700,
     color: Colors.black,
   );
 
-  static TextStyle SubTitle = TextStyle(
+  static TextStyle subTitle = TextStyle(
     fontFamily: _font,
     fontSize: 24.sp,
     fontWeight: FontWeight.w700,
@@ -43,21 +43,22 @@ class TextStyles {
   );
 
   static TextStyle f20boldBlack(BuildContext context) => TextStyle(
-      fontFamily: _font,
-      fontSize: 20.sp,
-      fontWeight: FontWeight.bold,
-      color: Theme.of(context).brightness == Brightness.dark
-          ? Colors.white
-          : Colors.black);
+    fontFamily: _font,
+    fontSize: 20.sp,
+    fontWeight: FontWeight.bold,
+    color: Theme.of(context).brightness == Brightness.dark
+        ? Colors.white
+        : Colors.black,
+  );
 
   static TextStyle f25boldBlack(BuildContext context) => TextStyle(
-        fontFamily: _font,
-        fontSize: 25.sp,
-        fontWeight: FontWeight.bold,
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.white
-            : Colors.black,
-      );
+    fontFamily: _font,
+    fontSize: 25.sp,
+    fontWeight: FontWeight.bold,
+    color: Theme.of(context).brightness == Brightness.dark
+        ? Colors.white
+        : Colors.black,
+  );
 
   static TextStyle captionText = TextStyle(fontFamily: _font, fontSize: 16.sp);
 

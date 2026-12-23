@@ -1,3 +1,7 @@
+import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
+
+/// Mosque details from OpenStreetMap data (+ optional Wikimedia
+/// photo). No ratings/reviews: OSM does not provide them.
 class MosqueDetailModel {
   final String id;
   final String name;
@@ -6,19 +10,15 @@ class MosqueDetailModel {
   final double latitude;
   final double longitude;
   final double distanceKm;
-  final double rating;
-  final int reviewCount;
-  final String? imageUrl;
-  final String? photoReference;
+  final double bearingDegrees;
+  final MosqueImage? image;
   final String? phoneNumber;
   final String? website;
-  final String? description;
-  final bool? isOpenNow;
-  final String statusLabel;
+  final String? openingHours;
   final bool isFavorite;
   final List<String> amenities;
-  final Map<String, String> prayerTimes;
-  final int? capacity;
+  final String? osmType;
+  final int? osmId;
 
   const MosqueDetailModel({
     required this.id,
@@ -28,90 +28,44 @@ class MosqueDetailModel {
     required this.latitude,
     required this.longitude,
     this.distanceKm = 0.0,
-    this.rating = 0.0,
-    this.reviewCount = 0,
-    this.imageUrl,
-    this.photoReference,
+    this.bearingDegrees = 0,
+    this.image,
     this.phoneNumber,
     this.website,
-    this.description,
-    this.isOpenNow,
-    this.statusLabel = 'not_found',
+    this.openingHours,
     this.isFavorite = false,
     this.amenities = const [],
-    this.prayerTimes = const {},
-    this.capacity,
+    this.osmType,
+    this.osmId,
   });
 
-  factory MosqueDetailModel.fromJson(Map<String, dynamic> json) {
+  String? get imageUrl => image?.url;
+
+  /// Location line for the details card: the address when OSM has
+  /// one (street/area/city from addr tags), otherwise empty and the
+  /// UI shows a readable "location on the map" fallback. Raw
+  /// coordinates are never shown to the user; they stay internal
+  /// for the directions button.
+  String get locationLabel => address.trim();
+
+  MosqueDetailModel copyWith({bool? isFavorite, MosqueImage? image}) {
     return MosqueDetailModel(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      arabicName: json['arabic_name'] as String?,
-      address: json['address'] as String,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
-      distanceKm: (json['distance_km'] as num?)?.toDouble() ?? 0.0,
-      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
-      reviewCount: json['review_count'] as int? ?? 0,
-      imageUrl: json['image_url'] as String?,
-      photoReference: json['photo_reference'] as String?,
-      phoneNumber: json['phone_number'] as String?,
-      website: json['website'] as String?,
-      description: json['description'] as String?,
-      isOpenNow: json['is_open_now'] as bool?,
-      statusLabel:
-          json['status_label'] as String? ?? 'not_found',
-      isFavorite: json['is_favorite'] as bool? ?? false,
-      amenities: List<String>.from(json['amenities'] as List? ?? const []),
-      prayerTimes: Map<String, String>.from(json['prayer_times'] as Map? ?? {}),
-      capacity: json['capacity'] as int?,
+      id: id,
+      name: name,
+      arabicName: arabicName,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      distanceKm: distanceKm,
+      bearingDegrees: bearingDegrees,
+      image: image ?? this.image,
+      phoneNumber: phoneNumber,
+      website: website,
+      openingHours: openingHours,
+      isFavorite: isFavorite ?? this.isFavorite,
+      amenities: amenities,
+      osmType: osmType,
+      osmId: osmId,
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'arabic_name': arabicName,
-        'address': address,
-        'latitude': latitude,
-        'longitude': longitude,
-        'distance_km': distanceKm,
-        'rating': rating,
-        'review_count': reviewCount,
-        'image_url': imageUrl,
-        'photo_reference': photoReference,
-        'phone_number': phoneNumber,
-        'website': website,
-        'description': description,
-        'is_open_now': isOpenNow,
-        'status_label': statusLabel,
-        'is_favorite': isFavorite,
-        'amenities': amenities,
-        'prayer_times': prayerTimes,
-        'capacity': capacity,
-      };
-
-  MosqueDetailModel copyWith({bool? isFavorite}) => MosqueDetailModel(
-        id: id,
-        name: name,
-        arabicName: arabicName,
-        address: address,
-        latitude: latitude,
-        longitude: longitude,
-        distanceKm: distanceKm,
-        rating: rating,
-        reviewCount: reviewCount,
-        imageUrl: imageUrl,
-        photoReference: photoReference,
-        phoneNumber: phoneNumber,
-        website: website,
-        description: description,
-        isOpenNow: isOpenNow,
-        statusLabel: statusLabel,
-        isFavorite: isFavorite ?? this.isFavorite,
-        amenities: amenities,
-        prayerTimes: prayerTimes,
-        capacity: capacity,
-      );
 }

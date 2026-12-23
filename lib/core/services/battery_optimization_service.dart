@@ -16,9 +16,14 @@ class BatteryOptimizationService {
   static Future<bool> isIgnoringBatteryOptimizations() async {
     if (!Platform.isAndroid) return true;
     try {
-      return await _channel.invokeMethod<bool>('isIgnoringBatteryOptimizations') ?? false;
+      return await _channel.invokeMethod<bool>(
+            'isIgnoringBatteryOptimizations',
+          ) ??
+          true;
     } catch (_) {
-      return false;
+      // Unknown (e.g. native handler absent): do not nag the user
+      // with a battery dialog we cannot verify is needed.
+      return true;
     }
   }
 

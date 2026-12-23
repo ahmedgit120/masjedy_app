@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
+import 'package:mosques_app/features/more/views/licenses_screen.dart';
 
 class AboutUsScreen extends StatelessWidget {
   const AboutUsScreen({super.key});
@@ -14,7 +15,7 @@ class AboutUsScreen extends StatelessWidget {
       backgroundColor: AppColor.surfaceDim,
       appBar: AppBar(
         title: Text('about_app'.tr(), style: AppStyle.semiBold18),
-        backgroundColor: AppColor.appBarColor,
+        backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
           icon: Icon(
@@ -74,6 +75,29 @@ class AboutUsScreen extends StatelessWidget {
                     style: AppStyle.regular14.copyWith(height: 1.7),
                   ),
                 ],
+              ),
+            ),
+            // Sole entry to Open Source Licenses: kept inside
+            // About, off the main More list (Ahmed, 2026-12-22).
+            SizedBox(height: 16.h),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColor.primaryColor1,
+                  side: const BorderSide(color: AppColor.primaryColor1),
+                  padding: EdgeInsets.symmetric(vertical: 14.h),
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LicensesScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.description_outlined),
+                label: Text(
+                  'open_source_licenses'.tr(),
+                  style: const TextStyle(fontFamily: 'IBMPlexSansArabic'),
+                ),
               ),
             ),
           ],

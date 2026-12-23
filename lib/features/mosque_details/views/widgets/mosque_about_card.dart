@@ -35,7 +35,9 @@ class MosqueAboutCard extends StatelessWidget {
                 ),
                 SizedBox(height: 10.h),
                 Text(
-                  address,
+                  address.trim().isNotEmpty
+                      ? address.trim()
+                      : 'location_on_map'.tr(),
                   style: TextStyle(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.w400,
@@ -61,7 +63,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 16.sp, color: AppColor.primaryColor),
+        Icon(icon, size: 16.sp, color: AppColor.primaryColor1),
         SizedBox(width: 8.w),
         Text(
           title,

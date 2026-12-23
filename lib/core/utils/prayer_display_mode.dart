@@ -1,0 +1,1 @@
+enum PrayerDisplayMode { scientific, mosque }

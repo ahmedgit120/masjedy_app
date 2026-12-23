@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -7,76 +6,70 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
 import 'package:mosques_app/core/routing/routes.dart';
+import 'package:mosques_app/core/services/delete_my_data_service.dart';
 import 'package:mosques_app/core/utils/app_shared_preferences.dart';
 import 'package:mosques_app/features/more/viewmodels/azan_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/azan_state.dart';
 import 'package:mosques_app/features/home/view/cubit/home_cubit.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
+import 'package:mosques_app/features/bottom_nav/viewmodels/bottom_nav_cubit.dart';
+import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
+import 'package:mosques_app/features/more/viewmodels/theme_cubit.dart';
+import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
+import 'package:mosques_app/features/more/views/widgets/delete_progress_dialog.dart';
+import 'package:mosques_app/core/calendar/hijri_calendar.dart';
+import 'package:mosques_app/features/seasonal/seasonal_logic.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColor.surfaceDim,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text(
-          'app_title'.tr(),
-          style: TextStyle(
-            color: AppColor.primaryColor1,
-            fontSize: 24.sp,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'IBMPlexSansArabic',
-            letterSpacing: -0.5,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: AppColor.appBarColor.withValues(alpha: 0.8),
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        flexibleSpace: ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColor.appBarColor.withValues(alpha: 0.8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    blurRadius: 40,
-                  ),
-                ],
-              ),
+    return BlocProvider(
+      create: (_) => AzanCubit(),
+      child: Scaffold(
+        backgroundColor: AppColor.surfaceDim,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(
+            'app_title'.tr(),
+            style: TextStyle(
+              color: AppColor.primaryColor1,
+              fontSize: 24.sp,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'IBMPlexSansArabic',
             ),
           ),
+          centerTitle: true,
+          backgroundColor: AppColor.surfaceDim,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
         ),
-      ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.3),
-            radius: 1.2,
-            colors: [Color(0xFF192120), AppColor.surfaceDim],
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -0.3),
+              radius: 1.2,
+              colors: [AppColor.surfaceDim, AppColor.surfaceDim],
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 120.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _HeaderSection(),
-                SizedBox(height: 32.h),
-                _PreferencesGroup(),
-                SizedBox(height: 24.h),
-                _HelpInfoGroup(),
-                SizedBox(height: 16.h),
-                SizedBox(height: 32.h),
-                _VersionFooter(),
-              ],
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 120.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _HeaderSection(),
+                  SizedBox(height: 32.h),
+                  _PreferencesGroup(),
+                  SizedBox(height: 24.h),
+                  _HelpInfoGroup(),
+                  SizedBox(height: 16.h),
+                  SizedBox(height: 32.h),
+                  _VersionFooter(),
+                ],
+              ),
             ),
           ),
         ),
@@ -97,7 +90,6 @@ class _HeaderSection extends StatelessWidget {
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 32.sp,
             fontWeight: FontWeight.w800,
-            letterSpacing: -1.5,
             color: AppColor.onSurface,
             height: 1.1,
           ),
@@ -127,7 +119,6 @@ class _SectionLabel extends StatelessWidget {
           color: AppColor.secondaryColor,
           fontSize: 11.sp,
           fontWeight: FontWeight.w700,
-          letterSpacing: 2.0,
         ),
       ),
     );
@@ -231,7 +222,21 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _AzanToggleRow(),
             _DividerLine(),
+            _AdhanSoundRow(),
+            _DividerLine(),
             _LocationRow(),
+            _DividerLine(),
+            _PrayerSettingsRow(),
+            _DividerLine(),
+            _CalendarRow(),
+            _DividerLine(),
+            _AdhkarRow(),
+            _DividerLine(),
+            _MushafRow(),
+            _DividerLine(),
+            _SeasonalRow(),
+            _DividerLine(),
+            _WorshipRow(),
           ],
         ),
       ],
@@ -404,7 +409,7 @@ class _LocationRowState extends State<_LocationRow> {
           ).pushNamed(Routes.changeLocation);
           if (changed == true && mounted) {
             _load();
-            homeCubit.refreshAfterManualLocationChange();
+            homeCubit.refreshAfterLocationChange();
           }
         },
         splashColor: AppColor.surfaceContainerHigh.withValues(alpha: 0.3),
@@ -450,6 +455,135 @@ class _LocationRowState extends State<_LocationRow> {
   }
 }
 
+class _PrayerSettingsRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.calculate_outlined,
+      title: isAr ? 'إعدادات حساب الصلاة' : 'Prayer calculation',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () async {
+        final homeCubit = context.read<HomeCubit>();
+        final changed = await Navigator.of(
+          context,
+          rootNavigator: true,
+        ).pushNamed(Routes.prayerSettings);
+        if (changed == true) {
+          homeCubit.refreshPrayerTimes();
+        }
+      },
+    );
+  }
+}
+
+class _CalendarRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.calendar_month_outlined,
+      title: 'calendar_and_month'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.calendar),
+    );
+  }
+}
+
+class _AdhkarRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.menu_book_outlined,
+      title: 'adhkar'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.adhkar),
+    );
+  }
+}
+
+/// Phase 3 entry (Ramadan & Friday). Always visible; a badge
+/// appears in Ramadan / on Thu–Fri (seasonal_logic.highlighted).
+class _SeasonalRow extends StatefulWidget {
+  @override
+  State<_SeasonalRow> createState() => _SeasonalRowState();
+}
+
+class _SeasonalRowState extends State<_SeasonalRow> {
+  SeasonalState? _state;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = seasonalStateFor(DateTime.now());
+    HijriOffsetService.load().then((offset) {
+      if (mounted) {
+        setState(
+          () => _state = seasonalStateFor(DateTime.now(), hijriOffset: offset),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _state;
+    final badge = state == null
+        ? null
+        : state.isRamadan
+        ? 'seasonal_badge_ramadan'.tr()
+        : state.kahfHighlighted
+        ? 'seasonal_badge_friday'.tr()
+        : null;
+    return _SettingsRow(
+      icon: Icons.nightlight_round_outlined,
+      title: 'seasonal'.tr(),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (badge != null) ...[
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+              decoration: BoxDecoration(
+                color: AppColor.primaryContainer.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999.r),
+                border: Border.all(
+                  color: AppColor.primaryColor1.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(
+                badge,
+                style: AppStyle.medium12.copyWith(color: AppColor.badgeGold),
+              ),
+            ),
+            SizedBox(width: 6.w),
+          ],
+          Icon(
+            Icons.chevron_right,
+            color: AppColor.outlineVariant,
+            size: 20.sp,
+          ),
+        ],
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.seasonal),
+    );
+  }
+}
+
 class _HelpInfoGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -491,6 +625,20 @@ class _HelpInfoGroup extends StatelessWidget {
             ),
             _DividerLine(),
             _SettingsRow(
+              icon: Icons.delete_forever_outlined,
+              title: 'delete_my_data'.tr(),
+              iconColor: Colors.redAccent,
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppColor.outlineVariant,
+                size: 20.sp,
+              ),
+              onTap: () => _confirmDeleteMyData(context),
+            ),
+            _DividerLine(),
+            // No licenses row here by design: Open Source
+            // Licenses lives inside About only (Ahmed, 2026-12-22).
+            _SettingsRow(
               icon: Icons.policy_outlined,
               title: 'privacy_policy'.tr(),
               iconColor: AppColor.accentTeal,
@@ -526,11 +674,15 @@ class _VersionFooterState extends State<_VersionFooter> {
   }
 
   Future<void> _loadVersion() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    if (mounted) {
-      setState(() {
-        _versionString = 'v${packageInfo.version}';
-      });
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _versionString = 'v${packageInfo.version}';
+        });
+      }
+    } catch (_) {
+      // Version footer is cosmetic; never crash settings over it.
     }
   }
 
@@ -544,7 +696,6 @@ class _VersionFooterState extends State<_VersionFooter> {
             color: AppColor.onSurfaceVariant.withValues(alpha: 0.6),
             fontSize: 11.sp,
             fontWeight: FontWeight.w500,
-            letterSpacing: 2.5,
           ),
         ),
         SizedBox(height: 4.h),
@@ -556,6 +707,26 @@ class _VersionFooterState extends State<_VersionFooter> {
         //   ),
         // ),
       ],
+    );
+  }
+}
+
+class _AdhanSoundRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.alarm_outlined,
+      title: isAr ? 'صوت الأذان ومنبه الفجر' : 'Adhan sound & Fajr alarm',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamed(Routes.adhanSoundSettings),
     );
   }
 }
@@ -628,6 +799,142 @@ class _AzanSwitch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Guards the whole delete flow (confirm dialog + wipe): a second
+/// tap while either is open must not stack a second confirm/progress
+/// dialog or reset cubits twice. The service additionally shares
+/// one in-flight wipe between concurrent callers.
+bool _deleteFlowInProgress = false;
+
+Future<void> _confirmDeleteMyData(BuildContext context) async {
+  if (_deleteFlowInProgress) return;
+  _deleteFlowInProgress = true;
+  try {
+    await _deleteMyDataFlow(context);
+  } finally {
+    _deleteFlowInProgress = false;
+  }
+}
+
+Future<void> _deleteMyDataFlow(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('delete_my_data'.tr()),
+      content: Text('delete_my_data_body'.tr()),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text('cancel'.tr()),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text('delete_my_data_confirm'.tr()),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  // Capture live cubits before any await: after the wipe they are
+  // reset to first-run state so no loaded times, mosque list,
+  // favorites or settings survive in memory.
+  final homeCubit = context.read<HomeCubit>();
+  final mosqueCubit = context.read<MosqueSearchCubit>();
+  final favoriteCubit = context.read<FavoriteCubit>();
+  final bottomNavCubit = context.read<BottomNavCubit>();
+  final azanCubit = context.read<AzanCubit>();
+  final themeCubit = context.read<ThemeCubit>();
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final messenger = ScaffoldMessenger.of(context);
+
+  // Block the UI for the whole wipe and reset live cubits BEFORE
+  // deleting: no tap or in-flight screen can write data back
+  // mid-delete, and no loaded place/settings stay on screen while
+  // the wipe runs. The dialog is not dismissible (barrier, Android
+  // back and gestures are all blocked; see DeleteProgressDialog).
+  // The route itself is captured so closing it pops THIS dialog,
+  // never whatever route happens to be on top afterwards.
+  final progressRoute = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const DeleteProgressDialog(),
+  );
+  navigator.push(progressRoute);
+  homeCubit.resetForDelete();
+  mosqueCubit.resetForDelete();
+  bottomNavCubit.resetForDelete();
+  azanCubit.resetForDelete();
+  themeCubit.resetForDelete();
+  try {
+    await favoriteCubit.resetForDelete();
+  } catch (_) {
+    // A reset failure must not strand the progress dialog or stop
+    // the wipe itself.
+  }
+
+  final result = await DeleteMyDataService.deleteAll();
+
+  // Close exactly the progress dialog route: pop it if it is
+  // current, remove it if something was pushed above it, and do
+  // nothing if it is already gone. Never a blind navigator.pop().
+  if (progressRoute.isCurrent) {
+    navigator.pop();
+  } else if (progressRoute.isActive) {
+    navigator.removeRoute(progressRoute);
+  }
+  if (!context.mounted) return;
+  if (result.preferencesCleared) {
+    // Back to first-run: onboarding, with the whole stack cleared
+    // (any calendar/month screen holding a snapshot is gone too).
+    navigator.pushNamedAndRemoveUntil(Routes.onboarding, (_) => false);
+  }
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        result.isComplete
+            ? 'delete_my_data_done'.tr()
+            : 'delete_my_data_partial'.tr(),
+      ),
+    ),
+  );
+}
+
+class _WorshipRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ar = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.track_changes_outlined,
+      title: ar ? 'تتبع العبادة' : 'Worship tracking',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.worship),
+    );
+  }
+}
+
+/// Phase 6 entry (full Mushaf reading, offline Tanzil text).
+class _MushafRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.auto_stories_outlined,
+      title: 'mushaf'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.mushaf),
     );
   }
 }

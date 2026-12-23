@@ -19,12 +19,16 @@ class TimeFormatCubit extends Cubit<TimeFormatState>
   }
 
   Future<void> _fetchAndEmit() async {
+    bool is24;
     try {
-      final bool is24 = await _channel.invokeMethod<bool>('is24HourFormat') ?? false;
-      if (is24 != state.is24Hour) emit(TimeFormatState(is24Hour: is24));
-    } on PlatformException catch (_) {
-      final fallback = WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat;
-      if (fallback != state.is24Hour) emit(TimeFormatState(is24Hour: fallback));
+      is24 = await _channel.invokeMethod<bool>('is24HourFormat') ?? false;
+    } catch (_) {
+      // PlatformException or MissingPluginException (handler absent):
+      // fall back to the dispatcher's own 24-hour flag.
+      is24 = WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat;
+    }
+    if (!isClosed && is24 != state.is24Hour) {
+      emit(TimeFormatState(is24Hour: is24));
     }
   }
 

@@ -5,7 +5,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/routing/routes.dart';
 import 'package:mosques_app/core/widgets/mosque_list_card.dart';
-import 'package:mosques_app/features/favorite/models/favorite_model.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_states.dart';
 
@@ -24,7 +23,7 @@ class FavoriteScreen extends StatelessWidget {
               if (state is FavoriteLoading || state is FavoriteInitial) {
                 return const Center(
                   child: CircularProgressIndicator(
-                    color: AppColor.primaryColor,
+                    color: AppColor.primaryColor1,
                   ),
                 );
               }
@@ -85,13 +84,22 @@ class FavoriteScreen extends StatelessWidget {
                           itemBuilder: (context, index) {
                             final favorite = state.favorites[index];
                             return MosqueListCard(
+                              key: ValueKey(favorite.id),
                               name: favorite.name,
                               distanceLabel: favorite.distanceLabel,
-                              statusLabel: favorite.statusLabel,
-                              statusColor: _statusColor(favorite),
+                              subtitle: favorite.address.isEmpty
+                                  ? null
+                                  : favorite.address,
+                              statusLabel: favorite.openingHours,
                               amenities: favorite.amenities,
-                              imageUrl: favorite.photoUrl,
+                              imageUrl: favorite.imageUrl,
                               trailing: IconButton(
+                                splashRadius: 20,
+                                splashColor: AppColor.secondaryColor.withValues(
+                                  alpha: 0.10,
+                                ),
+                                highlightColor: AppColor.secondaryColor
+                                    .withValues(alpha: 0.05),
                                 onPressed: () => context
                                     .read<FavoriteCubit>()
                                     .toggleFavorite(favorite),
@@ -119,14 +127,5 @@ class FavoriteScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Color _statusColor(FavoriteModel favorite) {
-    if (favorite.isOpen == true) return AppColor.primaryColor1;
-    if (favorite.isOpen == false) return AppColor.errorColor;
-    if (favorite.statusLabel == 'status_not_valid') {
-      return AppColor.secondaryColor;
-    }
-    return AppColor.onSurfaceVariant;
   }
 }

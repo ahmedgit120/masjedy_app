@@ -7,8 +7,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/data/cities_data.dart';
 import 'package:mosques_app/core/routing/routes.dart';
-import 'package:mosques_app/core/services/location_service.dart';
-import 'package:mosques_app/core/services/notification_service.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_state.dart';
 
@@ -17,10 +15,7 @@ class OnboardingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => OnboardingCubit(),
-      child: const _Body(),
-    );
+    return BlocProvider(create: (_) => OnboardingCubit(), child: const _Body());
   }
 }
 
@@ -30,13 +25,15 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<OnboardingCubit, OnboardingState>(
-      listener: (context, state) async {
+      listener: (context, state) {
         if (state is OnboardingDone) {
-          await LocationService.requestPermission();
-          await NotificationService.instance.init();
-          if (context.mounted) {
-            Navigator.of(context).pushReplacementNamed(Routes.bottomNavScreen);
-          }
+          // No permission request here: a manual-city user must not
+          // be asked for location at all, and for GPS users the
+          // HomeCubit permission gate is the single place that asks
+          // (asking here too meant a duplicate prompt). Notification
+          // init likewise belongs to app startup / first schedule,
+          // and must never block navigation if it fails.
+          Navigator.of(context).pushReplacementNamed(Routes.bottomNavScreen);
         }
       },
       builder: (context, state) {
@@ -45,10 +42,12 @@ class _Body extends StatelessWidget {
 
         final CountryModel? country = switch (state) {
           OnboardingCountryPicked(:final country) => country,
-          OnboardingCityPicked(:final country)    => country,
-          _                                       => null,
+          OnboardingCityPicked(:final country) => country,
+          _ => null,
         };
-        final CityModel? city = state is OnboardingCityPicked ? state.city : null;
+        final CityModel? city = state is OnboardingCityPicked
+            ? state.city
+            : null;
         final isSaving = state is OnboardingSaving;
 
         return Scaffold(
@@ -71,10 +70,7 @@ class _Body extends StatelessWidget {
 
                   // ── Logo ────────────────────────────────────────────────────
                   Center(
-                    child: Image.asset(
-                      'assets/images/slogo.png',
-                      height: 72.h,
-                    ),
+                    child: Image.asset('assets/images/slogo.png', height: 72.h),
                   ),
                   SizedBox(height: 20.h),
 
@@ -186,8 +182,7 @@ class _Body extends StatelessWidget {
                         : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColor.primaryColor1,
-                      disabledBackgroundColor:
-                          AppColor.surfaceContainerHigh,
+                      disabledBackgroundColor: AppColor.surfaceContainerHigh,
                       foregroundColor: AppColor.onPrimary,
                       disabledForegroundColor: AppColor.textSecondary,
                       padding: EdgeInsets.symmetric(vertical: 16.h),
@@ -216,8 +211,8 @@ class _Body extends StatelessWidget {
                       'use_gps_instead'.tr(),
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
-                        color: AppColor.textSecondary,
-                        fontSize: 13.sp,
+                        color: AppColor.primaryColor1,
+                        fontSize: 25.sp,
                       ),
                     ),
                   ),
@@ -303,7 +298,9 @@ class _SelectorTile extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: hasValue ? AppColor.primaryColor1 : AppColor.textSecondary,
+                color: hasValue
+                    ? AppColor.primaryColor1
+                    : AppColor.textSecondary,
                 size: 20.sp,
               ),
               SizedBox(width: 12.w),
@@ -312,10 +309,11 @@ class _SelectorTile extends StatelessWidget {
                   displayValue ?? placeholder,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: hasValue ? AppColor.onSurface : AppColor.textSecondary,
+                    color: hasValue
+                        ? AppColor.onSurface
+                        : AppColor.textSecondary,
                     fontSize: 15.sp,
-                    fontWeight:
-                        hasValue ? FontWeight.w500 : FontWeight.w400,
+                    fontWeight: hasValue ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),
@@ -397,7 +395,9 @@ class _LanguageToggleState extends State<_LanguageToggle> {
             ? null
             : () {
                 setState(() => _switching = true);
-                final newLocale = isAr ? const Locale('en') : const Locale('ar');
+                final newLocale = isAr
+                    ? const Locale('en')
+                    : const Locale('ar');
                 context.setLocale(newLocale);
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) {
@@ -595,8 +595,10 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
                     final item = _filtered[i];
                     final isAr = context.locale.languageCode == 'ar';
                     return ListTile(
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 20.w, vertical: 2.h),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 20.w,
+                        vertical: 2.h,
+                      ),
                       title: Text(
                         isAr ? widget.labelArOf(item) : widget.labelOf(item),
                         style: TextStyle(

@@ -38,8 +38,9 @@ class _HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       centerTitle: true,
       backgroundColor: AppColor.appBarColor,
-      elevation: 0,
+      // elevation: 0,
       toolbarHeight: 50.h,
+      scrolledUnderElevation: 0,
     );
   }
 }

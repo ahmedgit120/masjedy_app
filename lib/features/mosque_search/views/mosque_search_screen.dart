@@ -7,6 +7,7 @@ import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_states.dart';
 import 'widgets/mosque_list.dart';
+import 'widgets/mosque_permission_view.dart';
 import 'widgets/mosque_screen_header.dart';
 import 'widgets/mosque_search_bar.dart';
 import 'widgets/mosque_skeleton_list.dart';
@@ -46,9 +47,22 @@ class MosqueSearchScreen extends StatelessWidget {
             Expanded(
               child: BlocBuilder<MosqueSearchCubit, MosqueSearchState>(
                 builder: (context, state) {
-                  if (state is MosqueSearchLocating ||
+                  if (state is MosqueSearchInitial ||
+                      state is MosqueSearchLocating ||
                       state is MosqueSearchLoading) {
                     return const MosqueSkeletonList();
+                  }
+                  if (state is MosqueSearchPermissionDenied) {
+                    final cubit = context.read<MosqueSearchCubit>();
+                    return MosquePermissionView(
+                      issue: state.issue,
+                      onRequestPermission: cubit.requestPermissionAndReload,
+                      onOpenSettings: cubit.openSettings,
+                      onCityPicked: (city) => cubit.loadMosquesAtCoordinates(
+                        lat: city.lat,
+                        lng: city.lng,
+                      ),
+                    );
                   }
                   if (state is MosqueSearchSuccess) {
                     return MosqueList(
@@ -61,19 +75,20 @@ class MosqueSearchScreen extends StatelessWidget {
                   }
                   if (state is MosqueSearchError) {
                     final icon = switch (state.errorType) {
-                      MosqueErrorType.network  => Icons.wifi_off_rounded,
-                      MosqueErrorType.server   => Icons.cloud_off_rounded,
+                      MosqueErrorType.network => Icons.wifi_off_rounded,
+                      MosqueErrorType.server => Icons.cloud_off_rounded,
                       MosqueErrorType.location => Icons.location_off_rounded,
                     };
                     return MosqueStatusMessage(
                       icon: icon,
                       label: state.message,
                       onRetry: state.canRetry
-                          ? () => context.read<MosqueSearchCubit>().loadMosques()
+                          ? () =>
+                                context.read<MosqueSearchCubit>().loadMosques()
                           : null,
                     );
                   }
-                  return const SizedBox.shrink();
+                  return const MosqueSkeletonList();
                 },
               ),
             ),

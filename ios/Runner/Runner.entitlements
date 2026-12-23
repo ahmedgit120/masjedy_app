@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Phase 8: Time Sensitive notifications break through Focus
+	     modes. This does NOT bypass the silent switch or volume.
+	     Critical Alerts (which would) require separate Apple
+	     approval and are intentionally NOT claimed here.
+	     AlarmKit (iOS 26) is documented, not implemented:
+	     docs/phase8-fajr-alarm-limits.md. -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+	<!-- Phase 9 widgets: shared payload suite. The App Group must
+	     also be enabled for the App ID in the Apple Developer
+	     portal or signed builds will fail provisioning; see
+	     docs/phase9-widgets.md. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.example.mosquesApp</string>
+	</array>
+</dict>
+</plist>

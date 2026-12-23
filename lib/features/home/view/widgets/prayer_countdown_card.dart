@@ -24,10 +24,10 @@ class PrayerCountdownCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // All sizes derived from circleSize so the card stays proportional
     // regardless of which device it renders on.
-    final nameFont      = circleSize * 0.155;
-    final badgeFont     = circleSize * 0.050;
-    final nextFont      = circleSize * 0.062;
-    final countFont     = circleSize * (remaining.inHours > 0 ? 0.132 : 0.165);
+    final nameFont = circleSize * 0.155;
+    final badgeFont = circleSize * 0.050;
+    final nextFont = circleSize * 0.062;
+    final countFont = circleSize * (remaining.inHours > 0 ? 0.132 : 0.165);
 
     return Container(
       width: circleSize,

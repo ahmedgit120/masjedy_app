@@ -1,17 +1,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Permissions -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <!-- Phase 8 Fajr alarm full-screen intent. Android 14+ only
+         auto-grants this to alarm/calling apps; other apps need a
+         manual grant in Settings > Apps > Special access. Without
+         the grant the alarm still posts as a heads-up notification
+         on the alarm stream; it never silently fails to schedule. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-   <application
-    android:label="Masjidy"
-    android:name="${applicationName}"
-    android:icon="@mipmap/ic_launcher"
-    android:enableOnBackInvokedCallback="true">
+
+    <application
+        android:name="${applicationName}"
+        android:label="Masjidy"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true">
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -21,68 +33,129 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
-            <!-- Specifies an Android theme to apply to this Activity as soon as
-                 the Android process has started. This theme is visible to the user
-                 while the Flutter UI initializes. After that, this theme continues
-                 to determine the Window background behind the Flutter UI. -->
+
             <meta-data
-              android:name="io.flutter.embedding.android.NormalTheme"
-              android:resource="@style/NormalTheme"
-              />
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme"/>
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+
         </activity>
-        <!-- Don't delete the meta-data below.
-             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+
+        <!-- Flutter -->
         <meta-data
             android:name="flutterEmbedding"
-            android:value="2" />
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="your-api-key" />
+            android:value="2"/>
 
-        <!-- Required by flutter_local_notifications v17+ for scheduled
-             notifications to actually be delivered. Without these the
-             AlarmManager broadcast has no receiver and is silently dropped. -->
+        <!-- Notifications -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
-            android:exported="false" />
+            android:exported="false"/>
+
+        <!-- Reschedule pending prayer alarms after reboot and app
+             update (BOOT_COMPLETED / MY_PACKAGE_REPLACED / QUICKBOOT,
+             which flutter_local_notifications 21's
+             ScheduledNotificationBootReceiver actually handles —
+             verified against the FLN 21.0.0 source; it ignores
+             TIME_SET / TIMEZONE_CHANGED, which is why those two
+             actions live on our own receiver below, not here). -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
             android:exported="false">
+
             <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
+
         </receiver>
+
+        <!-- Clock/timezone change (travel, manual time correction)
+             with the app closed: enqueue the SAME one-off WorkManager
+             reschedule Dart registers (unique name
+             prayerNotificationReschedule), so the existing Dart
+             reschedule path rebuilds the alarm horizon instead of
+             waiting for app open or the 6-hourly maintenance.
+             exported=false is correct and sufficient: TIME_SET and
+             TIMEZONE_CHANGED are protected system broadcasts (only
+             the system can send them, other apps cannot spoof them),
+             both are exempt from the API 26+ implicit-broadcast
+             manifest restriction, and the system delivers its own
+             broadcasts to exported=false receivers — exported=false
+             only blocks other apps. WorkManager delivery is inexact
+             (Doze/OEM deferral), and a force-stopped app receives
+             nothing until next opened; do not claim instant travel
+             rescheduling. NOT yet verified on a real device: see
+             docs/timezone-receiver-device-test-plan.md. -->
+        <receiver
+            android:name="app.masjidy.timechange.TimeChangeReceiver"
+            android:exported="false">
+
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+
+        </receiver>
+
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
-            android:exported="false" />
-    </application>
-    <!-- Required to query activities that can process text, see:
-         https://developer.android.com/training/package-visibility and
-         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+            android:exported="false"/>
 
-         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+        <!-- Phase 9 home-screen widgets. exported=false matches the
+             appwidget contract: only the system/launcher drives
+             APPWIDGET_UPDATE. Data comes from the payload Dart
+             publishes into FlutterSharedPreferences on every
+             schedule/reschedule (home_widget_service.dart). -->
+        <receiver
+            android:name="com.example.mosques_app.widgets.NextPrayerWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_next_prayer_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_prayer_info"/>
+        </receiver>
+
+        <receiver
+            android:name="com.example.mosques_app.widgets.PrayerTimesWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_prayer_times_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_prayer_times_info"/>
+        </receiver>
+
+    </application>
+
+    <!-- Queries -->
     <queries>
+
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="google.navigation"/>
         </intent>
+
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+
     </queries>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.INTERNET"/>
+
 </manifest>

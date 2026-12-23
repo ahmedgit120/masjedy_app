@@ -1,0 +1,568 @@
+import 'dart:ui' as ui;
+
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_style.dart';
+import '../data/adhkar_repository.dart';
+import '../models/adhkar_models.dart';
+
+/// Entries of one chapter (or an explicit entry list, e.g. a tag or
+/// favorites), with per-entry repetition counter, favorite toggle,
+/// transliteration/translation toggles and the OpenDua attribution
+/// footer. Fully offline.
+class AdhkarChapterScreen extends StatefulWidget {
+  const AdhkarChapterScreen({
+    super.key,
+    required this.dataset,
+    required this.title,
+    required this.entries,
+    this.preferredVariationId,
+    this.highlightEntryId,
+    this.initialFavorites,
+  });
+
+  final AdhkarDataset dataset;
+  final String title;
+  final List<AdhkarEntry> entries;
+
+  /// e.g. 'morning' / 'evening' for the morning-evening chapter.
+  final String? preferredVariationId;
+  final String? highlightEntryId;
+
+  /// Test seam / already-loaded favorites; loaded from prefs if null.
+  final Set<String>? initialFavorites;
+
+  @override
+  State<AdhkarChapterScreen> createState() => _AdhkarChapterScreenState();
+}
+
+class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
+  Set<String> _favorites = {};
+  bool? _showTransliteration;
+  bool? _showTranslation;
+  final _entryKeys = <String, GlobalKey>{};
+
+  bool get _isAr => context.locale.languageCode == 'ar';
+  bool get _transliteration => _showTransliteration ?? !_isAr;
+  bool get _translation => _showTranslation ?? !_isAr;
+
+  @override
+  void initState() {
+    super.initState();
+    _favorites = {...?widget.initialFavorites};
+    if (widget.initialFavorites == null) {
+      AdhkarPreferences.loadFavorites().then((ids) {
+        if (mounted) setState(() => _favorites = ids);
+      });
+    }
+    AdhkarPreferences.loadBool(AdhkarPreferences.kShowTransliterationKey).then((
+      value,
+    ) {
+      if (mounted && value != null) {
+        setState(() => _showTransliteration = value);
+      }
+    });
+    AdhkarPreferences.loadBool(AdhkarPreferences.kShowTranslationKey).then((
+      value,
+    ) {
+      if (mounted && value != null) {
+        setState(() => _showTranslation = value);
+      }
+    });
+    final highlight = widget.highlightEntryId;
+    if (highlight != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final keyContext = _entryKeys[highlight]?.currentContext;
+        if (keyContext != null) {
+          Scrollable.ensureVisible(
+            keyContext,
+            duration: const Duration(milliseconds: 350),
+            alignment: 0.05,
+          );
+        }
+      });
+    }
+  }
+
+  Future<void> _toggleFavorite(AdhkarEntry entry) async {
+    setState(() {
+      if (!_favorites.remove(entry.id)) _favorites.add(entry.id);
+    });
+    await AdhkarPreferences.saveFavorites(_favorites);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColor.surfaceDim,
+      appBar: AppBar(
+        title: Text(
+          widget.title,
+          style: AppStyle.semiBold18.copyWith(fontSize: 16.sp),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        backgroundColor: AppColor.surfaceDim,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColor.primaryColor1,
+            size: 20.sp,
+          ),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView.builder(
+            padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 32.h),
+            itemCount: widget.entries.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) return _togglesRow();
+              if (index == widget.entries.length + 1) {
+                return const AdhkarAttributionFooter();
+              }
+              final entry = widget.entries[index - 1];
+              return Padding(
+                key: _entryKeys.putIfAbsent(entry.id, GlobalKey.new),
+                padding: EdgeInsets.only(bottom: 14.h),
+                child: AdhkarEntryCard(
+                  entry: entry,
+                  chapterTitle: widget.dataset
+                      .chapterById(entry.chapterId)
+                      .title(_isAr),
+                  isAr: _isAr,
+                  showTransliteration: _transliteration,
+                  showTranslation: _translation,
+                  preferredVariationId: widget.preferredVariationId,
+                  isFavorite: _favorites.contains(entry.id),
+                  onToggleFavorite: () => _toggleFavorite(entry),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _togglesRow() {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 14.h),
+      child: Wrap(
+        spacing: 8.w,
+        runSpacing: 8.h,
+        children: [
+          _ToggleChip(
+            label: 'adhkar_show_transliteration'.tr(),
+            selected: _transliteration,
+            onTap: () {
+              setState(() => _showTransliteration = !_transliteration);
+              AdhkarPreferences.saveBool(
+                AdhkarPreferences.kShowTransliterationKey,
+                value: _showTransliteration!,
+              );
+            },
+          ),
+          _ToggleChip(
+            label: 'adhkar_show_translation'.tr(),
+            selected: _translation,
+            onTap: () {
+              setState(() => _showTranslation = !_translation);
+              AdhkarPreferences.saveBool(
+                AdhkarPreferences.kShowTranslationKey,
+                value: _showTranslation!,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ToggleChip extends StatelessWidget {
+  const _ToggleChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? AppColor.primaryContainer : AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(24.r),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24.r),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  selected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 18.sp,
+                  color: AppColor.primaryColor1,
+                ),
+                SizedBox(width: 6.w),
+                Text(label, style: AppStyle.medium14),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Verbatim attribution footer shown at the end of every adhkar
+/// list, so the credit travels with the content.
+class AdhkarAttributionFooter extends StatelessWidget {
+  const AdhkarAttributionFooter({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: 8.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('adhkar_source'.tr(), style: AppStyle.semiBold14),
+          SizedBox(height: 6.h),
+          const Text(
+            kOpenDuaAttribution,
+            textDirection: ui.TextDirection.ltr,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 12,
+              height: 1.6,
+              color: AppColor.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdhkarEntryCard extends StatefulWidget {
+  const AdhkarEntryCard({
+    super.key,
+    required this.entry,
+    required this.chapterTitle,
+    required this.isAr,
+    required this.showTransliteration,
+    required this.showTranslation,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    this.preferredVariationId,
+  });
+
+  final AdhkarEntry entry;
+  final String chapterTitle;
+  final bool isAr;
+  final bool showTransliteration;
+  final bool showTranslation;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+  final String? preferredVariationId;
+
+  @override
+  State<AdhkarEntryCard> createState() => _AdhkarEntryCardState();
+}
+
+class _AdhkarEntryCardState extends State<AdhkarEntryCard> {
+  late AdhkarCounter _counter;
+  late String _variationId;
+
+  @override
+  void initState() {
+    super.initState();
+    _counter = AdhkarCounter(widget.entry.repeat);
+    _variationId = widget.entry.variationById(widget.preferredVariationId).id;
+  }
+
+  @override
+  void didUpdateWidget(AdhkarEntryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.id != widget.entry.id) {
+      _counter = AdhkarCounter(widget.entry.repeat);
+      _variationId = widget.entry.variationById(widget.preferredVariationId).id;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final variation = entry.variationById(_variationId);
+    return Container(
+      padding: EdgeInsets.all(18.w),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${widget.chapterTitle} · '
+                  '${'adhkar_hisn_number'.tr(namedArgs: {'number': '${entry.number}'})}',
+                  style: AppStyle.regular12.copyWith(
+                    color: AppColor.secondaryColor,
+                  ),
+                ),
+              ),
+              if (!entry.isInvocation)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(end: 4.w),
+                  child: Text(
+                    (entry.type == 'narration'
+                            ? 'adhkar_narration'
+                            : 'adhkar_instruction')
+                        .tr(),
+                    style: AppStyle.regular12,
+                  ),
+                ),
+              Semantics(
+                button: true,
+                label:
+                    (widget.isFavorite
+                            ? 'adhkar_remove_favorite'
+                            : 'adhkar_add_favorite')
+                        .tr(),
+                child: IconButton(
+                  icon: Icon(
+                    widget.isFavorite ? Icons.favorite : Icons.favorite_border,
+                    color: AppColor.primaryColor1,
+                  ),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: widget.onToggleFavorite,
+                ),
+              ),
+            ],
+          ),
+          if (entry.variations.length > 1) ...[
+            Wrap(
+              spacing: 8.w,
+              runSpacing: 8.h,
+              children: [
+                for (final option in entry.variations)
+                  _ToggleChip(
+                    label: option.label(widget.isAr),
+                    selected: option.id == _variationId,
+                    onTap: () => setState(() {
+                      _variationId = option.id;
+                      _counter.reset();
+                    }),
+                  ),
+              ],
+            ),
+            SizedBox(height: 10.h),
+          ],
+          for (final block in variation.blocks) ...[
+            _BlockView(
+              block: block,
+              isAr: widget.isAr,
+              showTransliteration: widget.showTransliteration,
+              showTranslation: widget.showTranslation,
+            ),
+            SizedBox(height: 12.h),
+          ],
+          if (entry.isInvocation)
+            _CounterRow(
+              counter: _counter,
+              onTap: () => setState(_counter.increment),
+              onReset: () => setState(_counter.reset),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BlockView extends StatelessWidget {
+  const _BlockView({
+    required this.block,
+    required this.isAr,
+    required this.showTransliteration,
+    required this.showTranslation,
+  });
+
+  final AdhkarBlock block;
+  final bool isAr;
+  final bool showTransliteration;
+  final bool showTranslation;
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = block.arabic;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (arabic != null && arabic.isNotEmpty)
+          Text(
+            arabic,
+            textDirection: ui.TextDirection.rtl,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: block.isRecitation ? 21.sp : 17.sp,
+              height: 1.9,
+              color: AppColor.onSurface,
+            ),
+          ),
+        if (block.isRecitation && block.times > 1)
+          Padding(
+            padding: EdgeInsets.only(top: 6.h),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                decoration: BoxDecoration(
+                  color: AppColor.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Text(
+                  'adhkar_repeat_times'.tr(
+                    namedArgs: {'count': '${block.times}'},
+                  ),
+                  style: AppStyle.medium12.copyWith(
+                    color: AppColor.primaryColor1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (block.isRecitation &&
+            showTransliteration &&
+            block.transliteration != null)
+          Padding(
+            padding: EdgeInsets.only(top: 8.h),
+            child: Text(
+              block.transliteration!,
+              textDirection: ui.TextDirection.ltr,
+              style: AppStyle.regular14.copyWith(
+                height: 1.6,
+                fontStyle: FontStyle.italic,
+                // ʿ ʾ ḥ ṣ ḍ ṭ ẓ are not in IBM Plex Sans Arabic;
+                // embedded Noto Sans subset carries them (tofu fix).
+                fontFamily: 'MasjedyTranslit',
+              ),
+            ),
+          ),
+        if (block.isRecitation && showTranslation && block.translation != null)
+          Padding(
+            padding: EdgeInsets.only(top: 6.h),
+            child: Text(
+              block.translation!,
+              textDirection: ui.TextDirection.ltr,
+              style: AppStyle.regular14.copyWith(height: 1.6),
+            ),
+          ),
+        if (!block.isRecitation && block.textEn != null && !isAr)
+          Padding(
+            padding: EdgeInsets.only(top: 6.h),
+            child: Text(
+              block.textEn!,
+              textDirection: ui.TextDirection.ltr,
+              style: AppStyle.regular14.copyWith(height: 1.6),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _CounterRow extends StatelessWidget {
+  const _CounterRow({
+    required this.counter,
+    required this.onTap,
+    required this.onReset,
+  });
+
+  final AdhkarCounter counter;
+  final VoidCallback onTap;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = counter.isComplete;
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            liveRegion: true,
+            label: 'adhkar_counter_semantics'.tr(
+              namedArgs: {
+                'count': '${counter.count}',
+                'target': '${counter.target}',
+              },
+            ),
+            child: Material(
+              color: done
+                  ? AppColor.primaryContainer
+                  : AppColor.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(14.r),
+              child: InkWell(
+                key: const ValueKey('adhkar-counter-button'),
+                onTap: done ? null : onTap,
+                borderRadius: BorderRadius.circular(14.r),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  alignment: Alignment.center,
+                  padding: EdgeInsets.symmetric(horizontal: 16.w),
+                  child: Text(
+                    done
+                        ? '${'adhkar_counter_done'.tr()} ${counter.count}/${counter.target}'
+                        : '${'adhkar_counter'.tr()}  ${counter.count}/${counter.target}',
+                    style: AppStyle.semiBold16.copyWith(
+                      color: AppColor.primaryColor1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: 8.w),
+        Semantics(
+          button: true,
+          label: 'adhkar_counter_reset'.tr(),
+          child: IconButton(
+            icon: const Icon(Icons.refresh, color: AppColor.onSurfaceVariant),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: counter.count == 0 ? null : onReset,
+          ),
+        ),
+      ],
+    );
+  }
+}

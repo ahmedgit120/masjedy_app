@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
+import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
   Future<Position> getCurrentLocation() async {
-    if (kDebugMode) debugPrint('[Loc] A — isLocationServiceEnabled?');
+    AppLogger.log('[Loc] A — isLocationServiceEnabled?');
     final serviceEnabled = await Geolocator.isLocationServiceEnabled().timeout(
       const Duration(seconds: 5),
     );
-    if (kDebugMode) debugPrint('[Loc] B — serviceEnabled=$serviceEnabled');
+    AppLogger.log('[Loc] B — serviceEnabled=$serviceEnabled');
     if (!serviceEnabled) {
       throw Exception(
         'Location services are disabled. '
@@ -15,11 +16,11 @@ class LocationService {
       );
     }
 
-    if (kDebugMode) debugPrint('[Loc] C — checkPermission');
+    AppLogger.log('[Loc] C — checkPermission');
     final permission = await Geolocator.checkPermission().timeout(
       const Duration(seconds: 5),
     );
-    if (kDebugMode) debugPrint('[Loc] D — permission=$permission');
+    AppLogger.log('[Loc] D — permission=$permission');
 
     // Only guard; permission requesting belongs to HomeCubit / the caller.
     if (permission == LocationPermission.denied ||
@@ -30,8 +31,11 @@ class LocationService {
       );
     }
 
-    if (kDebugMode)
-      debugPrint('[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)');
+    if (kDebugMode) {
+      AppLogger.log(
+        '[Loc] E — getCurrentPosition (timeout 15s, HIGH accuracy)',
+      );
+    }
     final pos =
         await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
@@ -45,9 +49,9 @@ class LocationService {
           ),
         );
     if (kDebugMode) {
-      debugPrint('[Loc] F — position=${pos.latitude},${pos.longitude}');
-      debugPrint(
-        '[Loc] G — altitude=${pos.altitude}m, accuracy=${pos.accuracy}m',
+      // Never log exact coordinates, even in debug builds.
+      AppLogger.log(
+        '[Loc] F — position received (accuracy~${pos.accuracy.round()}m)',
       );
     }
     return pos;
@@ -82,14 +86,6 @@ class LocationService {
       final p = await Geolocator.requestPermission();
       return p == LocationPermission.whileInUse ||
           p == LocationPermission.always;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<bool> openSettings() async {
-    try {
-      return await Geolocator.openLocationSettings();
     } catch (_) {
       return false;
     }

@@ -13,4 +13,14 @@ class Routes {
   static const String supportCenter = '/supportCenterScreen';
   static const String mosqueDetails = '/mosqueDetailsScreen';
   static const String changeLocation = '/changeLocationScreen';
+  static const String prayerSettings = '/prayerSettingsScreen';
+  static const String adhanSoundSettings = '/adhanSoundSettingsScreen';
+  static const String calendar = '/calendarScreen';
+  static const String adhkar = '/adhkarScreen';
+  static const String seasonal = '/seasonalScreen';
+  static const String ramadan = '/ramadanScreen';
+  static const String friday = '/fridayScreen';
+  static const String kahf = '/kahfScreen';
+  static const String worship = '/worshipScreen';
+  static const String mushaf = '/mushafScreen';
 }

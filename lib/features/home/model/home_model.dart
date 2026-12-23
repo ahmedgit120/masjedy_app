@@ -29,12 +29,15 @@ class AladhanPrayerTimesModel {
   final String isha;
   final double latitude;
   final double longitude;
+  final double altitude;
   final DateTime date;
+  final String countryCode;
   final String methodName;
-  // IANA timezone name for the prayer location (e.g. 'Asia/Riyadh').
-  // Stored so notification scheduling and prayer-transition logic can
-  // convert times without re-resolving the timezone.
+  final String methodId;
+  final String settingsKey;
   final String ianaTimezone;
+  final String source;
+  final bool timezoneIsFallback;
 
   AladhanPrayerTimesModel({
     required this.fajr,
@@ -45,32 +48,256 @@ class AladhanPrayerTimesModel {
     required this.isha,
     required this.latitude,
     required this.longitude,
+    required this.altitude,
     required this.date,
+    required this.countryCode,
+    required this.methodName,
+    this.methodId = '',
+    this.settingsKey = '',
     required this.ianaTimezone,
-    this.methodName = AdhanPrayerService.defaultMethodName,
+    this.source = 'local',
+    this.timezoneIsFallback = false,
   });
 
   factory AladhanPrayerTimesModel.fromPrayerCalculationResult({
     required PrayerCalculationResult result,
     required double latitude,
     required double longitude,
-    String? methodName,
+    required String countryCode,
+    double altitude = 0,
+    String source = 'local',
+    DateTime? date,
+    String settingsKey = '',
   }) {
-    final tz = result.ianaTimezone;
-    final finalMethodName = methodName ?? AdhanPrayerService.defaultMethodName;
+    final tzName = result.ianaTimezone;
+    final localDate = date ?? TimezoneResolver.nowAt(tzName);
+    final fajr = TimezoneResolver.formatHhMm(result.prayerTimes.fajr, tzName);
+    final sunrise = TimezoneResolver.formatHhMm(
+      result.prayerTimes.sunrise,
+      tzName,
+    );
+    final dhuhr = TimezoneResolver.formatHhMm(result.prayerTimes.dhuhr, tzName);
+    final asr = TimezoneResolver.formatHhMm(result.prayerTimes.asr, tzName);
+    final maghrib = TimezoneResolver.formatHhMm(
+      result.prayerTimes.maghrib,
+      tzName,
+    );
+    final isha = TimezoneResolver.formatHhMm(result.prayerTimes.isha, tzName);
+    // Rounded display times must still be chronological (post-
+    // midnight Isha allowed); otherwise reject rather than show a
+    // broken schedule.
+    validateChronological(
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
+    );
     return AladhanPrayerTimesModel(
-      fajr: TimezoneResolver.formatHhMm(result.prayerTimes.fajr, tz),
-      sunrise: TimezoneResolver.formatHhMm(result.prayerTimes.sunrise, tz),
-      dhuhr: TimezoneResolver.formatHhMm(result.prayerTimes.dhuhr, tz),
-      asr: TimezoneResolver.formatHhMm(result.prayerTimes.asr, tz),
-      maghrib: TimezoneResolver.formatHhMm(result.prayerTimes.maghrib, tz),
-      isha: TimezoneResolver.formatHhMm(result.prayerTimes.isha, tz),
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
       latitude: latitude,
       longitude: longitude,
-      date: TimezoneResolver.nowAt(tz),
-      ianaTimezone: tz,
-      methodName: finalMethodName,
+      altitude: altitude,
+      date: DateTime.utc(localDate.year, localDate.month, localDate.day),
+      countryCode: countryCode.toUpperCase(),
+      methodName: result.methodName,
+      methodId: result.methodId,
+      settingsKey: settingsKey,
+      ianaTimezone: tzName,
+      source: source,
+      timezoneIsFallback: result.timezoneIsFallback,
     );
+  }
+
+  factory AladhanPrayerTimesModel.fromApiResponse({
+    required double latitude,
+    required double longitude,
+    required double altitude,
+    required DateTime date,
+    required String ianaTimezone,
+    required String countryCode,
+    required String methodName,
+    required String source,
+    required Map<String, String> timings,
+    String methodId = '',
+    String settingsKey = '',
+  }) {
+    // Strict validation: a missing or malformed prayer must reject the
+    // whole response, never become a silent '00:00' that gets cached
+    // and scheduled.
+    String require(String key) {
+      final v = _stripTimeString(timings[key]);
+      if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(v)) {
+        throw FormatException('Invalid or missing $key time: ${timings[key]}');
+      }
+      return v;
+    }
+
+    final fajr = require('Fajr');
+    final sunrise = require('Sunrise');
+    final dhuhr = require('Dhuhr');
+    final asr = require('Asr');
+    final maghrib = require('Maghrib');
+    final isha = require('Isha');
+    validateChronological(
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
+    );
+    return AladhanPrayerTimesModel(
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
+      latitude: latitude,
+      longitude: longitude,
+      altitude: altitude,
+      date: DateTime.utc(date.year, date.month, date.day),
+      countryCode: countryCode.toUpperCase(),
+      methodName: methodName,
+      methodId: methodId,
+      settingsKey: settingsKey,
+      ianaTimezone: ianaTimezone,
+      source: source,
+    );
+  }
+
+  /// Clock times must be chronological once post-midnight entries
+  /// are unwrapped: at high latitudes Maghrib and/or Isha can fall
+  /// after midnight (e.g. Maghrib 00:27, Isha 00:32 in Tromso in
+  /// June), so each entry that is not after its predecessor is read
+  /// as belonging to the following night. The unwrapped sequence
+  /// must strictly increase and finish before the next Fajr —
+  /// anything else (daytime Isha, Asr after Maghrib, ...) is corrupt.
+  static void validateChronological({
+    required String fajr,
+    required String sunrise,
+    required String dhuhr,
+    required String asr,
+    required String maghrib,
+    required String isha,
+  }) {
+    int mins(String t) =>
+        int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+    final raw = [fajr, sunrise, dhuhr, asr, maghrib, isha].map(mins).toList();
+    final unwrapped = <int>[raw.first];
+    for (var i = 1; i < raw.length; i++) {
+      var v = raw[i];
+      while (v <= unwrapped.last) {
+        v += 24 * 60;
+      }
+      unwrapped.add(v);
+    }
+    // Fajr..Asr are daytime prayers: they may not unwrap past
+    // midnight, and the whole day must end before the next Fajr.
+    if (unwrapped[3] >= 24 * 60 || unwrapped.last >= raw.first + 24 * 60) {
+      throw const FormatException('Prayer times are not chronological');
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+    'fajr': fajr,
+    'sunrise': sunrise,
+    'dhuhr': dhuhr,
+    'asr': asr,
+    'maghrib': maghrib,
+    'isha': isha,
+    // Cache only ~100 m precision, like the mosque/background
+    // caches: exact coordinates never need to sit in storage.
+    'latitude': (latitude * 1000).round() / 1000,
+    'longitude': (longitude * 1000).round() / 1000,
+    'altitude': altitude,
+    'date': date.toIso8601String(),
+    'countryCode': countryCode,
+    'methodName': methodName,
+    'methodId': methodId,
+    'settingsKey': settingsKey,
+    'ianaTimezone': ianaTimezone,
+    'source': source,
+    'timezoneIsFallback': timezoneIsFallback,
+  };
+
+  factory AladhanPrayerTimesModel.fromJson(Map<String, dynamic> json) {
+    String reqTime(String key) {
+      final v = json[key];
+      if (v is! String || !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(v)) {
+        throw FormatException('Corrupt cached $key: $v');
+      }
+      return v;
+    }
+
+    final fajr = reqTime('fajr');
+    final sunrise = reqTime('sunrise');
+    final dhuhr = reqTime('dhuhr');
+    final asr = reqTime('asr');
+    final maghrib = reqTime('maghrib');
+    final isha = reqTime('isha');
+    // A cached set that is not chronological is corrupt, not usable.
+    validateChronological(
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
+    );
+    return AladhanPrayerTimesModel(
+      fajr: fajr,
+      sunrise: sunrise,
+      dhuhr: dhuhr,
+      asr: asr,
+      maghrib: maghrib,
+      isha: isha,
+      latitude: _reqNum(json, 'latitude'),
+      longitude: _reqNum(json, 'longitude'),
+      altitude: json['altitude'] is num
+          ? (json['altitude'] as num).toDouble()
+          : 0.0,
+      date: DateTime.parse(_reqString(json, 'date')).toUtc(),
+      countryCode:
+          (json['countryCode'] is String ? json['countryCode'] as String : '')
+              .toUpperCase(),
+      methodName: json['methodName'] is String
+          ? json['methodName'] as String
+          : '',
+      methodId: json['methodId'] is String ? json['methodId'] as String : '',
+      settingsKey: json['settingsKey'] is String
+          ? json['settingsKey'] as String
+          : '',
+      ianaTimezone: _reqString(json, 'ianaTimezone'),
+      source: json['source'] is String ? json['source'] as String : 'local',
+      timezoneIsFallback: json['timezoneIsFallback'] == true,
+    );
+  }
+
+  static double _reqNum(Map<String, dynamic> json, String key) {
+    final v = json[key];
+    if (v is! num) throw FormatException('Corrupt cached $key: $v');
+    return v.toDouble();
+  }
+
+  static String _reqString(Map<String, dynamic> json, String key) {
+    final v = json[key];
+    if (v is! String || v.isEmpty) {
+      throw FormatException('Corrupt cached $key: $v');
+    }
+    return v;
+  }
+
+  static String _stripTimeString(String? raw) {
+    if (raw == null) return '';
+    return raw.split(' ').first.trim();
   }
 
   List<PrayerModel> toHousePrayerModels(String? currentPrayer) => [

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adhan/call sounds are referenced only by name from Dart
+     (RawResourceAndroidNotificationSound), so the release resource
+     shrinker marks every @raw/* reachable=false and strips the
+     mp3s from the APK/AAB (verified 2026-12-22, mapping
+     resources.txt). Keep them explicitly.
+
+     The list is explicit, NOT @raw/*, on purpose (decided in the
+     isolated tree 2026-12-22): a future raw file must be added
+     here deliberately instead of being packaged silently. Exactly
+     the 10 sounds named in prayer_notification_config.dart are
+     listed; the three formerly unreferenced files (azan,
+     sunrise_azan, sunrise_call) were deleted from this isolated
+     tree 2026-12-23 (Sunrise is call-only and reuses fajr_call).
+     Pinned by test/device_scenario_simulation_test.dart. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/asr_azan,@raw/asr_call,@raw/dhuhr_azan,@raw/dhuhr_call,@raw/fajr_azan,@raw/fajr_call,@raw/isha_azan,@raw/isha_call,@raw/maghrib_azan,@raw/maghrib_call" />

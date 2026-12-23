@@ -6,8 +6,11 @@ class ThemeState {
 
   const ThemeState({required this.themeMode, this.isDark = true});
 
-  factory ThemeState.initial() => const ThemeState(themeMode: ThemeMode.dark, isDark: true);
+  factory ThemeState.initial() =>
+      const ThemeState(themeMode: ThemeMode.dark, isDark: true);
 
-  ThemeState copyWith({ThemeMode? themeMode, bool? isDark}) =>
-      ThemeState(themeMode: themeMode ?? this.themeMode, isDark: isDark ?? this.isDark);
+  ThemeState copyWith({ThemeMode? themeMode, bool? isDark}) => ThemeState(
+    themeMode: themeMode ?? this.themeMode,
+    isDark: isDark ?? this.isDark,
+  );
 }

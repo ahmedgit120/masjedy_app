@@ -37,7 +37,6 @@ class MosqueSkeletonList extends StatelessWidget {
                 statusLabel: 'open',
                 statusColor: AppColor.primaryColor1,
                 amenities: const ['amenity_parking', 'amenity_wudu'],
-                onTap: () {},
               ),
             ),
           ),
