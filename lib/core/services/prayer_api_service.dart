@@ -75,6 +75,12 @@ class PrayerApiService {
     'moonsightingCommittee': '0,0,0,5,0,3,3,0,0',
     // Aladhan already carries Dhuhr/Maghrib +3; Sunrise/Asr missing.
     'dubai': '0,0,-3,0,1,0,0,0,0',
+    // Qatar Calendar House ihtiyat Maghrib/Isha +2 (local preset).
+    'qatar': '0,-1,0,0,0,2,2,2,0',
+    // Bahrain Maghrib/Isha +2 ihtiyat over Umm al-Qura raw.
+    'bahrain': '0,0,0,0,0,2,2,2,0',
+    // Oman ihtiyat Dhuhr/Asr/Maghrib +5 via custom 18/18.
+    'oman': '0,0,0,5,5,5,5,0,0',
     // Aladhan already carries Dhuhr/Maghrib +5; Sunrise -3 missing.
     'morocco': '0,0,-3,0,0,0,0,0,0',
     // Aladhan carries Dhuhr +5 that the local preset does not.

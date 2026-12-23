@@ -90,6 +90,65 @@ class PrayerMethodMapper {
     return params;
   }
 
+  /// Qatar Calendar House alignment (2026-12-23): stock Qatar
+  /// preset (18°/90 min) put Doha Ramadan Maghrib 2 min BEFORE
+  /// the Calendar House table (2026-02-18: local 17:30 vs
+  /// official 17:32; 2026-03-19: 17:45 vs 17:47) — an iftar
+  /// shown early is the worst error. Maghrib/Isha +2 ihtiyat
+  /// reproduces both dates; Fajr stays within 1 min.
+  static CalculationParameters _qatarParameters() {
+    // 18.2° (not stock 18°) matches Calendar House Fajr:
+    // 2026-02-18 04:49 and 2026-03-19 04:22 within 1 min.
+    final params = CalculationParameters(
+      method: CalculationMethod.other,
+      fajrAngle: 18.2,
+      ishaAngle: 0,
+      ishaInterval: 90,
+    );
+    params.methodAdjustments = {Prayer.maghrib: 2, Prayer.isha: 2};
+    return params;
+  }
+
+  /// Bahrain: Umm al-Qura angles (18.5°/90 min) per Bahrain's
+  /// Ministry of Justice, Islamic Affairs and Waqf practice —
+  /// NOT Gulf Region 19.5°, which put Manama Ramadan Fajr
+  /// ~5 min before the published table (2026-02-19: 04:46 vs
+  /// 04:51). Isha stays +90 in Ramadan (published table:
+  /// Maghrib 17:35 → Isha 19:05), unlike Saudi +120, so this
+  /// is its own option, not ummAlQura.
+  static CalculationParameters _bahrainParameters() {
+    final params = CalculationParameters(
+      method: CalculationMethod.other,
+      fajrAngle: 18.5,
+      ishaAngle: 0,
+      ishaInterval: 90,
+    );
+    // Published Manama Maghrib runs 2 min after raw sunset
+    // (Ramadan 2026-02-19: 17:35 vs raw 17:33).
+    params.methodAdjustments = {Prayer.maghrib: 2, Prayer.isha: 2};
+    return params;
+  }
+
+  /// Oman Ministry of Endowments: Fajr/Isha 18°/18° with
+  /// Dhuhr/Asr/Maghrib +5 ihtiyat. Gulf Region 19.5°/90 put
+  /// Muscat Ramadan Fajr ~6 min early and Maghrib 5 min early
+  /// vs the ministry table (2026-02-19 official
+  /// 05:21/06:37/12:26/15:43/18:09/19:20). This preset
+  /// reproduces that day within 1 min on every prayer.
+  static CalculationParameters _omanParameters() {
+    final params = CalculationParameters(
+      method: CalculationMethod.other,
+      fajrAngle: 18,
+      ishaAngle: 18,
+    );
+    params.methodAdjustments = {
+      Prayer.dhuhr: 5,
+      Prayer.asr: 5,
+      Prayer.maghrib: 5,
+    };
+    return params;
+  }
+
   static final List<PrayerMethodOption> options = [
     PrayerMethodOption(
       id: 'muslimWorldLeague',
@@ -119,7 +178,25 @@ class PrayerMethodMapper {
       id: 'qatar',
       name: 'Qatar',
       apiMethod: 10,
-      preset: CalculationMethodParameters.qatar,
+      preset: _qatarParameters,
+    ),
+    PrayerMethodOption(
+      id: 'bahrain',
+      name: 'Bahrain',
+      // Aladhan Umm al-Qura (18.5°/90); in Ramadan its Isha
+      // +120 differs from Bahrain's +90 by 30 min, so the
+      // 10-min swap bound rejects the API that month and the
+      // local table stands — safe, documented.
+      apiMethod: 4,
+      preset: _bahrainParameters,
+    ),
+    PrayerMethodOption(
+      id: 'oman',
+      name: 'Oman',
+      // Custom 18/18 (no Aladhan Oman method); tune adds +5s.
+      apiMethod: 99,
+      apiMethodSettings: '18,0,18',
+      preset: _omanParameters,
     ),
     PrayerMethodOption(
       id: 'dubai',
@@ -261,10 +338,8 @@ class PrayerMethodMapper {
     'KW': 'kuwait',
     'QA': 'qatar',
     'AE': 'dubai',
-    // BH/OM: Gulf Region preset (19.5°/90 min), unverified against
-    // an official Bahraini/Omani table.
-    'BH': 'gulfRegion',
-    'OM': 'gulfRegion',
+    'BH': 'bahrain',
+    'OM': 'oman',
     'JO': 'jordan',
     // PS: Jordan preset incl. Maghrib +5, unverified.
     'PS': 'jordan',

@@ -191,3 +191,23 @@ says "official". Verification status:
   are product/convention decisions for Ahmed, not silent changes.
 - Bundled tzdata is pinned (`timezone: 0.11.2`); future DST
   decrees need an app update.
+
+## 10. Kuwait/Egypt/Gulf Ramadan audit (2026-12-23, Ahmed priority)
+
+Ramadan 1447 published tables vs local calculation
+(`test/gulf_egypt_ramadan_test.dart`, 18 tests): KW Awqaf
+e-portal, EG Dar al-Ifta/Survey imsakiya, QA Qatar Calendar
+House, BH published Manama table, OM Ministry of Endowments
+Muscat table, SA Umm al-Qura. Fajr/Maghrib within 1 min on
+every sampled date (1/mid/last Ramadan); Maghrib never before
+the table. Fixes: QA 18.2° + Maghrib/Isha +2 (was iftar 2 min
+early); BH own preset Umm al-Qura 18.5°/90 + Maghrib/Isha +2
+(was Gulf 19.5°, Fajr ~5 min early; Ramadan Isha +90 not
+Saudi +120); OM own preset 18°/18° + Dhuhr/Asr/Maghrib +5
+(was Gulf 19.5°/90, Fajr ~6 and Maghrib 5 min early).
+Egypt DST 2026 pinned: spring Fri 2026-04-24 00:00 +02→+03,
+fall Thu 2026-10-29 24:00 +03→+02; Cairo wall-clock shifts
+exactly 1 h across both; Gulf zones have no DST. Honest
+limit: some tables are attributed republications, not the
+authority's own readable page; ceil display can put Fajr
+1 min after the table (imsak-safe direction).

@@ -51,6 +51,8 @@ class PrayerSettings {
     'russia',
     'portugal',
     'jakim',
+    'bahrain',
+    'oman',
   };
 
   static const prayerKeys = <String>[
