@@ -20,4 +20,5 @@ class Routes {
   static const String ramadan = '/ramadanScreen';
   static const String friday = '/fridayScreen';
   static const String kahf = '/kahfScreen';
+  static const String worship = '/worshipScreen';
 }

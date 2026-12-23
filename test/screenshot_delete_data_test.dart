@@ -19,6 +19,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
     final row = find.text('حذف بياناتي من هذا الجهاز');
+    await tester.ensureVisible(row);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(row);
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('احذف كل شيء'), findsOneWidget);
