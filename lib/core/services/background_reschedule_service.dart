@@ -753,10 +753,7 @@ class BackgroundRescheduleService {
         requireOnboardingGate: true,
       );
       final report = NotificationService.instance.lastScheduleReport;
-      AppLogger.notifSchedule(
-        'AllPrayers',
-        count: report?.desired ?? 0,
-      );
+      AppLogger.notifSchedule('AllPrayers', count: report?.desired ?? 0);
       return report != null && report.failed == 0 && report.desired > 0;
     } catch (e, st) {
       AppLogger.bgTaskFailure(

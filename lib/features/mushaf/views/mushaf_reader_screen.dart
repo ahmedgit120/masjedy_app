@@ -138,12 +138,12 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
       actions: [
         IconButton(
           tooltip: 'kahf_font_smaller'.tr(),
-          icon: const Icon(Icons.text_decrease, color: AppColor.primaryColor1),
+          icon: Icon(Icons.text_decrease, color: AppColor.primaryColor1),
           onPressed: () => _setFontScale(_fontScale - 0.1),
         ),
         IconButton(
           tooltip: 'kahf_font_larger'.tr(),
-          icon: const Icon(Icons.text_increase, color: AppColor.primaryColor1),
+          icon: Icon(Icons.text_increase, color: AppColor.primaryColor1),
           onPressed: () => _setFontScale(_fontScale + 0.1),
         ),
       ],
@@ -166,7 +166,7 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
     }
     final verses = _verses;
     if (verses == null) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(color: AppColor.primaryColor1),
       );
     }
@@ -239,7 +239,7 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColor.primaryColor1,
-                  side: const BorderSide(color: AppColor.primaryColor1),
+                  side: BorderSide(color: AppColor.primaryColor1),
                 ),
               ),
             ],
@@ -356,7 +356,7 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColor.primaryColor1,
-                side: const BorderSide(color: AppColor.primaryColor1),
+                side: BorderSide(color: AppColor.primaryColor1),
               ),
             ),
           ),
@@ -375,7 +375,7 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColor.primaryColor1,
-                side: const BorderSide(color: AppColor.primaryColor1),
+                side: BorderSide(color: AppColor.primaryColor1),
               ),
             ),
           ),
@@ -393,7 +393,7 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
           children: [
             Text('kahf_source'.tr(), style: AppStyle.semiBold16),
             SizedBox(height: 8.h),
-            const Text(
+            Text(
               kTanzilAttribution,
               textDirection: ui.TextDirection.ltr,
               style: TextStyle(

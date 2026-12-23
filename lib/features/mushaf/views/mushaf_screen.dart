@@ -135,7 +135,7 @@ class _MushafScreenState extends State<MushafScreen> {
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColor.primaryColor1,
-                  side: const BorderSide(color: AppColor.primaryColor1),
+                  side: BorderSide(color: AppColor.primaryColor1),
                 ),
               ),
             ),
@@ -171,9 +171,7 @@ class _MushafScreenState extends State<MushafScreen> {
                 backgroundColor: AppColor.primaryContainer.withValues(
                   alpha: 0.25,
                 ),
-                valueColor: const AlwaysStoppedAnimation(
-                  AppColor.primaryColor1,
-                ),
+                valueColor: AlwaysStoppedAnimation(AppColor.primaryColor1),
               ),
             ),
           ),
@@ -213,7 +211,7 @@ class _MushafScreenState extends State<MushafScreen> {
                     button: true,
                     label: '${'mushaf_bookmark'.tr()} ${_positionLabel(pos)}',
                     child: ActionChip(
-                      avatar: const Icon(
+                      avatar: Icon(
                         Icons.bookmark,
                         size: 16,
                         color: AppColor.primaryColor1,
@@ -240,7 +238,7 @@ class _MushafScreenState extends State<MushafScreen> {
         decoration: InputDecoration(
           hintText: 'mushaf_search_hint'.tr(),
           hintStyle: AppStyle.regular14,
-          prefixIcon: const Icon(Icons.search, color: AppColor.primaryColor1),
+          prefixIcon: Icon(Icons.search, color: AppColor.primaryColor1),
           filled: true,
           fillColor: AppColor.surfaceContainer,
           border: OutlineInputBorder(
@@ -257,7 +255,7 @@ class _MushafScreenState extends State<MushafScreen> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16.r),
-            borderSide: const BorderSide(color: AppColor.primaryColor1),
+            borderSide: BorderSide(color: AppColor.primaryColor1),
           ),
         ),
       ),

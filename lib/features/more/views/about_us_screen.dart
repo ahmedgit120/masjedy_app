@@ -85,7 +85,7 @@ class AboutUsScreen extends StatelessWidget {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColor.primaryColor1,
-                  side: const BorderSide(color: AppColor.primaryColor1),
+                  side: BorderSide(color: AppColor.primaryColor1),
                   padding: EdgeInsets.symmetric(vertical: 14.h),
                 ),
                 onPressed: () => Navigator.of(context).push(

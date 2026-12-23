@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../mosque_search/models/mosque_image.dart';
 import '../../models/mosque_detail_model.dart';
@@ -125,7 +126,7 @@ class _HeroBackground extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14.sp,
-                    color: AppColor.primaryColor1,
+                    color: const Color(0xFFDFC87C),
                   ),
                 ),
               Text(
@@ -133,31 +134,64 @@ class _HeroBackground extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 22.sp,
                   fontWeight: FontWeight.w700,
-                  color: AppColor.onSurface,
+                  color: Colors.white,
                 ),
               ),
             ],
           ),
         ),
-        // Barely visible, decorative, non-tappable info glyph on
-        // attributed photos (Ahmed's request: present but almost
-        // invisible, no popup). Public-domain/CC0 photos show
-        // nothing at all.
+        // Visible photo credit (CC BY / CC BY-SA require it).
+        // Tapping opens the Commons source page when available.
         if (mosque.image != null && mosque.image!.requiresAttribution)
           Positioned(
-            bottom: 14.h,
-            left: 14.w,
-            child: AbsorbPointer(
-              // Swallow taps here entirely: nothing happens and the
-              // tap does not fall through to anything underneath.
-              child: SizedBox(
-                width: 40.w,
-                height: 40.w,
-                child: Center(
-                  child: Icon(
-                    Icons.info_outline_rounded,
-                    size: 15.sp,
-                    color: Colors.white.withValues(alpha: 0.02),
+            top: 12.h,
+            left: 12.w,
+            right: 72.w,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                button: mosque.image!.sourcePageUrl != null,
+                label: mosque.image!.creditLabel,
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(999.r),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999.r),
+                    onTap: mosque.image!.sourcePageUrl == null
+                        ? null
+                        : () => launchUrl(
+                            Uri.parse(mosque.image!.sourcePageUrl!),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10.w,
+                        vertical: 5.h,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.photo_camera_outlined,
+                            size: 12.sp,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 5.w),
+                          Flexible(
+                            child: Text(
+                              mosque.image!.creditLabel,
+                              style: TextStyle(
+                                fontSize: 10.sp,
+                                color: Colors.white,
+                                height: 1.25,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -172,7 +206,7 @@ class _MosquePlaceholderArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,

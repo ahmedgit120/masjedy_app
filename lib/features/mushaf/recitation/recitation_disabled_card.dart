@@ -29,10 +29,7 @@ class RecitationDisabledCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.headphones_outlined,
-                  color: AppColor.primaryColor1,
-                ),
+                Icon(Icons.headphones_outlined, color: AppColor.primaryColor1),
                 SizedBox(width: 8.w),
                 Expanded(
                   child: Text(

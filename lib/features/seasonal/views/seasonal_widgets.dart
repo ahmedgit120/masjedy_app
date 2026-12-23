@@ -145,7 +145,7 @@ class _SeasonalAdhkarLinksState extends State<SeasonalAdhkarLinks> {
     }
     final dataset = _dataset;
     if (dataset == null) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(
           child: CircularProgressIndicator(color: AppColor.primaryColor1),

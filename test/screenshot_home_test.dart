@@ -83,7 +83,7 @@ void main() {
                   automaticallyImplyLeading: false,
                   title: Text(
                     'app_title'.tr(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       color: AppColor.appBarTextColor,
                       fontSize: 24,

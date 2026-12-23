@@ -5,7 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/calendar/share_export.dart';
-import '../../../../core/constants/app_colors.dart';
+
+/// Share image keeps the approved dark navy/gold design regardless
+/// of the in-app theme.
+class _ShareColor {
+  static const primaryColor1 = Color(0xFFD4AF52);
+  static const onSurface = Color(0xFFE4E0D6);
+  static const onSurfaceVariant = Color(0xFFC0BAA8);
+  static const badgeGold = Color(0xFFDFC87C);
+  static const surfaceDim = Color(0xFF0B1528);
+  static const surfaceContainer = Color(0xFF162040);
+  static const outlineVariant = Color(0xFF3A3D4A);
+  static const textSecondary = Color(0xFF9AA4B8);
+  static const onPrimary = Color(0xFF3C2F00);
+}
 
 /// Plain-string content for a share image. Built by the calendar
 /// screen from already-localised labels; contains no coordinates and,
@@ -82,10 +95,10 @@ class ShareCard extends StatelessWidget {
         width: width,
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
         decoration: BoxDecoration(
-          color: AppColor.surfaceDim,
+          color: _ShareColor.surfaceDim,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: AppColor.primaryColor1.withValues(alpha: 0.45),
+            color: _ShareColor.primaryColor1.withValues(alpha: 0.45),
           ),
         ),
         child: Column(
@@ -97,7 +110,7 @@ class ShareCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
-                color: AppColor.primaryColor1,
+                color: _ShareColor.primaryColor1,
                 fontSize: 26,
                 fontWeight: FontWeight.w800,
               ),
@@ -108,7 +121,7 @@ class ShareCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
-                color: AppColor.onSurface,
+                color: _ShareColor.onSurface,
                 fontSize: 19,
                 fontWeight: FontWeight.w700,
                 height: 1.35,
@@ -121,7 +134,7 @@ class ShareCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  color: AppColor.onSurfaceVariant,
+                  color: _ShareColor.onSurfaceVariant,
                   fontSize: 14,
                   height: 1.35,
                 ),
@@ -134,7 +147,7 @@ class ShareCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  color: AppColor.badgeGold,
+                  color: _ShareColor.badgeGold,
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -147,7 +160,7 @@ class ShareCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  color: AppColor.onSurfaceVariant,
+                  color: _ShareColor.onSurfaceVariant,
                   fontSize: 13,
                   height: 1.35,
                 ),
@@ -161,7 +174,7 @@ class ShareCard extends StatelessWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColor.surfaceContainer,
+                  color: _ShareColor.surfaceContainer,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(
@@ -193,7 +206,7 @@ class ShareCard extends StatelessWidget {
         Container(
           height: 1,
           margin: const EdgeInsets.symmetric(horizontal: 36),
-          color: AppColor.primaryColor1.withValues(alpha: 0.45),
+          color: _ShareColor.primaryColor1.withValues(alpha: 0.45),
         ),
         const SizedBox(height: 10),
         for (final line in data.footerLines)
@@ -202,7 +215,7 @@ class ShareCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
-              color: AppColor.primaryColor1,
+              color: _ShareColor.primaryColor1,
               fontSize: fontSize,
               fontWeight: FontWeight.w600,
               height: 1.4,
@@ -222,14 +235,14 @@ class ShareCard extends StatelessWidget {
       child: Container(
         width: 595,
         height: 842,
-        color: AppColor.surfaceDim,
+        color: _ShareColor.surfaceDim,
         padding: const EdgeInsets.all(20),
         child: Container(
           padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: AppColor.primaryColor1.withValues(alpha: 0.5),
+              color: _ShareColor.primaryColor1.withValues(alpha: 0.5),
             ),
           ),
           child: Column(
@@ -240,7 +253,7 @@ class ShareCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  color: AppColor.primaryColor1,
+                  color: _ShareColor.primaryColor1,
                   fontSize: 32,
                   fontWeight: FontWeight.w800,
                 ),
@@ -251,7 +264,7 @@ class ShareCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  color: AppColor.onSurface,
+                  color: _ShareColor.onSurface,
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
                   height: 1.35,
@@ -264,7 +277,7 @@ class ShareCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: AppColor.onSurfaceVariant,
+                    color: _ShareColor.onSurfaceVariant,
                     fontSize: 14.5,
                     height: 1.35,
                   ),
@@ -277,7 +290,7 @@ class ShareCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: AppColor.badgeGold,
+                    color: _ShareColor.badgeGold,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
@@ -290,7 +303,7 @@ class ShareCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: AppColor.onSurfaceVariant,
+                    color: _ShareColor.onSurfaceVariant,
                     fontSize: 14,
                     height: 1.35,
                   ),
@@ -304,7 +317,7 @@ class ShareCard extends StatelessWidget {
                   // left edge in the shared image and PDF.
                   padding: const EdgeInsets.symmetric(horizontal: 26),
                   decoration: BoxDecoration(
-                    color: AppColor.surfaceContainer,
+                    color: _ShareColor.surfaceContainer,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
@@ -355,16 +368,16 @@ class ShareCard extends StatelessWidget {
     // matching the in-app month table. Today keeps the stronger
     // wash so a Friday that is also today shows both cues.
     final fridayRule = BorderSide(
-      color: AppColor.primaryColor1.withValues(alpha: 0.75),
+      color: _ShareColor.primaryColor1.withValues(alpha: 0.75),
       width: 1.1,
     );
     return Container(
       key: friday ? const ValueKey('share-friday-row') : null,
       decoration: BoxDecoration(
         color: highlighted
-            ? AppColor.primaryColor1.withValues(alpha: friday ? 0.22 : 0.16)
+            ? _ShareColor.primaryColor1.withValues(alpha: friday ? 0.22 : 0.16)
             : friday
-            ? AppColor.primaryColor1.withValues(alpha: 0.13)
+            ? _ShareColor.primaryColor1.withValues(alpha: 0.13)
             : Colors.transparent,
         borderRadius: highlighted && !friday ? BorderRadius.circular(8) : null,
         border: !isTable
@@ -372,7 +385,7 @@ class ShareCard extends StatelessWidget {
             : friday
             ? BorderDirectional(
                 start: BorderSide(
-                  color: AppColor.primaryColor1.withValues(alpha: 0.9),
+                  color: _ShareColor.primaryColor1.withValues(alpha: 0.9),
                   width: 3.5,
                 ),
                 // Close the frame on the last column's side (Isha
@@ -384,8 +397,8 @@ class ShareCard extends StatelessWidget {
             : Border(
                 bottom: BorderSide(
                   color: header
-                      ? AppColor.primaryColor1.withValues(alpha: 0.55)
-                      : AppColor.outlineVariant.withValues(alpha: 0.42),
+                      ? _ShareColor.primaryColor1.withValues(alpha: 0.55)
+                      : _ShareColor.outlineVariant.withValues(alpha: 0.42),
                   width: header ? 1.2 : 0.7,
                 ),
               ),
@@ -420,7 +433,7 @@ class ShareCard extends StatelessWidget {
                       ? BoxDecoration(
                           border: BorderDirectional(
                             start: BorderSide(
-                              color: AppColor.outlineVariant.withValues(
+                              color: _ShareColor.outlineVariant.withValues(
                                 alpha: header ? 0.55 : 0.38,
                               ),
                               width: 0.7,
@@ -471,8 +484,8 @@ class ShareCard extends StatelessWidget {
                               ? FontWeight.w700
                               : FontWeight.w500,
                           color: header || (friday && i == 0)
-                              ? AppColor.primaryColor1
-                              : AppColor.onSurface,
+                              ? _ShareColor.primaryColor1
+                              : _ShareColor.onSurface,
                         ),
                       ),
                     ),
@@ -600,14 +613,14 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
     final data = _hideLocation ? widget.data.withoutLocation() : widget.data;
     final maxPreviewHeight = MediaQuery.sizeOf(context).height * 0.52;
     return AlertDialog(
-      backgroundColor: AppColor.surfaceDim,
+      backgroundColor: _ShareColor.surfaceDim,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       title: Text(
         'share_preview'.tr(),
         style: const TextStyle(
           fontFamily: 'IBMPlexSansArabic',
-          color: AppColor.onSurface,
+          color: _ShareColor.onSurface,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -634,12 +647,12 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
                     'hide_location_and_method_in_share'.tr(),
                     style: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
-                      color: AppColor.onSurface,
+                      color: _ShareColor.onSurface,
                       fontSize: 14,
                     ),
                   ),
                   value: _hideLocation,
-                  activeThumbColor: AppColor.primaryColor1,
+                  activeThumbColor: _ShareColor.primaryColor1,
                   // Locked while a share is in flight: the captured
                   // image must match what the preview showed.
                   onChanged: _busy
@@ -658,7 +671,7 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
                   'share_location_privacy_note'.tr(),
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    color: AppColor.textSecondary,
+                    color: _ShareColor.textSecondary,
                     fontSize: 12,
                     height: 1.4,
                   ),
@@ -680,8 +693,8 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
             Builder(
               builder: (btn) => OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColor.primaryColor1,
-                  side: const BorderSide(color: AppColor.primaryColor1),
+                  foregroundColor: _ShareColor.primaryColor1,
+                  side: const BorderSide(color: _ShareColor.primaryColor1),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
                 onPressed: _busy ? null : () => _share(pdf: true, btn: btn),
@@ -693,8 +706,8 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
             Builder(
               builder: (btn) => ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColor.primaryColor1,
-                  foregroundColor: AppColor.onPrimary,
+                  backgroundColor: _ShareColor.primaryColor1,
+                  foregroundColor: _ShareColor.onPrimary,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
                 onPressed: _busy ? null : () => _share(pdf: false, btn: btn),

@@ -211,7 +211,7 @@ void main() {
     final kids = entriesOfChapters(dataset, kKidsChapterIds);
     expect(loved.length, greaterThan(10));
     expect(kids.length, greaterThan(10));
-    expect(loved.map((e)=>e.id).toSet().length, loved.length);
-    expect(kids.map((e)=>e.id).toSet().length, kids.length);
+    expect(loved.map((e) => e.id).toSet().length, loved.length);
+    expect(kids.map((e) => e.id).toSet().length, kids.length);
   });
 }

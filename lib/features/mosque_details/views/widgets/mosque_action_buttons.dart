@@ -127,7 +127,7 @@ class _PrimaryActionButton extends StatelessWidget {
         child: Ink(
           height: 50.h,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               colors: [AppColor.primaryContainer, AppColor.primaryColor1],
             ),
             borderRadius: BorderRadius.circular(50.r),

@@ -21,7 +21,7 @@ class FavoriteScreen extends StatelessWidget {
           child: BlocBuilder<FavoriteCubit, FavoriteState>(
             builder: (context, state) {
               if (state is FavoriteLoading || state is FavoriteInitial) {
-                return const Center(
+                return Center(
                   child: CircularProgressIndicator(
                     color: AppColor.primaryColor1,
                   ),
@@ -93,6 +93,10 @@ class FavoriteScreen extends StatelessWidget {
                               statusLabel: favorite.openingHours,
                               amenities: favorite.amenities,
                               imageUrl: favorite.imageUrl,
+                              imageCredit:
+                                  (favorite.image?.requiresAttribution ?? false)
+                                  ? favorite.image!.creditLabel
+                                  : null,
                               trailing: IconButton(
                                 splashRadius: 20,
                                 splashColor: AppColor.secondaryColor.withValues(

@@ -288,7 +288,7 @@ class _RamadanScreenState extends State<RamadanScreen> {
 
   Widget _timesCard() {
     if (!_timesLoaded) {
-      return const SeasonalCard(
+      return SeasonalCard(
         child: Center(
           child: CircularProgressIndicator(color: AppColor.primaryColor1),
         ),

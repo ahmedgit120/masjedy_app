@@ -331,11 +331,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       ),
       child: Column(
         children: [
-          const Icon(
-            Icons.location_off,
-            color: AppColor.textSecondary,
-            size: 40,
-          ),
+          Icon(Icons.location_off, color: AppColor.textSecondary, size: 40),
           SizedBox(height: 12.h),
           Text(
             title,
@@ -580,7 +576,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        iconTheme: const IconThemeData(color: AppColor.primaryColor1),
+        iconTheme: IconThemeData(color: AppColor.primaryColor1),
         title: Text(
           'calendar_and_month'.tr(),
           style: TextStyle(
@@ -1115,7 +1111,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColor.primaryColor1,
-                side: const BorderSide(color: AppColor.primaryColor1),
+                side: BorderSide(color: AppColor.primaryColor1),
                 minimumSize: const Size(48, 48),
               ),
               // Fallback zone: share (image/PDF) blocked, not
@@ -1185,7 +1181,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
   List<Widget> _monthSection() {
     if (!_contextLoaded) {
-      return const [
+      return [
         Padding(
           padding: EdgeInsets.symmetric(vertical: 40),
           child: Center(
@@ -1205,7 +1201,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           ),
           child: Column(
             children: [
-              const Icon(
+              Icon(
                 Icons.location_off_outlined,
                 color: AppColor.primaryColor1,
                 size: 36,
@@ -1343,7 +1339,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColor.primaryColor1,
-          side: const BorderSide(color: AppColor.primaryColor1),
+          side: BorderSide(color: AppColor.primaryColor1),
           minimumSize: const Size(48, 48),
         ),
         onPressed: snapshot.timezoneIsFallback

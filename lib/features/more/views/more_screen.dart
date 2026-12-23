@@ -47,7 +47,7 @@ class MoreScreen extends StatelessWidget {
           scrolledUnderElevation: 0,
         ),
         body: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: RadialGradient(
               center: Alignment(0, -0.3),
               radius: 1.2,
@@ -151,14 +151,14 @@ class _SectionCard extends StatelessWidget {
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String title;
-  final Color iconColor;
+  final Color? iconColor;
   final Widget trailing;
   final VoidCallback? onTap;
 
   const _SettingsRow({
     required this.icon,
     required this.title,
-    this.iconColor = AppColor.primaryColor1,
+    this.iconColor,
     required this.trailing,
     this.onTap,
   });
@@ -176,7 +176,11 @@ class _SettingsRow extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
           child: Row(
             children: [
-              Icon(icon, color: iconColor, size: 24.sp),
+              Icon(
+                icon,
+                color: iconColor ?? AppColor.primaryColor1,
+                size: 24.sp,
+              ),
               SizedBox(width: 16.w),
               Expanded(
                 child: Text(

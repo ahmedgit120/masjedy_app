@@ -24,6 +24,9 @@ class MosqueCard extends StatelessWidget {
       statusLabel: mosque.openingHours,
       amenities: mosque.amenities,
       imageUrl: mosque.imageUrl,
+      imageCredit: (mosque.image?.requiresAttribution ?? false)
+          ? mosque.image!.creditLabel
+          : null,
       imageProvider: imageProvider,
       onTap: onTap,
     );

@@ -71,9 +71,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
     // Count the first entry once for the completed state.
-    await tester.tap(
-      find.byKey(const ValueKey('adhkar-counter-button')).first,
-    );
+    await tester.tap(find.byKey(const ValueKey('adhkar-counter-button')).first);
     await tester.pump(const Duration(milliseconds: 300));
     await capture(tester, boundaryKey, 'masjedy-adhkar-counter-ar.png');
 

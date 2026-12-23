@@ -80,7 +80,7 @@ void main() {
             children: [
               Text(
                 arabic ? 'ودجت الشاشة الرئيسية' : 'Home-screen widgets',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColor.primaryColor1,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -99,14 +99,14 @@ void main() {
                       children: [
                         Text(
                           arabic ? 'الصلاة التالية' : 'Next prayer',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColor.textSecondary,
                             fontSize: 12,
                           ),
                         ),
                         Text(
                           HomeWidgetService.localizedName(next.name, lang),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColor.primaryColor1,
                             fontSize: 26,
                             fontWeight: FontWeight.bold,
@@ -114,14 +114,14 @@ void main() {
                         ),
                         Text(
                           fmt(nextAt, arabic: arabic),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColor.onSurface,
                             fontSize: 16,
                           ),
                         ),
                         Text(
                           countdown,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColor.secondaryColor,
                             fontSize: 18,
                           ),
@@ -135,7 +135,7 @@ void main() {
                       arabic
                           ? 'العدّاد يتحرك كل ثانية، والاسم والوقت يتحدثان مع كل إعادة جدولة.'
                           : 'Countdown ticks every second; name and time refresh on every reschedule.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColor.textSecondary,
                         fontSize: 13,
                       ),
@@ -153,7 +153,7 @@ void main() {
                   children: [
                     Text(
                       arabic ? 'مواقيت الصلاة' : 'Prayer times',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColor.primaryColor1,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -192,7 +192,7 @@ void main() {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Preview rendered from code — not a device screenshot.',
                 style: TextStyle(color: AppColor.textSecondary, fontSize: 11),
               ),

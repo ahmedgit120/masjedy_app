@@ -142,7 +142,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     }
     final dataset = _dataset;
     if (dataset == null) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(color: AppColor.primaryColor1),
       );
     }
@@ -216,11 +216,31 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   }
 
   Widget _collectionsRow(AdhkarDataset dataset) {
-    return Row(children: [
-      Expanded(child: _QuickCard(icon: Icons.favorite_outline, label: 'adhkar_loved_ones'.tr(), onTap: () => _openEntries('adhkar_loved_ones'.tr(), entriesOfChapters(dataset, kLovedOnesChapterIds)))),
-      SizedBox(width: 12.w),
-      Expanded(child: _QuickCard(icon: Icons.child_care_outlined, label: 'adhkar_kids'.tr(), onTap: () => _openEntries('adhkar_kids'.tr(), entriesOfChapters(dataset, kKidsChapterIds)))),
-    ]);
+    return Row(
+      children: [
+        Expanded(
+          child: _QuickCard(
+            icon: Icons.favorite_outline,
+            label: 'adhkar_loved_ones'.tr(),
+            onTap: () => _openEntries(
+              'adhkar_loved_ones'.tr(),
+              entriesOfChapters(dataset, kLovedOnesChapterIds),
+            ),
+          ),
+        ),
+        SizedBox(width: 12.w),
+        Expanded(
+          child: _QuickCard(
+            icon: Icons.child_care_outlined,
+            label: 'adhkar_kids'.tr(),
+            onTap: () => _openEntries(
+              'adhkar_kids'.tr(),
+              entriesOfChapters(dataset, kKidsChapterIds),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _searchField() {
@@ -234,7 +254,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         decoration: InputDecoration(
           hintText: 'adhkar_search_hint'.tr(),
           hintStyle: AppStyle.regular14,
-          prefixIcon: const Icon(Icons.search, color: AppColor.primaryColor1),
+          prefixIcon: Icon(Icons.search, color: AppColor.primaryColor1),
           suffixIcon: _query.isEmpty
               ? null
               : IconButton(

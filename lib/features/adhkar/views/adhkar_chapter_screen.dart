@@ -247,7 +247,7 @@ class AdhkarAttributionFooter extends StatelessWidget {
         children: [
           Text('adhkar_source'.tr(), style: AppStyle.semiBold14),
           SizedBox(height: 6.h),
-          const Text(
+          Text(
             kOpenDuaAttribution,
             textDirection: ui.TextDirection.ltr,
             style: TextStyle(
@@ -557,7 +557,7 @@ class _CounterRow extends StatelessWidget {
           button: true,
           label: 'adhkar_counter_reset'.tr(),
           child: IconButton(
-            icon: const Icon(Icons.refresh, color: AppColor.onSurfaceVariant),
+            icon: Icon(Icons.refresh, color: AppColor.onSurfaceVariant),
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: counter.count == 0 ? null : onReset,
           ),

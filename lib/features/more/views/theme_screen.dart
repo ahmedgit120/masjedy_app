@@ -59,22 +59,15 @@ class ThemeScreen extends StatelessWidget {
                           icon: Icons.dark_mode,
                           title: 'dark_mode'.tr(),
                           isSelected: state.isDark,
-                          onTap: () {
-                            if (!state.isDark) {
-                              context.read<ThemeCubit>().toggleTheme();
-                            }
-                          },
+                          onTap: () => context.read<ThemeCubit>().setDark(true),
                         ),
                         _ThemeDivider(),
-                        // Light theme is broken (hard-coded dark
-                        // palette) and disabled until a real light
-                        // palette exists; shown greyed, not tappable.
                         _ThemeOption(
                           icon: Icons.light_mode,
                           title: 'light_mode'.tr(),
-                          isSelected: false,
-                          enabled: false,
-                          onTap: () {},
+                          isSelected: !state.isDark,
+                          onTap: () =>
+                              context.read<ThemeCubit>().setDark(false),
                         ),
                       ],
                     ),
@@ -93,14 +86,12 @@ class _ThemeOption extends StatelessWidget {
   final IconData icon;
   final String title;
   final bool isSelected;
-  final bool enabled;
   final VoidCallback onTap;
 
   const _ThemeOption({
     required this.icon,
     required this.title,
     required this.isSelected,
-    this.enabled = true,
     required this.onTap,
   });
 
@@ -109,37 +100,34 @@ class _ThemeOption extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: enabled ? onTap : null,
+        onTap: onTap,
         child: Container(
           width: double.infinity,
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
           color: isSelected
               ? AppColor.primaryContainer.withValues(alpha: 0.3)
               : Colors.transparent,
-          child: Opacity(
-            opacity: enabled ? 1 : 0.4,
-            child: Row(
-              children: [
-                Icon(icon, color: AppColor.primaryColor1, size: 24.sp),
-                SizedBox(width: 16.w),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: AppStyle.medium16.copyWith(
-                      color: isSelected
-                          ? AppColor.primaryColor1
-                          : AppColor.onSurface,
-                    ),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColor.primaryColor1, size: 24.sp),
+              SizedBox(width: 16.w),
+              Expanded(
+                child: Text(
+                  title,
+                  style: AppStyle.medium16.copyWith(
+                    color: isSelected
+                        ? AppColor.primaryColor1
+                        : AppColor.onSurface,
                   ),
                 ),
-                if (isSelected)
-                  Icon(
-                    Icons.check_circle,
-                    color: AppColor.primaryColor1,
-                    size: 22.sp,
-                  ),
-              ],
-            ),
+              ),
+              if (isSelected)
+                Icon(
+                  Icons.check_circle,
+                  color: AppColor.primaryColor1,
+                  size: 22.sp,
+                ),
+            ],
           ),
         ),
       ),

@@ -12,7 +12,7 @@ class HomeSkeletonView extends StatelessWidget {
 
     return Skeletonizer(
       enabled: true,
-      effect: const ShimmerEffect(
+      effect: ShimmerEffect(
         baseColor: AppColor.surfaceContainerHigh,
         highlightColor: AppColor.surfaceBright,
         duration: Duration(milliseconds: 1200),
@@ -43,7 +43,7 @@ class HomeSkeletonView extends StatelessWidget {
                 child: Container(
                   width: circleSize,
                   height: circleSize,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: AppColor.darkCard,
                   ),

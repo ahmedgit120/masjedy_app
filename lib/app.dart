@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'core/constants/app_colors.dart';
 import 'core/cubit/location_permission_cubit.dart';
 import 'core/cubit/time_format_cubit.dart';
 import 'core/routing/app_router.dart';
@@ -49,7 +50,8 @@ class _AppContent extends StatelessWidget {
         BlocProvider(create: (_) => ThemeCubit()),
       ],
       child: BlocBuilder<ThemeCubit, ThemeState>(
-        builder: (context, _) {
+        builder: (context, state) {
+          AppColor.isDark = state.isDark;
           return ScreenUtilInit(
             designSize: const Size(390, 911),
             minTextAdapt: true,
@@ -59,12 +61,9 @@ class _AppContent extends StatelessWidget {
                 debugShowCheckedModeBanner: false,
                 onGenerateRoute: appRouter.generateRoute,
                 initialRoute: initialRoute,
-                // Dark-only until a real light palette exists (see
-                // ThemeCubit): never hand MaterialApp the broken
-                // light theme, even if state somehow flips.
-                theme: AppTheme.darkTheme,
+                theme: AppTheme.lightTheme,
                 darkTheme: AppTheme.darkTheme,
-                themeMode: ThemeMode.dark,
+                themeMode: state.themeMode,
                 locale: context.locale,
                 supportedLocales: context.supportedLocales,
                 localizationsDelegates: context.localizationDelegates,

@@ -18,7 +18,9 @@ void main() {
     azharPhoto = await pinnedFakePhoto(0);
   });
 
-  testWidgets('info glyph is decorative and opens no popup', (tester) async {
+  testWidgets('photo credit is visible with author and licence', (
+    tester,
+  ) async {
     const detail = MosqueDetailModel(
       id: 'osm:way/1',
       name: 'الجامع الأزهر',
@@ -69,19 +71,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(
-      find.byIcon(Icons.info_outline_rounded),
-      warnIfMissed: false,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(
-      find.ancestor(
-        of: find.byIcon(Icons.info_outline_rounded),
-        matching: find.byType(AbsorbPointer),
-      ),
-      findsWidgets,
-    );
+    expect(find.textContaining('David Stanley'), findsOneWidget);
+    expect(find.textContaining('CC BY 2.0'), findsOneWidget);
+    expect(find.textContaining('Wikimedia Commons'), findsOneWidget);
   });
 }

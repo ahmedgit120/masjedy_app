@@ -524,10 +524,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         currentPrayerName: currentPrayer,
       ),
     );
-    AppLogger.cubitEmit(
-      'HomeCubit',
-      'HomeLoaded',
-    );
+    AppLogger.cubitEmit('HomeCubit', 'HomeLoaded');
 
     final epoch = DataEpoch.current;
     // Fallback zone: display only. Never replace the notification
@@ -927,10 +924,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         ianaTimezone: prayerTimes.ianaTimezone,
         epoch: startEpoch,
       );
-      AppLogger.notifSchedule(
-        'AllPrayers',
-        count: prayerDays.length * 6,
-      );
+      AppLogger.notifSchedule('AllPrayers', count: prayerDays.length * 6);
     } catch (e, st) {
       if (superseded()) return; // stale preparation; newer intent owns it
       AppLogger.exception(
