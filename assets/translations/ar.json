@@ -339,5 +339,10 @@
   "mushaf_tap_hint": "اضغط على الآية لتحديدها كآخر ما قرأت، واستخدم زر العلامة لحفظها.",
   "mushaf_previous_surah": "السورة السابقة",
   "mushaf_next_surah": "السورة التالية",
-  "mushaf_load_error": "تعذّر تحميل المصحف. أعد تشغيل التطبيق."
+  "mushaf_load_error": "تعذّر تحميل المصحف. أعد تشغيل التطبيق.",
+  "recitation_title": "التلاوة",
+  "recitation_coming_soon": "قريبًا",
+  "recitation_disabled_note": "الاستماع وتنزيل السورة غير متاحين بعد. لن نضيف صوت التلاوة إلا من مصدر بترخيص واضح مع نسبة الصوت إلى قارئه. لا يوجد صوت مضمّن أو منزّل في هذا الإصدار.",
+  "recitation_play_surah": "تشغيل سورة {number}",
+  "recitation_download": "تنزيل"
 }

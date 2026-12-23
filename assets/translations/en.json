@@ -339,5 +339,10 @@
   "mushaf_tap_hint": "Tap a verse to mark it as last read; use the bookmark button to save it.",
   "mushaf_previous_surah": "Previous surah",
   "mushaf_next_surah": "Next surah",
-  "mushaf_load_error": "Could not load the Mushaf. Please restart the app."
+  "mushaf_load_error": "Could not load the Mushaf. Please restart the app.",
+  "recitation_title": "Recitation",
+  "recitation_coming_soon": "Coming soon",
+  "recitation_disabled_note": "Listening and per-surah download are not available yet. We will only add recitation audio from a source with a clear license, credited to its reciter. No audio is bundled or downloaded in this version.",
+  "recitation_play_surah": "Play surah {number}",
+  "recitation_download": "Download"
 }

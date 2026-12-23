@@ -10,13 +10,15 @@ import '../../../core/constants/app_style.dart';
 import '../../seasonal/kahf_repository.dart' show kTanzilAttribution;
 import '../../seasonal/views/seasonal_widgets.dart';
 import '../mushaf_repository.dart';
+import '../recitation/recitation_disabled_card.dart';
 
 /// Surah reader (Phase 6): verbatim Tanzil Uthmani v1.1 text
 /// (CC BY 3.0), fully offline. Verse numbers are UI chrome beside
 /// the text, never inserted into it. Tapping a verse marks it
 /// last-read (and advances khatmah progress); the bookmark button
 /// toggles a bookmark. Font scale persists on-device only.
-/// No audio in this phase (Phase 7).
+/// Phase 7: recitation audio is present only as a disabled card
+/// (licensing gate closed; see recitation/recitation_gate.dart).
 class MushafReaderScreen extends StatefulWidget {
   const MushafReaderScreen({
     super.key,
@@ -186,6 +188,7 @@ class _MushafReaderScreenState extends State<MushafReaderScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _header(),
+          RecitationDisabledCard(surah: widget.surah),
           for (final verse in verses) _verseCard(verse),
           _prevNext(),
           _attribution(),
