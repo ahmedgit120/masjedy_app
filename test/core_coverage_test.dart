@@ -190,20 +190,25 @@ void main() {
       await emitted;
     });
 
-    test('theme toggle flips and persists', () async {
-      SharedPreferences.setMockInitialValues({});
+    test('light theme disabled: toggle stays dark, stored light '
+        'preference is migrated to dark', () async {
+      // A user who enabled the (broken) light theme before it was
+      // disabled must land back on dark, persisted.
+      SharedPreferences.setMockInitialValues({'theme_mode': false});
       final cubit = ThemeCubit();
       addTearDown(cubit.close);
       await Future<void>.delayed(Duration.zero); // let _load settle
-      final before = cubit.state.isDark;
+      await Future<void>.delayed(Duration.zero);
+      expect(cubit.state.isDark, isTrue);
+      expect(cubit.state.themeMode, ThemeMode.dark);
+      var prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('theme_mode'), isTrue);
+      // Toggling cannot enable light mode.
       await cubit.toggleTheme();
-      expect(cubit.state.isDark, isNot(before));
-      expect(
-        cubit.state.themeMode,
-        cubit.state.isDark ? ThemeMode.dark : ThemeMode.light,
-      );
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('theme_mode'), cubit.state.isDark);
+      expect(cubit.state.isDark, isTrue);
+      expect(cubit.state.themeMode, ThemeMode.dark);
+      prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('theme_mode'), isTrue);
     });
   });
 

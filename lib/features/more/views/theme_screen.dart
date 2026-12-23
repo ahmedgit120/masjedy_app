@@ -19,7 +19,11 @@ class ThemeScreen extends StatelessWidget {
         backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: AppColor.primaryColor1, size: 20.sp),
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColor.primaryColor1,
+            size: 20.sp,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -43,7 +47,9 @@ class ThemeScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColor.surfaceContainer,
                     borderRadius: BorderRadius.circular(12.r),
-                    border: Border.all(color: AppColor.outlineVariant.withValues(alpha: 0.15)),
+                    border: Border.all(
+                      color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                    ),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12.r),
@@ -54,17 +60,21 @@ class ThemeScreen extends StatelessWidget {
                           title: 'dark_mode'.tr(),
                           isSelected: state.isDark,
                           onTap: () {
-                            if (!state.isDark) context.read<ThemeCubit>().toggleTheme();
+                            if (!state.isDark) {
+                              context.read<ThemeCubit>().toggleTheme();
+                            }
                           },
                         ),
                         _ThemeDivider(),
+                        // Light theme is broken (hard-coded dark
+                        // palette) and disabled until a real light
+                        // palette exists; shown greyed, not tappable.
                         _ThemeOption(
                           icon: Icons.light_mode,
                           title: 'light_mode'.tr(),
-                          isSelected: !state.isDark,
-                          onTap: () {
-                            if (state.isDark) context.read<ThemeCubit>().toggleTheme();
-                          },
+                          isSelected: false,
+                          enabled: false,
+                          onTap: () {},
                         ),
                       ],
                     ),
@@ -83,12 +93,14 @@ class _ThemeOption extends StatelessWidget {
   final IconData icon;
   final String title;
   final bool isSelected;
+  final bool enabled;
   final VoidCallback onTap;
 
   const _ThemeOption({
     required this.icon,
     required this.title,
     required this.isSelected,
+    this.enabled = true,
     required this.onTap,
   });
 
@@ -97,22 +109,37 @@ class _ThemeOption extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap,
+        onTap: enabled ? onTap : null,
         child: Container(
           width: double.infinity,
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-          color: isSelected ? AppColor.primaryContainer.withValues(alpha: 0.3) : Colors.transparent,
-          child: Row(
-            children: [
-              Icon(icon, color: AppColor.primaryColor1, size: 24.sp),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Text(title, style: AppStyle.medium16.copyWith(
-                  color: isSelected ? AppColor.primaryColor1 : AppColor.onSurface,
-                )),
-              ),
-              if (isSelected) Icon(Icons.check_circle, color: AppColor.primaryColor1, size: 22.sp),
-            ],
+          color: isSelected
+              ? AppColor.primaryContainer.withValues(alpha: 0.3)
+              : Colors.transparent,
+          child: Opacity(
+            opacity: enabled ? 1 : 0.4,
+            child: Row(
+              children: [
+                Icon(icon, color: AppColor.primaryColor1, size: 24.sp),
+                SizedBox(width: 16.w),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppStyle.medium16.copyWith(
+                      color: isSelected
+                          ? AppColor.primaryColor1
+                          : AppColor.onSurface,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Icon(
+                    Icons.check_circle,
+                    color: AppColor.primaryColor1,
+                    size: 22.sp,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -125,7 +152,10 @@ class _ThemeDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w),
-      child: Container(height: 1, color: AppColor.outlineVariant.withValues(alpha: 0.15)),
+      child: Container(
+        height: 1,
+        color: AppColor.outlineVariant.withValues(alpha: 0.15),
+      ),
     );
   }
 }

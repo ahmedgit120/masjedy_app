@@ -12,6 +12,11 @@ import 'package:mosques_app/features/more/viewmodels/azan_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/azan_state.dart';
 import 'package:mosques_app/features/home/view/cubit/home_cubit.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
+import 'package:mosques_app/features/bottom_nav/viewmodels/bottom_nav_cubit.dart';
+import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
+import 'package:mosques_app/features/more/viewmodels/theme_cubit.dart';
+import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
+import 'package:mosques_app/features/more/views/widgets/delete_progress_dialog.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -392,7 +397,7 @@ class _LocationRowState extends State<_LocationRow> {
           ).pushNamed(Routes.changeLocation);
           if (changed == true && mounted) {
             _load();
-            homeCubit.refreshAfterManualLocationChange();
+            homeCubit.refreshAfterLocationChange();
           }
         },
         splashColor: AppColor.surfaceContainerHigh.withValues(alpha: 0.3),
@@ -533,21 +538,8 @@ class _HelpInfoGroup extends StatelessWidget {
               onTap: () => _confirmDeleteMyData(context),
             ),
             _DividerLine(),
-            _SettingsRow(
-              icon: Icons.description_outlined,
-              title: 'open_source_licenses'.tr(),
-              iconColor: AppColor.accentTeal,
-              trailing: Icon(
-                Icons.chevron_right,
-                color: AppColor.outlineVariant,
-                size: 20.sp,
-              ),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: 'app_title'.tr(),
-              ),
-            ),
-            _DividerLine(),
+            // No licenses row here by design: Open Source
+            // Licenses lives inside About only (Ahmed, 2026-12-22).
             _SettingsRow(
               icon: Icons.policy_outlined,
               title: 'privacy_policy'.tr(),
@@ -693,7 +685,23 @@ class _AzanSwitch extends StatelessWidget {
   }
 }
 
+/// Guards the whole delete flow (confirm dialog + wipe): a second
+/// tap while either is open must not stack a second confirm/progress
+/// dialog or reset cubits twice. The service additionally shares
+/// one in-flight wipe between concurrent callers.
+bool _deleteFlowInProgress = false;
+
 Future<void> _confirmDeleteMyData(BuildContext context) async {
+  if (_deleteFlowInProgress) return;
+  _deleteFlowInProgress = true;
+  try {
+    await _deleteMyDataFlow(context);
+  } finally {
+    _deleteFlowInProgress = false;
+  }
+}
+
+Future<void> _deleteMyDataFlow(BuildContext context) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -713,9 +721,66 @@ Future<void> _confirmDeleteMyData(BuildContext context) async {
     ),
   );
   if (confirmed != true || !context.mounted) return;
-  await DeleteMyDataService.deleteAll();
+  // Capture live cubits before any await: after the wipe they are
+  // reset to first-run state so no loaded times, mosque list,
+  // favorites or settings survive in memory.
+  final homeCubit = context.read<HomeCubit>();
+  final mosqueCubit = context.read<MosqueSearchCubit>();
+  final favoriteCubit = context.read<FavoriteCubit>();
+  final bottomNavCubit = context.read<BottomNavCubit>();
+  final azanCubit = context.read<AzanCubit>();
+  final themeCubit = context.read<ThemeCubit>();
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final messenger = ScaffoldMessenger.of(context);
+
+  // Block the UI for the whole wipe and reset live cubits BEFORE
+  // deleting: no tap or in-flight screen can write data back
+  // mid-delete, and no loaded place/settings stay on screen while
+  // the wipe runs. The dialog is not dismissible (barrier, Android
+  // back and gestures are all blocked; see DeleteProgressDialog).
+  // The route itself is captured so closing it pops THIS dialog,
+  // never whatever route happens to be on top afterwards.
+  final progressRoute = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const DeleteProgressDialog(),
+  );
+  navigator.push(progressRoute);
+  homeCubit.resetForDelete();
+  mosqueCubit.resetForDelete();
+  bottomNavCubit.resetForDelete();
+  azanCubit.resetForDelete();
+  themeCubit.resetForDelete();
+  try {
+    await favoriteCubit.resetForDelete();
+  } catch (_) {
+    // A reset failure must not strand the progress dialog or stop
+    // the wipe itself.
+  }
+
+  final result = await DeleteMyDataService.deleteAll();
+
+  // Close exactly the progress dialog route: pop it if it is
+  // current, remove it if something was pushed above it, and do
+  // nothing if it is already gone. Never a blind navigator.pop().
+  if (progressRoute.isCurrent) {
+    navigator.pop();
+  } else if (progressRoute.isActive) {
+    navigator.removeRoute(progressRoute);
+  }
   if (!context.mounted) return;
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text('delete_my_data_done'.tr())));
+  if (result.preferencesCleared) {
+    // Back to first-run: onboarding, with the whole stack cleared
+    // (any calendar/month screen holding a snapshot is gone too).
+    navigator.pushNamedAndRemoveUntil(Routes.onboarding, (_) => false);
+  }
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        result.isComplete
+            ? 'delete_my_data_done'.tr()
+            : 'delete_my_data_partial'.tr(),
+      ),
+    ),
+  );
 }

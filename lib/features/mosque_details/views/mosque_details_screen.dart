@@ -16,19 +16,16 @@ class MosqueDetailsScreen extends StatelessWidget {
   final String mosqueId;
   final MosqueModel? preview;
 
-  const MosqueDetailsScreen({
-    super.key,
-    required this.mosqueId,
-    this.preview,
-  });
+  const MosqueDetailsScreen({super.key, required this.mosqueId, this.preview});
 
   @override
   Widget build(BuildContext context) {
     // BlocProvider creates and owns the cubit: it is closed when
     // this route is popped, so each details visit leaks nothing.
     return BlocProvider(
-      create: (_) => MosqueDetailsCubit(MosqueDetailsRepo())
-        ..loadMosqueDetails(mosqueId, preview: preview),
+      create: (_) =>
+          MosqueDetailsCubit(MosqueDetailsRepo())
+            ..loadMosqueDetails(mosqueId, preview: preview),
       child: const _MosqueDetailsView(),
     );
   }

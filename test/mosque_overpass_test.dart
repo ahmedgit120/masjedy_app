@@ -16,15 +16,14 @@ Map<String, dynamic> element({
   double? lng,
   Map<String, dynamic>? center,
   required Map<String, dynamic> tags,
-}) =>
-    {
-      'type': type,
-      'id': id,
-      'lat': ?lat,
-      'lon': ?lng,
-      'center': ?center,
-      'tags': tags,
-    };
+}) => {
+  'type': type,
+  'id': id,
+  'lat': ?lat,
+  'lon': ?lng,
+  'center': ?center,
+  'tags': tags,
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -153,8 +152,9 @@ void main() {
       final repo = MosqueSearchRepo(
         fetcher: (uri, {headers = const {}, body}) async {
           final decoded = Uri.decodeQueryComponent(body ?? '');
-          final radius =
-              int.parse(RegExp(r'around:(\d+)').firstMatch(decoded)![1]!);
+          final radius = int.parse(
+            RegExp(r'around:(\d+)').firstMatch(decoded)![1]!,
+          );
           radii.add(radius);
           expect(headers['User-Agent'], contains('Masjedy'));
           if (radius < 5000) {
@@ -241,53 +241,55 @@ void main() {
   group('cache', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    test('valid for same place and day, invalid after travel or expiry',
-        () async {
-      final repo = MosqueSearchRepo(
-        fetcher: (uri, {headers = const {}, body}) async => const {},
-        imageService: WikimediaImageService(
+    test(
+      'valid for same place and day, invalid after travel or expiry',
+      () async {
+        final repo = MosqueSearchRepo(
           fetcher: (uri, {headers = const {}, body}) async => const {},
-          useCache: false,
-        ),
-      );
-      final now = DateTime(2026, 12, 21, 12);
-      await repo.saveCache(
-        lat: 30.0444,
-        lng: 31.2357,
-        now: now,
-        mosques: const [
-          MosqueModel(
-            id: 'osm:node/1',
-            name: 'مسجد النور',
-            address: 'Cairo',
-            distanceMeters: 10,
-            lat: 30.0445,
-            lng: 31.2358,
+          imageService: WikimediaImageService(
+            fetcher: (uri, {headers = const {}, body}) async => const {},
+            useCache: false,
           ),
-        ],
-      );
-      final hit = await repo.loadCache(
-        lat: 30.0450,
-        lng: 31.2360,
-        now: now.add(const Duration(hours: 2)),
-      );
-      expect(hit, isNotNull);
-      expect(hit!.single.name, 'مسجد النور');
-      expect(
-        await repo.loadCache(lat: 25.2048, lng: 55.2708, now: now),
-        isNull,
-        reason: 'travelled to Dubai: cache must not apply',
-      );
-      expect(
-        await repo.loadCache(
+        );
+        final now = DateTime(2026, 12, 21, 12);
+        await repo.saveCache(
           lat: 30.0444,
           lng: 31.2357,
-          now: now.add(const Duration(days: 2)),
-        ),
-        isNull,
-        reason: 'expired cache',
-      );
-    });
+          now: now,
+          mosques: const [
+            MosqueModel(
+              id: 'osm:node/1',
+              name: 'مسجد النور',
+              address: 'Cairo',
+              distanceMeters: 10,
+              lat: 30.0445,
+              lng: 31.2358,
+            ),
+          ],
+        );
+        final hit = await repo.loadCache(
+          lat: 30.0450,
+          lng: 31.2360,
+          now: now.add(const Duration(hours: 2)),
+        );
+        expect(hit, isNotNull);
+        expect(hit!.single.name, 'مسجد النور');
+        expect(
+          await repo.loadCache(lat: 25.2048, lng: 55.2708, now: now),
+          isNull,
+          reason: 'travelled to Dubai: cache must not apply',
+        );
+        expect(
+          await repo.loadCache(
+            lat: 30.0444,
+            lng: 31.2357,
+            now: now.add(const Duration(days: 2)),
+          ),
+          isNull,
+          reason: 'expired cache',
+        );
+      },
+    );
   });
 
   group('Wikimedia enrichment', () {
@@ -305,31 +307,30 @@ void main() {
       required String title,
       required double lat,
       required double lng,
-    }) =>
-        {
-          'query': {
-            'pages': {
-              '1': {
-                'title': title,
-                'coordinates': [
-                  {'lat': lat, 'lon': lng},
-                ],
-                'imageinfo': [
-                  {
-                    'thumburl': 'https://upload.wikimedia.org/thumb.jpg',
-                    'url': 'https://upload.wikimedia.org/full.jpg',
-                    'descriptionurl':
-                        'https://commons.wikimedia.org/wiki/File:X.jpg',
-                    'extmetadata': {
-                      'Artist': {'value': '<a href="#">Jane Doe</a>'},
-                      'LicenseShortName': {'value': 'CC BY-SA 4.0'},
-                    },
-                  },
-                ],
+    }) => {
+      'query': {
+        'pages': {
+          '1': {
+            'title': title,
+            'coordinates': [
+              {'lat': lat, 'lon': lng},
+            ],
+            'imageinfo': [
+              {
+                'thumburl': 'https://upload.wikimedia.org/thumb.jpg',
+                'url': 'https://upload.wikimedia.org/full.jpg',
+                'descriptionurl':
+                    'https://commons.wikimedia.org/wiki/File:X.jpg',
+                'extmetadata': {
+                  'Artist': {'value': '<a href="#">Jane Doe</a>'},
+                  'LicenseShortName': {'value': 'CC BY-SA 4.0'},
+                },
               },
-            },
+            ],
           },
-        };
+        },
+      },
+    };
 
     test('matches by name + distance and carries attribution', () async {
       final service = WikimediaImageService(
@@ -442,18 +443,25 @@ void main() {
   group('photo credit visibility', () {
     test('CC BY requires attribution, PD/CC0 do not', () {
       expect(
-        const MosqueImage(url: 'u', attribution: 'A', license: 'CC BY 2.0')
-            .requiresAttribution,
+        const MosqueImage(
+          url: 'u',
+          attribution: 'A',
+          license: 'CC BY 2.0',
+        ).requiresAttribution,
         isTrue,
       );
       expect(
-        const MosqueImage(url: 'u', license: 'CC BY-SA 4.0')
-            .requiresAttribution,
+        const MosqueImage(
+          url: 'u',
+          license: 'CC BY-SA 4.0',
+        ).requiresAttribution,
         isTrue,
       );
       expect(
-        const MosqueImage(url: 'u', license: 'Public domain')
-            .requiresAttribution,
+        const MosqueImage(
+          url: 'u',
+          license: 'Public domain',
+        ).requiresAttribution,
         isFalse,
       );
       expect(
@@ -466,13 +474,19 @@ void main() {
   group('unified details data', () {
     test('address completed from addr tags', () {
       final m = MosqueModel.fromOverpassElement(
-        element(type: 'node', id: 9, lat: 30.0, lng: 31.0, tags: {
-          'name': 'مسجد',
-          'addr:street': 'شارع التحرير',
-          'addr:housenumber': '12',
-          'addr:district': 'الدقي',
-          'addr:city': 'الجيزة',
-        }),
+        element(
+          type: 'node',
+          id: 9,
+          lat: 30.0,
+          lng: 31.0,
+          tags: {
+            'name': 'مسجد',
+            'addr:street': 'شارع التحرير',
+            'addr:housenumber': '12',
+            'addr:district': 'الدقي',
+            'addr:city': 'الجيزة',
+          },
+        ),
         userLat: 30.0,
         userLng: 31.0,
       );

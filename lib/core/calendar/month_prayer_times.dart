@@ -22,6 +22,7 @@ class PrayerLocationSnapshot {
   final String? countryNameEn;
   final String? countryNameAr;
   final bool isManual;
+  final bool timezoneIsFallback;
   final PrayerSettings settings;
 
   const PrayerLocationSnapshot({
@@ -34,6 +35,7 @@ class PrayerLocationSnapshot {
     this.countryNameEn,
     this.countryNameAr,
     this.isManual = false,
+    this.timezoneIsFallback = false,
     this.settings = const PrayerSettings(),
   });
 
@@ -42,12 +44,15 @@ class PrayerLocationSnapshot {
   /// the table must be rebuilt instead of silently going stale.
   String get contextKey =>
       '${latitude.toStringAsFixed(4)},${longitude.toStringAsFixed(4)}'
-      '|$countryCode|$ianaTimezone|${settings.cacheKeyFragment}';
+      '|$countryCode|$ianaTimezone|${settings.cacheKeyFragment}'
+      '|fallback=$timezoneIsFallback';
 
   String? cityLabel({required bool arabic}) {
     // Names belong to a manually picked city only; a GPS snapshot
-    // must never label/share a stale manual name.
-    if (!isManual) return null;
+    // must never label/share a stale manual name. A fallback-zone
+    // snapshot must never pair the city name with that zone either:
+    // the snapshot does not prove the zone is the city's own.
+    if (!isManual || timezoneIsFallback) return null;
     final city = arabic ? (cityNameAr ?? cityNameEn) : cityNameEn;
     final country = arabic ? (countryNameAr ?? countryNameEn) : countryNameEn;
     if (city != null && country != null) {
@@ -87,10 +92,16 @@ class MonthPrayerTable {
   final String methodName;
   final String contextKey;
 
+  /// True when the snapshot's zone is a fallback, not resolved
+  /// from the place's coordinates: UI must label the table and
+  /// must not share/export it as the place's times.
+  final bool timezoneIsFallback;
+
   const MonthPrayerTable({
     required this.days,
     required this.methodName,
     required this.contextKey,
+    this.timezoneIsFallback = false,
   });
 }
 
@@ -162,6 +173,7 @@ class MonthPrayerTimesService {
       days: days,
       methodName: methodName,
       contextKey: snapshot.contextKey,
+      timezoneIsFallback: snapshot.timezoneIsFallback,
     );
   }
 }

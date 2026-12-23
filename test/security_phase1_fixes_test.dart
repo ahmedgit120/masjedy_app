@@ -20,7 +20,7 @@ import 'package:mosques_app/features/calendar/views/widgets/share_card.dart';
 import 'package:mosques_app/features/favorite/repo/favorite_repo.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 
 class _FakeGateway implements LocationPermissionGateway {
   _FakeGateway({
@@ -152,7 +152,9 @@ void main() {
       await prefs.setString('cached_city_name', 'Cairo');
 
       await DeleteMyDataService.deleteAll(
-        cancelNotifications: () async {},
+        cancelNotifications: () async => true,
+        cancelBackgroundTasks: () async => true,
+        clearImageCache: () async {},
         shareTempRoot: temp,
         shareCacheRoot: cache,
       );
@@ -354,7 +356,7 @@ void main() {
       );
       expect(result.gate, CalendarLocationGate.permissionDenied);
       expect(result.snapshot, isNull);
-      expect(gateway.requestCount, 1); // re-asked, like home
+      expect(gateway.requestCount, 0); // opening calendar never prompts
     });
 
     test('GPS permanently denied / service disabled gates', () async {

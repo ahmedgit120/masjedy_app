@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:dartz/dartz.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mosques_app/core/errors/failures.dart';
 import 'package:mosques_app/core/services/adhan_prayer_service.dart';
+import 'package:mosques_app/core/services/background_reschedule_service.dart';
+import 'package:mosques_app/core/services/data_epoch.dart';
 import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/prayer_api_service.dart';
 import 'package:mosques_app/core/services/prayer_cache_service.dart';
@@ -58,11 +61,20 @@ class HomeRepository {
   final CountryGeocoder _geocoder;
   final Duration _geocodeTimeout;
 
-  /// Negative geocode cache: rounded coordinates -> retry-after.
-  /// A place whose country cannot be resolved must not pay a slow
-  /// reverse-geocode on every load/resume.
-  final Map<String, DateTime> _geocodeNegativeCache = {};
-  static const Duration geocodeNegativeCacheTtl = Duration(hours: 1);
+  /// Negative geocode caching lives in LocationUtils (shared with
+  /// the calendar/background under one anchor policy).
+  static const Duration geocodeNegativeCacheTtl =
+      LocationUtils.geocodeNegativeCacheTtl;
+
+  /// Delete-my-data: drop every in-memory trace (verification
+  /// dedup/throttle, negative geocode cache). In-flight verifications
+  /// are additionally epoch-guarded and will not save or emit.
+  void reset() {
+    _verificationsInFlight.clear();
+    _lastVerification.clear();
+    _latestVerificationKey = null;
+    LocationUtils.resetCaches();
+  }
 
   /// A manually picked city must match the cache this closely;
   /// the general 25 km cache radius would otherwise swallow a
@@ -105,12 +117,16 @@ class HomeRepository {
     AladhanPrayerTimesModel api, {
     required PrayerSettings settings,
   }) {
+    // A fallback-zone local model must never be API-corrected into
+    // a (seemingly) verified one, cached, or rescheduled.
+    if (local.timezoneIsFallback) return null;
     final sameDay =
         local.date.year == api.date.year &&
         local.date.month == api.date.month &&
         local.date.day == api.date.day;
     if (!sameDay ||
-        local.ianaTimezone != api.ianaTimezone ||
+        TimezoneResolver.canonicalZoneName(local.ianaTimezone) !=
+            TimezoneResolver.canonicalZoneName(api.ianaTimezone) ||
         local.methodId != api.methodId ||
         local.settingsKey != api.settingsKey ||
         local.settingsKey != settings.cacheKeyFragment ||
@@ -147,8 +163,9 @@ class HomeRepository {
       methodName: api.methodName,
       methodId: api.methodId,
       settingsKey: api.settingsKey,
-      ianaTimezone: api.ianaTimezone,
+      ianaTimezone: TimezoneResolver.canonicalZoneName(api.ianaTimezone),
       source: api.source,
+      timezoneIsFallback: local.timezoneIsFallback,
     );
     final identical =
         corrected.fajr == local.fajr &&
@@ -189,6 +206,7 @@ class HomeRepository {
         position.latitude,
         position.longitude,
         altitude: position.altitude,
+        manual: false,
       );
     } catch (e, st) {
       AppLogger.exception(
@@ -211,6 +229,11 @@ class HomeRepository {
     /// when they belong to (essentially) that exact place, not merely
     /// somewhere within the general 25 km cache radius.
     bool requireExactLocation = false,
+
+    /// Explicit source of these coordinates: true only for a
+    /// user-picked city, false for a GPS/explicit fix. Threaded to
+    /// every cache/location save so mode is never guessed.
+    bool manual = false,
   }) => _calculatePrayerTime(
     latitude,
     longitude,
@@ -222,37 +245,30 @@ class HomeRepository {
         : countryCode,
     timezoneOverride: ianaTimezone,
     requireExactLocation: requireExactLocation,
+    manual: manual,
   );
 
   Future<String> _resolveCountryCode(
     double latitude,
     double longitude,
-    String? override,
-  ) async {
+    String? override, {
+    int? epoch,
+  }) async {
     if (override != null && override.isNotEmpty) {
       return override.toUpperCase();
     }
-    final key =
-        '${latitude.toStringAsFixed(2)},${longitude.toStringAsFixed(2)}';
-    final retryAfter = _geocodeNegativeCache[key];
-    if (retryAfter != null && _clock().isBefore(retryAfter)) return '';
-    try {
-      // Bounded wait: reverse geocoding must never hold up the local
-      // calculation for long; unknown country falls back to MWL.
-      final code = await _geocoder(
-        latitude,
-        longitude,
-      ).timeout(_geocodeTimeout);
-      if (code.isEmpty) {
-        _geocodeNegativeCache[key] = _clock().add(geocodeNegativeCacheTtl);
-      } else {
-        _geocodeNegativeCache.remove(key);
-      }
-      return code.toUpperCase();
-    } catch (_) {
-      _geocodeNegativeCache[key] = _clock().add(geocodeNegativeCacheTtl);
-      return '';
-    }
+    // Unified anchor policy, shared with calendar + background:
+    // same-place anchor reuses, a moved fix re-geocodes (bounded,
+    // negative-cached), travel + failure yields '' — never the
+    // previous country's method, never a pinned ''.
+    return LocationUtils.resolveCountryForFix(
+      latitude,
+      longitude,
+      geocoder: _geocoder,
+      timeout: _geocodeTimeout,
+      clock: _clock,
+      epoch: epoch,
+    );
   }
 
   Future<Either<Failure, AladhanPrayerTimesModel>> _calculatePrayerTime(
@@ -264,12 +280,50 @@ class HomeRepository {
     String? timezoneOverride,
     bool useCache = true,
     bool requireExactLocation = false,
+    required bool manual,
   }) async {
+    // Captured before any await: writes below (country, cache,
+    // location) must not land after a delete that started mid-load.
+    final startEpoch = DataEpoch.current;
     try {
       final settings = await PrayerSettingsService.load();
-      final ianaTimezone =
-          timezoneOverride ??
-          TimezoneResolver.fromCoordinates(latitude, longitude);
+      final prefs = await SharedPreferences.getInstance();
+      // Manual city: only a zone anchored to that same city may be
+      // reused as fallback; the global stored zone may belong to a
+      // previous GPS place or a different picked city.
+      final anchoredPreviousZone = TimezoneResolver.anchoredPreviousCachedZone(
+        storedZone: prefs.getString(TimezoneResolver.ianaTimezonePrefsKey),
+        storedLatitude: prefs.getDouble(BackgroundRescheduleService.prefsLat),
+        storedLongitude: prefs.getDouble(BackgroundRescheduleService.prefsLng),
+        storedIsManual:
+            prefs.getBool(BackgroundRescheduleService.prefsLocationManual) ??
+            false,
+        latitude: latitude,
+        longitude: longitude,
+        isManual: manual,
+      );
+      final resolution = timezoneOverride != null
+          ? null
+          : TimezoneResolver.resolve(
+              latitude: latitude,
+              longitude: longitude,
+              previousCachedZone: anchoredPreviousZone,
+              isManual: manual,
+            );
+      // Manual failure with no anchored zone is an error, never
+      // UTC (or any unrelated zone) times under the city's name.
+      if (manual &&
+          resolution != null &&
+          resolution.isFallback &&
+          resolution.source != TimezoneResolutionSource.previousCached) {
+        return Left(
+          ServerFailure('Manual city timezone could not be resolved', 422),
+        );
+      }
+      final ianaTimezone = timezoneOverride != null
+          ? TimezoneResolver.canonicalZoneName(timezoneOverride)
+          : resolution!.zone;
+      final timezoneIsFallback = resolution?.isFallback ?? false;
       final effectiveDate = date ?? TimezoneResolver.todayAt(ianaTimezone);
       final isToday = TimezoneResolver.isSameCalendarDay(
         effectiveDate,
@@ -280,10 +334,11 @@ class HomeRepository {
       // for today/settings/timezone at (essentially) this exact place
       // already carries its country/method, so a slow reverse
       // geocode must not block showing it.
-      if (useCache && isToday) {
+      if (useCache && isToday && !timezoneIsFallback) {
         final raw = await PrayerCacheService.loadCachedPrayerTimes();
         if (raw != null &&
-            raw.ianaTimezone == ianaTimezone &&
+            TimezoneResolver.canonicalZoneName(raw.ianaTimezone) ==
+                ianaTimezone &&
             raw.settingsKey == settings.cacheKeyFragment &&
             raw.date.year == effectiveDate.year &&
             raw.date.month == effectiveDate.month &&
@@ -299,6 +354,7 @@ class HomeRepository {
             raw,
             countryCode: raw.countryCode,
             settings: settings,
+            manual: manual,
           );
           return Right(raw);
         }
@@ -308,13 +364,17 @@ class HomeRepository {
         latitude,
         longitude,
         countryOverride,
+        epoch: startEpoch,
       );
       final option = PrayerMethodMapper.resolve(countryCode, settings);
 
       // 1) Valid cache for today, checked against the current request.
       // For a manually picked city the 25 km radius is too loose: a
       // nearby-but-different city must recalculate, not reuse.
-      if (useCache && isToday) {
+      // Fallback resolution must not return the cached (non-fallback)
+      // model either: that would silently un-flag fallback times and
+      // trigger API verification / cache save / rescheduling below.
+      if (useCache && isToday && !timezoneIsFallback) {
         var cached = await PrayerCacheService.loadValidCachedPrayerTimes(
           latitude: latitude,
           longitude: longitude,
@@ -339,6 +399,7 @@ class HomeRepository {
             cached,
             countryCode: countryCode,
             settings: settings,
+            manual: manual,
           );
           return Right(cached);
         }
@@ -349,7 +410,9 @@ class HomeRepository {
         latitude: latitude,
         longitude: longitude,
         countryCode: countryCode,
-        ianaTimezone: ianaTimezone,
+        ianaTimezone: timezoneOverride,
+        previousCachedZone: anchoredPreviousZone,
+        isManual: manual,
         date: effectiveDate,
         settings: settings,
       );
@@ -363,9 +426,13 @@ class HomeRepository {
         settingsKey: settings.cacheKeyFragment,
       );
 
-      if (isToday) {
+      if (isToday && !timezoneIsFallback) {
         unawaited(
-          PrayerCacheService.savePrayerTimes(model).catchError((Object e) {
+          PrayerCacheService.savePrayerTimes(
+            model,
+            manual: manual,
+            epoch: startEpoch,
+          ).catchError((Object e) {
             AppLogger.exception('HomeRepository.saveCache', e);
           }),
         );
@@ -373,6 +440,7 @@ class HomeRepository {
           model,
           countryCode: countryCode,
           settings: settings,
+          manual: manual,
         );
       }
       return Right(model);
@@ -414,7 +482,11 @@ class HomeRepository {
     AladhanPrayerTimesModel local, {
     required String countryCode,
     required PrayerSettings settings,
+    required bool manual,
   }) {
+    // Defence in depth: no API verification on a fallback zone,
+    // whichever path produced the model.
+    if (local.timezoneIsFallback) return;
     if (!settings.apiVerificationEnabled) return;
     final key = _verificationKey(
       local,
@@ -422,6 +494,7 @@ class HomeRepository {
       settings: settings,
     );
     _latestVerificationKey = key;
+    final epoch = DataEpoch.current;
     if (_verificationsInFlight.containsKey(key)) return;
     final last = _lastVerification[key];
     if (last != null) {
@@ -446,8 +519,14 @@ class HomeRepository {
         final corrected = apiCorrectionFor(local, api, settings: settings);
         if (corrected == null) return;
         if (_latestVerificationKey != key) return; // superseded
-        await PrayerCacheService.savePrayerTimes(corrected);
+        if (!DataEpoch.isCurrent(epoch)) return; // deleted meanwhile
+        await PrayerCacheService.savePrayerTimes(
+          corrected,
+          manual: manual,
+          epoch: epoch,
+        );
         if (_latestVerificationKey != key) return; // superseded
+        if (!DataEpoch.isCurrent(epoch)) return; // deleted meanwhile
         if (kDebugMode) {
           debugPrint('[ApiVerification] times updated from API');
         }

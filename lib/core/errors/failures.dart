@@ -26,4 +26,5 @@ class PermissionFailure extends Failure {
     super.statusCode = 403,
   ]);
 }
+
 // Add more failures as needed

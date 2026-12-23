@@ -156,15 +156,19 @@ void main() {
   });
 
   group('review fixes', () {
-    test('manual-city flag survives plain cache writes', () async {
+    test('manual flag is explicit at every cache write', () async {
       SharedPreferences.setMockInitialValues({});
       await BackgroundRescheduleService.cacheLastLocation(
         30.0444,
         31.2357,
         manual: true,
       );
-      // Home/cache writes without an explicit choice must not reset it.
-      await BackgroundRescheduleService.cacheLastLocation(30.05, 31.24);
+      // A manual-source write keeps manual mode (explicit, not omitted).
+      await BackgroundRescheduleService.cacheLastLocation(
+        30.05,
+        31.24,
+        manual: true,
+      );
       final prefs = await SharedPreferences.getInstance();
       expect(
         prefs.getBool(BackgroundRescheduleService.prefsLocationManual),
@@ -184,9 +188,21 @@ void main() {
 
     test('invalid coordinates are never cached', () async {
       SharedPreferences.setMockInitialValues({});
-      await BackgroundRescheduleService.cacheLastLocation(double.nan, 31);
-      await BackgroundRescheduleService.cacheLastLocation(91, 31);
-      await BackgroundRescheduleService.cacheLastLocation(30, 181);
+      await BackgroundRescheduleService.cacheLastLocation(
+        double.nan,
+        31,
+        manual: false,
+      );
+      await BackgroundRescheduleService.cacheLastLocation(
+        91,
+        31,
+        manual: false,
+      );
+      await BackgroundRescheduleService.cacheLastLocation(
+        30,
+        181,
+        manual: false,
+      );
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getDouble(BackgroundRescheduleService.prefsLat), isNull);
       expect(BackgroundRescheduleService.isValidCoordinate(-90, 180), isTrue);

@@ -55,10 +55,19 @@ class HomeError extends HomeState {
   final String message;
   final int? statusCode;
 
-  const HomeError({required this.message, this.statusCode});
+  /// True when the user's manually picked city could not be
+  /// calculated. The UI offers retry / change-city; the app must
+  /// never silently fall back to GPS in this case.
+  final bool manualCityFailed;
+
+  const HomeError({
+    required this.message,
+    this.statusCode,
+    this.manualCityFailed = false,
+  });
 
   @override
-  List<Object?> get props => [message, statusCode];
+  List<Object?> get props => [message, statusCode, manualCityFailed];
 
   /// Whether this is a network connectivity error.
   bool get isNetworkError => statusCode == 0;

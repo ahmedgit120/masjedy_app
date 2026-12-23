@@ -1,14 +1,16 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
+import '../cubit/location_permission_cubit.dart';
+import '../cubit/location_permission_state.dart';
 import '../utils/location_utils.dart';
 import '../utils/timezone_resolver.dart';
 import 'adhan_prayer_service.dart';
+import 'data_epoch.dart';
 import 'app_logger.dart';
 import 'initialization_guard.dart';
 import 'notification_service.dart';
@@ -17,9 +19,6 @@ import '../../features/home/model/prayer_method_mapper.dart';
 import 'prayer_notification_config.dart';
 import 'prayer_settings_service.dart';
 import 'timezone_service.dart';
-
-const _uniqueName = 'prayerNotificationReschedule';
-const _uniqueNamePeriodic = 'prayerNotificationDailySync';
 
 @pragma('vm:entry-point')
 void rescheduleCallbackDispatcher() {
@@ -58,6 +57,17 @@ void rescheduleCallbackDispatcher() {
 ///   never deliver prayer times itself: WorkManager is inexact by
 ///   design (Doze/OEM deferral, 15-minute minimum period), so an
 ///   adhan routed through it could arrive minutes late.
+/// - On Android, the app-owned TimeChangeReceiver
+///   (android/app/src/main/java/app/masjidy/timechange/) listens for
+///   TIME_SET / TIMEZONE_CHANGED — flutter_local_notifications 21's
+///   boot receiver ignores both — and enqueues the SAME one-off
+///   unique work [registerTasks] registers, so a clock/timezone
+///   change with the app closed re-runs this exact reschedule path
+///   instead of waiting for app open or the 6-hour cycle. The
+///   receiver contains no scheduling logic of its own; the strings
+///   below are the contract it hardcodes, pinned by
+///   test/timezone_receiver_contract_test.dart. NOT yet verified on
+///   a real device: see docs/timezone-receiver-device-test-plan.md.
 /// - android_alarm_manager_plus would duplicate what zonedSchedule
 ///   already does natively, for extra native surface and no gain.
 ///
@@ -76,6 +86,21 @@ void rescheduleCallbackDispatcher() {
 /// 6-hour cycle silently scheduled nothing.
 class BackgroundRescheduleService {
   BackgroundRescheduleService._();
+
+  /// WorkManager contract shared with the native Android
+  /// TimeChangeReceiver, which hardcodes these exact strings to
+  /// enqueue the same one-off work from a TIME_SET /
+  /// TIMEZONE_CHANGED broadcast. Renaming any of them without
+  /// updating the receiver (and vice versa) silently splits the
+  /// work into two unique names: the receiver's run would no
+  /// longer coalesce with [registerTasks]'s, and [cancelTasks]
+  /// (delete-my-data) would no longer cancel receiver-enqueued
+  /// work. test/timezone_receiver_contract_test.dart pins both
+  /// sides to these values.
+  static const String oneOffUniqueName = 'prayerNotificationReschedule';
+  static const String oneOffTaskName = 'prayerNotificationReschedule';
+  static const String periodicUniqueName = 'prayerNotificationDailySync';
+  static const String periodicTaskName = 'prayerNotificationDailySync';
 
   static const prefsLat = 'last_known_lat';
   static const prefsLng = 'last_known_lng';
@@ -124,15 +149,15 @@ class BackgroundRescheduleService {
     }
     try {
       await Workmanager().registerOneOffTask(
-        _uniqueName,
-        _uniqueName,
+        oneOffUniqueName,
+        oneOffTaskName,
         initialDelay: const Duration(minutes: 1),
         existingWorkPolicy: ExistingWorkPolicy.replace,
         constraints: Constraints(networkType: NetworkType.notRequired),
       );
       await Workmanager().registerPeriodicTask(
-        _uniqueNamePeriodic,
-        _uniqueNamePeriodic,
+        periodicUniqueName,
+        periodicTaskName,
         frequency: const Duration(hours: 6),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
         constraints: Constraints(networkType: NetworkType.notRequired),
@@ -152,12 +177,35 @@ class BackgroundRescheduleService {
     }
   }
 
+  /// Cancels both the one-off and periodic maintenance tasks
+  /// (delete-my-data). The registration guard is reset so completing
+  /// onboarding again in the same session can re-register them.
+  /// Returns false if either cancellation failed.
+  static Future<bool> cancelTasks({
+    Future<void> Function(String uniqueName)? cancelByUniqueName,
+  }) async {
+    var ok = true;
+    // Cancelling oneOffUniqueName also cancels any work the
+    // native TimeChangeReceiver enqueued under the same name.
+    for (final name in const [oneOffUniqueName, periodicUniqueName]) {
+      try {
+        await (cancelByUniqueName ??
+            ((n) => Workmanager().cancelByUniqueName(n)))(name);
+      } catch (e) {
+        ok = false;
+        AppLogger.exception('BackgroundReschedule.cancelTasks', e);
+      }
+    }
+    InitializationGuard.reset('BackgroundRescheduleService');
+    return ok;
+  }
+
   /// Caches a location for background scheduling.
   ///
-  /// [manual] is tri-state: pass true/false only for an explicit user
-  /// choice (picked city vs GPS mode). Omitting it preserves the stored
-  /// flag — previously every cache write reset it to false, so a
-  /// manually picked city was silently overridden by GPS maintenance.
+  /// [manual] is REQUIRED and explicit at every call site: the
+  /// source of the coordinates (picked city vs GPS fix) decides the
+  /// mode. The old tri-state "omit to preserve" let a GPS result be
+  /// saved as the manual city (and vice versa) with stale names.
   /// Rounds a coordinate to 4 decimal places (~11 m). Prayer times
   /// do not change at that precision, and the stored location is
   /// not a precise GPS trace of the user's home.
@@ -167,39 +215,214 @@ class BackgroundRescheduleService {
   static Future<void> cacheLastLocation(
     double lat,
     double lng, {
-    bool? manual,
+    required bool manual,
+    int? epoch,
+    bool requireOnboardingDone = false,
   }) async {
     if (!isValidCoordinate(lat, lng)) return;
+    final startEpoch = epoch ?? DataEpoch.current;
     try {
       final prefs = await SharedPreferences.getInstance();
+      // Checked before EVERY write below, not just once up front:
+      // delete-my-data landing between the multi-key writes must
+      // stop the rest. Background callers also pass
+      // [requireOnboardingDone]: that isolate cannot see the
+      // foreground epoch, so it re-reads the gate after reload
+      // before each write instead.
+      Future<bool> allowed() async {
+        if (!DataEpoch.isCurrent(startEpoch)) return false;
+        if (requireOnboardingDone) {
+          await prefs.reload();
+          if (!(prefs.getBool('onboarding_done') ?? false)) return false;
+        }
+        return DataEpoch.isCurrent(startEpoch);
+      }
+
+      if (!await allowed()) return;
+      // A persistence entry point must not treat an uninitialised
+      // tz database as an unresolvable place (main/background
+      // normally initialise first; this covers direct callers).
+      TimezoneResolver.ensureTzDataInitialized();
+      // Timezone re-resolution invalidation: if the zone resolved
+      // for these coordinates differs from the stored one (travel,
+      // or an app update fixing the resolver — e.g. Algiers
+      // Europe/Madrid -> Africa/Algiers), any prayer cache written
+      // under the old zone is dropped and the stored zone updated.
+      // Notification signatures carry the zone, so the next schedule
+      // recreates the horizon in the new zone instead of keeping
+      // alarms an hour off.
+      final storedTimezone = prefs.getString(
+        TimezoneResolver.ianaTimezonePrefsKey,
+      );
+      final resolution = TimezoneResolver.resolve(
+        latitude: lat,
+        longitude: lng,
+        // Manual: only a zone anchored to this same city; never the
+        // global stored zone from another place.
+        previousCachedZone: TimezoneResolver.anchoredPreviousCachedZone(
+          storedZone: storedTimezone,
+          storedLatitude: prefs.getDouble(prefsLat),
+          storedLongitude: prefs.getDouble(prefsLng),
+          storedIsManual: prefs.getBool(prefsLocationManual) ?? false,
+          latitude: lat,
+          longitude: lng,
+          isManual: manual,
+        ),
+        isManual: manual,
+      );
+      // Fallback writes NOTHING: no coordinates/savedAt/mode, no
+      // clearing manual city names, no stale=false, no stored-zone
+      // or prayer-cache change. The previous place (and its adhan
+      // horizon) stays exactly as it was until a real resolution.
+      // (Earlier code wrote the location and cleared names/stale
+      // under fallback; the adoption report overclaimed this.)
+      if (resolution.isFallback) return;
+      final resolvedTimezone = resolution.zone;
+      if (!await allowed()) return;
       await prefs.setDouble(prefsLat, roundCoordinate(lat));
+      if (!await allowed()) return;
       await prefs.setDouble(prefsLng, roundCoordinate(lng));
+      if (!await allowed()) return;
       await prefs.setInt(
         prefsLocationSavedAt,
         DateTime.now().millisecondsSinceEpoch,
       );
-      if (manual != null) {
-        await prefs.setBool(prefsLocationManual, manual);
-        if (!manual) {
-          // Explicit GPS mode: drop any manually picked city/country
-          // names (keys owned by OnboardingCubit; literals here to
-          // avoid an import cycle) so they are never displayed or
-          // shared as this GPS place's name.
-          for (final key in const [
-            'cached_city_name',
-            'cached_city_name_ar',
-            'cached_country_name',
-            'cached_country_name_ar',
-          ]) {
-            await prefs.remove(key);
-          }
+      if (!await allowed()) return;
+      await prefs.setBool(prefsLocationManual, manual);
+      if (!manual) {
+        // Explicit GPS mode: drop any manually picked city/country
+        // names (keys owned by OnboardingCubit; literals here to
+        // avoid an import cycle) so they are never displayed or
+        // shared as this GPS place's name.
+        for (final key in const [
+          'cached_city_name',
+          'cached_city_name_ar',
+          'cached_country_name',
+          'cached_country_name_ar',
+        ]) {
+          if (!await allowed()) return;
+          await prefs.remove(key);
         }
       }
+      if (!await allowed()) return;
       await prefs.setBool(prefsLocationStale, false);
+      // Resolved zone changed: invalidate cache written under the
+      // old zone. (Fallback returned above, writing nothing.)
+      if (storedTimezone != null &&
+          TimezoneResolver.canonicalZoneName(storedTimezone) !=
+              resolvedTimezone) {
+        if (!await allowed()) return;
+        await prefs.remove(PrayerCacheService.cacheKey);
+        if (!await allowed()) return;
+        await prefs.remove(PrayerCacheService.savedAtKey);
+      }
+      if (!await allowed()) return;
+      await prefs.setString(
+        TimezoneResolver.ianaTimezonePrefsKey,
+        resolvedTimezone,
+      );
     } catch (e) {
       AppLogger.exception('cacheLastLocation', e);
     }
   }
+
+  /// Background maintenance gate, re-read after [SharedPreferences.reload]:
+  /// onboarding completed AND a valid saved location exists. Checked
+  /// at task start AND again before every write/schedule, so a task
+  /// already running when delete-my-data wipes prefs stops instead
+  /// of resurrecting location, notifications or signatures. (The
+  /// background isolate cannot see the foreground [DataEpoch]; this
+  /// reloaded flag is its delete signal.)
+  static Future<bool> backgroundGateAllows(SharedPreferences prefs) async {
+    await prefs.reload();
+    if (!(prefs.getBool('onboarding_done') ?? false)) return false;
+    final lat = prefs.getDouble(prefsLat);
+    final lng = prefs.getDouble(prefsLng);
+    return lat != null && lng != null && isValidCoordinate(lat, lng);
+  }
+
+  /// Country for background scheduling, manual and GPS alike: only
+  /// the anchor-verified cached country (within 50 km of where it
+  /// was resolved), exactly as home/calendar read it. A manual city
+  /// whose country anchor no longer matches its coordinates yields
+  /// '' (global default, re-resolved later), never a stale country
+  /// pinned to a different place.
+  static String countryForBackground(
+    SharedPreferences prefs,
+    double lat,
+    double lng,
+  ) => LocationUtils.verifiedCachedCountry(prefs, lat, lng);
+
+  /// All-polar horizon: every day uncalculable means there is no
+  /// valid adhan for this place at all, so the previous place's
+  /// horizon must be cancelled EXPLICITLY. Scheduling the empty
+  /// plan would hit NotificationService's empty-plan guard and
+  /// deliberately keep the old horizon firing. Returns true when
+  /// it cancelled. Shared by background maintenance and home.
+  ///
+  /// An EMPTY list carries no context (no horizon was even built)
+  /// and must never cancel: only a non-empty horizon whose every
+  /// day is uncalculable does. [shouldCancel] is re-checked
+  /// immediately before the cancel is enqueued, so a stale cancel
+  /// prepared before a newer schedule/mode change cannot land
+  /// after it and wipe the new horizon.
+  static Future<bool> cancelNotificationsIfHorizonEmpty(
+    List<Map<String, tz.TZDateTime>> prayerDays, {
+    Future<bool> Function()? cancelNotifications,
+    bool Function()? shouldCancel,
+  }) async {
+    if (prayerDays.isEmpty || !prayerDays.every((d) => d.isEmpty)) {
+      return false;
+    }
+    if (shouldCancel != null && !shouldCancel()) return false;
+    await (cancelNotifications ??
+        NotificationService.instance.cancelAllPrayerNotifications)();
+    return true;
+  }
+
+  /// Monotonic run token: every reschedule run (background cycle,
+  /// azan toggle, settings save) bumps it. A run that finds itself
+  /// superseded after an await must neither schedule nor cancel —
+  /// the newer run owns the horizon.
+  static int _runGeneration = 0;
+
+  /// Read-only permission state for background/foreground
+  /// rescheduling; never requests (a dialog cannot show from a
+  /// background isolate, and rescheduleNow must not pop one either).
+  /// Returns null when the check itself fails transiently: that is
+  /// NOT an explicit denial, so the caller may still try a fix and,
+  /// failing that, use the fresh-enough cached location.
+  static Future<LocationPermissionState?> checkPermissionState(
+    LocationPermissionGateway gateway,
+  ) async {
+    try {
+      if (!await gateway.isLocationServiceEnabled()) {
+        return LocationServiceDisabled();
+      }
+      return switch (await gateway.checkPermission()) {
+        LocationPermission.always ||
+        LocationPermission.whileInUse => LocationPermissionGranted(),
+        LocationPermission.deniedForever => LocationPermissionDeniedForever(),
+        // denied / unableToDetermine: not granted, same as home.
+        _ => LocationPermissionDenied(),
+      };
+    } catch (e) {
+      AppLogger.exception('BackgroundReschedule.permissionCheck', e);
+      return null;
+    }
+  }
+
+  /// Explicit denial (incl. location services off) in GPS mode
+  /// blocks ALL scheduling from cache and cancels the existing
+  /// horizon — exactly as home/calendar treat it. Manual mode
+  /// never needs permission. A transient check failure (null) or
+  /// a transient fix failure does not block: the cached location
+  /// may be used within [maxLocationAge].
+  static bool permissionBlocksScheduling({
+    required bool manual,
+    required LocationPermissionState? permission,
+  }) =>
+      !manual && permission != null && permission is! LocationPermissionGranted;
 
   static bool isValidCoordinate(double lat, double lng) =>
       lat.isFinite &&
@@ -209,16 +432,47 @@ class BackgroundRescheduleService {
       lng >= -180 &&
       lng <= 180;
 
-  /// Public entry used after settings/location changes in the foreground.
-  static Future<bool> rescheduleNow() => _rescheduleAll();
+  /// Public entry used after settings/location changes in the
+  /// foreground (azan toggle, prayer settings). Same permission
+  /// gate as background maintenance: in GPS mode with permission
+  /// explicitly denied it cancels the horizon instead of extending
+  /// it from cache. The injectables exist for tests.
+  static Future<bool> rescheduleNow({
+    LocationPermissionGateway? permissionGateway,
+    Future<Position> Function()? positionProvider,
+    Future<bool> Function()? cancelNotifications,
+    Future<void> Function(List<Map<String, tz.TZDateTime>> prayerDays)?
+    scheduleNotifications,
+  }) => _rescheduleAll(
+    permissionGateway: permissionGateway,
+    positionProvider: positionProvider,
+    cancelNotifications: cancelNotifications,
+    scheduleNotifications: scheduleNotifications,
+  );
 
-  static Future<bool> _rescheduleAll() async {
+  static Future<bool> _rescheduleAll({
+    LocationPermissionGateway? permissionGateway,
+    Future<Position> Function()? positionProvider,
+    Future<bool> Function()? cancelNotifications,
+    Future<void> Function(List<Map<String, tz.TZDateTime>> prayerDays)?
+    scheduleNotifications,
+  }) async {
+    final startEpoch = DataEpoch.current;
+    final generation = ++_runGeneration;
+    bool superseded() =>
+        generation != _runGeneration || !DataEpoch.isCurrent(startEpoch);
     try {
-      // Background isolate: initialize everything ourselves.
-      await TimezoneService.ensureInitialized();
-      await NotificationService.instance.init();
-
       final prefs = await SharedPreferences.getInstance();
+      // Gate FIRST, before any plugin/timezone init: without
+      // completed onboarding or a saved location (fresh install /
+      // after delete-my-data) maintenance must not take a GPS fix,
+      // write anything, or even initialize scheduling. Checking
+      // here also means the gate itself — not an init failure —
+      // is what refuses the run.
+      if (!await backgroundGateAllows(prefs)) {
+        AppLogger.bgTaskComplete('BackgroundReschedule', durationMs: 0);
+        return false;
+      }
       await prefs.reload();
       var lat = prefs.getDouble(prefsLat);
       var lng = prefs.getDouble(prefsLng);
@@ -233,11 +487,78 @@ class BackgroundRescheduleService {
         lat = null;
         lng = null;
       }
+      if (lat == null || lng == null) return false;
       // Negative age (device clock moved backwards) is not trustworthy.
       final stale =
-          !manual &&
-          (age == null || age.isNegative || age > maxLocationAge) &&
-          lat != null;
+          !manual && (age == null || age.isNegative || age > maxLocationAge);
+      final startLat = lat;
+      final startLng = lng;
+
+      // True while the saved mode/place is still the one this run
+      // started with. A mode switch (manual city picked / return
+      // to GPS) during an await hands horizon ownership to that
+      // path: this run must then neither cancel nor schedule.
+      Future<bool> modeUnchanged() async {
+        await prefs.reload();
+        if ((prefs.getBool(prefsLocationManual) ?? false) != manual) {
+          return false;
+        }
+        final curLat = prefs.getDouble(prefsLat);
+        final curLng = prefs.getDouble(prefsLng);
+        if (curLat == null || curLng == null) return false;
+        // Compared against this run's current coords: the start
+        // place, or its own fresh fix once cached (rounded to
+        // 4dp, well within the tolerance).
+        return (curLat - (lat ?? startLat)).abs() <= 0.001 &&
+            (curLng - (lng ?? startLng)).abs() <= 0.001;
+      }
+
+      // Explicit permission denial in GPS mode: no scheduling from
+      // cache, no horizon extension, and the existing horizon is
+      // cancelled — the background must not resurrect what home/
+      // calendar cancelled when permission was revoked. Checked
+      // BEFORE any plugin init or fix attempt, on every run
+      // (periodic maintenance and rescheduleNow alike).
+      Future<bool> cancelForPermissionDenied() async {
+        if (superseded()) return false;
+        if (!await backgroundGateAllows(prefs)) return false;
+        if (superseded() || !await modeUnchanged()) return false;
+        await prefs.setBool(prefsLocationStale, true);
+        // Re-check gate + mode AFTER the stale write, immediately
+        // before cancelling: a mode switch (manual city picked /
+        // return to GPS) or delete-my-data landing during that
+        // write hands horizon ownership to the new path, and this
+        // run must not cancel the horizon it just scheduled.
+        if (!await backgroundGateAllows(prefs)) return false;
+        if (superseded() || !await modeUnchanged()) return false;
+        await (cancelNotifications ??
+            NotificationService.instance.cancelAllPrayerNotifications)();
+        return false;
+      }
+
+      if (!manual) {
+        final permission = await checkPermissionState(
+          permissionGateway ?? const GeolocatorPermissionGateway(),
+        );
+        if (permissionBlocksScheduling(
+          manual: manual,
+          permission: permission,
+        )) {
+          AppLogger.exception(
+            'BackgroundReschedule.permissionDenied',
+            'GPS mode without location permission: cancelling '
+                'horizon, not scheduling from cache',
+          );
+          return cancelForPermissionDenied();
+        }
+        if (superseded()) return false;
+      }
+
+      // Background isolate: initialize everything ourselves.
+      await TimezoneService.ensureInitialized();
+      if (scheduleNotifications == null) {
+        await NotificationService.instance.init();
+      }
 
       // Travel detection: a GPS-derived location is re-checked with a
       // fresh low-accuracy fix on every maintenance run, so flying to
@@ -250,113 +571,177 @@ class BackgroundRescheduleService {
       // may have left. Note the pre-scheduled horizon (30d Android /
       // 8d iOS) keeps firing regardless of this maintenance.
       var freshFix = false;
-      var movedFar = false;
       if (!manual) {
         try {
-          final pos = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.low,
-              timeLimit: Duration(seconds: 8),
-            ),
-          );
+          final pos =
+              await (positionProvider ??
+                  () => Geolocator.getCurrentPosition(
+                    locationSettings: const LocationSettings(
+                      accuracy: LocationAccuracy.low,
+                      timeLimit: Duration(seconds: 8),
+                    ),
+                  ))();
           if (pos.accuracy > 5000 ||
               DateTime.now().difference(pos.timestamp) >
                   const Duration(hours: 1)) {
             throw Exception('Background fix too inaccurate or stale');
           }
-          final movedKm = (lat == null || lng == null)
-              ? double.infinity
-              : _distanceKm(lat, lng, pos.latitude, pos.longitude);
-          movedFar = movedKm > countryReResolveDistanceKm;
-          if (movedFar) {
-            // New place may be a new country. Drop the cached country
-            // BEFORE caching the new coordinates: if the process dies
-            // between the two writes, the next run must see "new
-            // place, unknown country" (and re-geocode), not "new
-            // place, previous country's official method" pinned
-            // forever because the move then looks like ~0 km.
-            await prefs.remove(LocationUtils.countryCodePrefsKey);
-          }
+          if (superseded() || !await modeUnchanged()) return false;
+          // Travel distance vs countryReResolveDistanceKm is handled
+          // inside prepareForGpsFix (unified anchor policy).
+          // Unified anchor policy: a far fix drops the old country
+          // BEFORE the new coordinates are cached (process-death
+          // safe), exactly as home/calendar do.
+          await LocationUtils.prepareForGpsFix(
+            pos.latitude,
+            pos.longitude,
+            epoch: startEpoch,
+            requireOnboardingDone: true,
+          );
+          // Delete may have landed while the fix was in flight (this
+          // isolate cannot see the foreground epoch): re-check the
+          // gate after reload before writing anything back. A mode
+          // switch or a newer run during the fix also stops this
+          // run from overwriting the new mode's place.
+          if (!await backgroundGateAllows(prefs)) return false;
+          if (superseded() || !await modeUnchanged()) return false;
           lat = pos.latitude;
           lng = pos.longitude;
           freshFix = true;
-          await cacheLastLocation(lat, lng, manual: false);
+          await cacheLastLocation(
+            lat,
+            lng,
+            manual: false,
+            epoch: startEpoch,
+            requireOnboardingDone: true,
+          );
         } catch (e) {
-          if (lat == null || lng == null) {
-            AppLogger.exception('BackgroundReschedule.noLocation', e);
-            return false;
+          // Permission revoked between the pre-check and the fix
+          // (or the pre-check itself failed transiently): the
+          // platform's explicit denial wins over the cache.
+          if (e is PermissionDeniedException ||
+              e is LocationServiceDisabledException) {
+            AppLogger.exception(
+              'BackgroundReschedule.permissionDeniedAtFix',
+              e,
+            );
+            return cancelForPermissionDenied();
           }
+          // Transient GPS failure (timeout/inaccurate/no fix):
+          // the cached location may be used within maxLocationAge.
           if (stale) {
+            // Gate re-checked after reload before this write too.
+            if (!await backgroundGateAllows(prefs)) return false;
             await prefs.setBool(prefsLocationStale, true);
             AppLogger.exception('BackgroundReschedule.staleLocation', e);
             return false;
           }
           AppLogger.exception('BackgroundReschedule.usingCachedLocation', e);
         }
-      } else if (lat == null || lng == null) {
-        AppLogger.exception(
-          'BackgroundReschedule.manualLocationMissing',
-          'manual mode with no cached coordinates',
-        );
-        return false;
       }
+      final latF = lat;
+      final lngF = lng;
+      if (latF == null || lngF == null) return false;
 
-      var countryCode =
-          prefs.getString(LocationUtils.countryCodePrefsKey) ?? '';
-      if (!manual && freshFix && (movedFar || countryCode.isEmpty)) {
-        // Re-resolve the country here in maintenance instead of
-        // waiting for a foreground load that may not happen for
-        // days. Also retries while the country is unknown, so a
-        // failed geocode after travel does not pin ''/MWL forever —
-        // and, via resolveCountryForBackground, never resurrects
-        // the previous place's country/method either.
-        var geocoded = '';
-        try {
-          geocoded = await LocationUtils.getCountryCode(
-            lat,
-            lng,
-            forceRefresh: true,
-          );
-        } catch (e) {
-          AppLogger.exception('BackgroundReschedule.geocode', e);
-        }
-        countryCode = resolveCountryForBackground(
-          cachedCountry: countryCode,
-          geocodedCountry: geocoded,
-          movedFar: movedFar,
-          manual: manual,
+      // Unified anchor policy (home/calendar/background): manual
+      // keeps the user-chosen country; a fresh GPS fix re-resolves
+      // whenever it moved from the anchor (border crossings <50 km
+      // included), failure after travel yields '' and retries next
+      // run — never the previous country's method, never pinned ''.
+      await prefs.reload();
+      // Manual mode verifies the country anchor exactly as home/
+      // calendar do; it does not trust the raw cached code.
+      var countryCode = countryForBackground(prefs, latF, lngF);
+      if (!manual && freshFix) {
+        countryCode = await LocationUtils.resolveCountryForFix(
+          latF,
+          lngF,
+          timeout: const Duration(seconds: 5),
+          epoch: startEpoch,
+          requireOnboardingDone: true,
         );
-        if (countryCode.isEmpty) {
-          // Make sure no stale country remains cached to be read
-          // back as if it described this place on the next run.
-          await prefs.remove(LocationUtils.countryCodePrefsKey);
-        }
-        // On success LocationUtils has already cached the new
-        // country with its anchor coordinates.
+        // (resolveCountryForBackground above is the pure decision
+        // record for this policy; resolveCountryForFix implements it.)
       }
-      final ianaTimezone = TimezoneResolver.fromCoordinates(lat, lng);
+      if (superseded()) return false;
+      final resolution = TimezoneResolver.resolve(
+        latitude: latF,
+        longitude: lngF,
+        previousCachedZone: TimezoneResolver.anchoredPreviousCachedZone(
+          storedZone: prefs.getString(TimezoneResolver.ianaTimezonePrefsKey),
+          storedLatitude: prefs.getDouble(prefsLat),
+          storedLongitude: prefs.getDouble(prefsLng),
+          storedIsManual: prefs.getBool(prefsLocationManual) ?? false,
+          latitude: latF,
+          longitude: lngF,
+          isManual: manual,
+        ),
+        isManual: manual,
+      );
+      // Fallback (ocean/invalid/tzdata): preserve existing horizon;
+      // never reschedule or cancel under a fallback zone.
+      if (resolution.isFallback) return false;
+      final ianaTimezone = resolution.zone;
       final azanEnabled = prefs.getBool(_prefsAzanKey) ?? false;
       final settings = await PrayerSettingsService.load(forceReload: true);
 
-      final prayerDays = buildPrayerDays(
-        latitude: lat,
-        longitude: lng,
+      final built = buildPrayerDaysDetailed(
+        latitude: latF,
+        longitude: lngF,
         countryCode: countryCode,
         ianaTimezone: ianaTimezone,
         settings: settings,
       );
+      final prayerDays = built.days;
+      if (built.skippedDays.isNotEmpty) {
+        AppLogger.exception(
+          'BackgroundReschedule.polarDaysSkipped',
+          '${built.skippedDays.length} day(s) could not be calculated; '
+              'the rest of the horizon is still scheduled',
+        );
+      }
+      if (prayerDays.every((d) => d.isEmpty)) {
+        AppLogger.exception(
+          'BackgroundReschedule.noCalculableDays',
+          'no day in the horizon could be calculated; cancelling '
+              'the previous place horizon explicitly',
+        );
+        // Explicit cancel (empty-plan scheduling would be guarded
+        // into keeping the old city's adhan for up to 30 days).
+        // Generation + mode re-checked immediately before the
+        // cancel lands: a newer run or a mode switch during the
+        // awaits above owns the horizon now.
+        if (superseded() || !await modeUnchanged()) return false;
+        await cancelNotificationsIfHorizonEmpty(
+          prayerDays,
+          cancelNotifications: cancelNotifications,
+          shouldCancel: () => !superseded(),
+        );
+        return false;
+      }
 
       // Preserve today's API-verified times: maintenance must not
       // overwrite the silently-swapped displayed times with the local
       // calculation, or adhan would disagree with the screen.
       await _mergeApiVerifiedToday(
         prayerDays,
-        latitude: lat,
-        longitude: lng,
+        latitude: latF,
+        longitude: lngF,
         countryCode: countryCode,
         ianaTimezone: ianaTimezone,
         settings: settings,
       );
+      // Final gate re-check after reload, immediately before
+      // scheduling (and NotificationService re-checks it again
+      // after its own reload, before scheduling and before the
+      // signature write): a task running during delete-my-data
+      // must not reschedule or rewrite signatures after the wipe.
+      if (!await backgroundGateAllows(prefs)) return false;
+      if (superseded() || !await modeUnchanged()) return false;
+      if (scheduleNotifications != null) {
+        await scheduleNotifications(prayerDays);
+        return true;
+      }
       await NotificationService.instance.schedulePrayerNotifications(
         prayerDays,
         azanEnabled: azanEnabled,
@@ -364,12 +749,13 @@ class BackgroundRescheduleService {
         // Never request notification permission from a background
         // isolate: the dialog cannot show and would burn the one shot.
         requestPermission: false,
+        epoch: startEpoch,
+        requireOnboardingGate: true,
       );
       final report = NotificationService.instance.lastScheduleReport;
       AppLogger.notifSchedule(
         'AllPrayers',
         count: report?.desired ?? 0,
-        timezone: ianaTimezone,
       );
       return report != null && report.failed == 0 && report.desired > 0;
     } catch (e, st) {
@@ -380,24 +766,6 @@ class BackgroundRescheduleService {
       );
       return false;
     }
-  }
-
-  static double _distanceKm(
-    double lat1,
-    double lng1,
-    double lat2,
-    double lng2,
-  ) {
-    const r = 6371.0;
-    final dLat = (lat2 - lat1) * math.pi / 180;
-    final dLng = (lng2 - lng1) * math.pi / 180;
-    final a =
-        math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(lat1 * math.pi / 180) *
-            math.cos(lat2 * math.pi / 180) *
-            math.sin(dLng / 2) *
-            math.sin(dLng / 2);
-    return 2 * r * math.asin(math.sqrt(a.clamp(0.0, 1.0)));
   }
 
   static Future<void> _mergeApiVerifiedToday(
@@ -459,48 +827,85 @@ class BackgroundRescheduleService {
     required String ianaTimezone,
     required PrayerSettings settings,
     int? days,
+    DateTime? startDate,
+  }) => buildPrayerDaysDetailed(
+    latitude: latitude,
+    longitude: longitude,
+    countryCode: countryCode,
+    ianaTimezone: ianaTimezone,
+    settings: settings,
+    days: days,
+    startDate: startDate,
+  ).days;
+
+  /// [buildPrayerDays] plus the dates that could not be calculated.
+  ///
+  /// A single polar/invalid day is isolated: it becomes an EMPTY map
+  /// at its own index (never skipped, so notification IDs — derived
+  /// from absolute epoch-day + index — do not shift for later days,
+  /// and previously scheduled notifications for that day become
+  /// stale and are cancelled by the diff), while the rest of the
+  /// horizon still schedules. No estimated time is invented for the
+  /// failed day.
+  static ({List<Map<String, tz.TZDateTime>> days, List<DateTime> skippedDays})
+  buildPrayerDaysDetailed({
+    required double latitude,
+    required double longitude,
+    required String countryCode,
+    required String ianaTimezone,
+    required PrayerSettings settings,
+    int? days,
+    DateTime? startDate,
   }) {
     final effectiveDays =
         days ??
         NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS).atTimeDays;
     final location = tz.getLocation(ianaTimezone);
-    final today = TimezoneResolver.todayAt(ianaTimezone);
+    final today = startDate ?? TimezoneResolver.todayAt(ianaTimezone);
     final result = <Map<String, tz.TZDateTime>>[];
+    final skipped = <DateTime>[];
     for (var i = 0; i < effectiveDays; i++) {
-      final calcDate = today.add(Duration(days: i));
-      final calc = AdhanPrayerService.calculatePrayerTimesSync(
-        latitude: latitude,
-        longitude: longitude,
-        countryCode: countryCode,
-        ianaTimezone: ianaTimezone,
-        date: calcDate,
-        settings: settings,
-      );
-      tz.TZDateTime at(DateTime utc) {
-        // Keep the real instant (polar Maghrib/Isha can fall after
-        // midnight on the next calendar day), rounded up to the minute
-        // to match the displayed times.
-        var local = tz.TZDateTime.from(utc, location);
-        if (local.second > 0 || local.millisecond > 0) {
-          local = local.add(
-            Duration(
-              seconds: 60 - local.second,
-              milliseconds: -local.millisecond,
-            ),
-          );
+      final calcDate = DateTime.utc(today.year, today.month, today.day + i);
+      try {
+        final calc = AdhanPrayerService.calculatePrayerTimesSync(
+          latitude: latitude,
+          longitude: longitude,
+          countryCode: countryCode,
+          ianaTimezone: ianaTimezone,
+          date: calcDate,
+          settings: settings,
+        );
+        tz.TZDateTime at(DateTime utc) {
+          // Keep the real instant (polar Maghrib/Isha can fall after
+          // midnight on the next calendar day), rounded up to the minute
+          // to match the displayed times.
+          var local = tz.TZDateTime.from(utc, location);
+          if (local.second > 0 || local.millisecond > 0) {
+            local = local.add(
+              Duration(
+                seconds: 60 - local.second,
+                milliseconds: -local.millisecond,
+              ),
+            );
+          }
+          return local;
         }
-        return local;
-      }
 
-      result.add({
-        'Fajr': at(calc.prayerTimes.fajr),
-        'Sunrise': at(calc.prayerTimes.sunrise),
-        'Dhuhr': at(calc.prayerTimes.dhuhr),
-        'Asr': at(calc.prayerTimes.asr),
-        'Maghrib': at(calc.prayerTimes.maghrib),
-        'Isha': at(calc.prayerTimes.isha),
-      });
+        result.add({
+          'Fajr': at(calc.prayerTimes.fajr),
+          'Sunrise': at(calc.prayerTimes.sunrise),
+          'Dhuhr': at(calc.prayerTimes.dhuhr),
+          'Asr': at(calc.prayerTimes.asr),
+          'Maghrib': at(calc.prayerTimes.maghrib),
+          'Isha': at(calc.prayerTimes.isha),
+        });
+      } catch (e) {
+        // One invalid (polar) day must not sink the whole horizon.
+        skipped.add(calcDate);
+        result.add(const {});
+        AppLogger.exception('buildPrayerDays.daySkipped', e);
+      }
     }
-    return result;
+    return (days: result, skippedDays: skipped);
   }
 }

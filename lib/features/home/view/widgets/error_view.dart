@@ -14,11 +14,16 @@ class ErrorView extends StatelessWidget {
   final int? statusCode;
   final VoidCallback onRetry;
 
+  /// Manual-city failure: offer change-city as a second explicit
+  /// option next to retry (never a silent GPS fallback).
+  final VoidCallback? onChangeCity;
+
   const ErrorView({
     super.key,
     required this.message,
     required this.statusCode,
     required this.onRetry,
+    this.onChangeCity,
   });
 
   @override
@@ -32,6 +37,9 @@ class ErrorView extends StatelessWidget {
           ? '${'prayer_times_error_code'.tr()}$statusCode'
           : null,
       onRetry: onRetry,
+      retryLabel: 'retry'.tr(),
+      onSecondary: onChangeCity,
+      secondaryLabel: onChangeCity == null ? null : 'change_location'.tr(),
     );
   }
 }

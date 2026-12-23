@@ -15,7 +15,9 @@ subprojects {
     afterEvaluate {
         if (project.hasProperty("android")) {
             (project.extensions.getByName("android") as com.android.build.gradle.BaseExtension).apply {
-                compileSdkVersion(35)
+                // 36 (was 35 in repo): locked sqflite_android 2.4.2+3 references
+                // Build.VERSION_CODES.BAKLAVA (API 36) and does not compile against 35.
+                compileSdkVersion(36)
                 buildToolsVersion = "35.0.0"
                 ndkVersion = "29.0.14033849"
             }

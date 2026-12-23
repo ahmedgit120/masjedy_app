@@ -72,9 +72,7 @@ class ShareExport {
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
-        margin: fullPage
-            ? pw.EdgeInsets.zero
-            : const pw.EdgeInsets.all(24),
+        margin: fullPage ? pw.EdgeInsets.zero : const pw.EdgeInsets.all(24),
         theme: pw.ThemeData.withFont(),
         build: (_) => pw.FullPage(
           ignoreMargins: fullPage,
@@ -113,7 +111,6 @@ class ShareExport {
     }
     return out;
   }
-
 
   static Future<void> sharePng(
     Uint8List pngBytes, {

@@ -9,7 +9,7 @@ import 'package:mosques_app/core/services/prayer_settings_service.dart';
 import 'package:mosques_app/core/utils/timezone_resolver.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 
 // Phase 1 (Hijri calendar + month times) verification.
 //
@@ -101,19 +101,13 @@ void main() {
         HijriCalendar.toGregorian(const HijriDateValue(1356, 1, 1)),
         DateTime.utc(1937, 3, 13),
       );
-      expect(
-        HijriCalendar.fromGregorian(DateTime.utc(1937, 3, 12)),
-        isNull,
-      );
+      expect(HijriCalendar.fromGregorian(DateTime.utc(1937, 3, 12)), isNull);
       final lastDim = HijriCalendar.daysInMonth(1500, 12);
       expect(
         HijriCalendar.toGregorian(HijriDateValue(1500, 12, lastDim)),
         DateTime.utc(2077, 11, 16),
       );
-      expect(
-        HijriCalendar.fromGregorian(DateTime.utc(2077, 11, 17)),
-        isNull,
-      );
+      expect(HijriCalendar.fromGregorian(DateTime.utc(2077, 11, 17)), isNull);
       expect(HijriCalendar.isValid(1355, 12, 29), isFalse);
       expect(HijriCalendar.isValid(1501, 1, 1), isFalse);
       expect(() => HijriCalendar.daysInMonth(1501, 1), throwsRangeError);
@@ -175,10 +169,7 @@ void main() {
         const HijriDateValue(1448, 7, 10),
       );
       expect(
-        HijriCalendar.toGregorian(
-          const HijriDateValue(1448, 7, 13),
-          offset: 1,
-        ),
+        HijriCalendar.toGregorian(const HijriDateValue(1448, 7, 13), offset: 1),
         g,
       );
       // Offset is clamped.
@@ -194,11 +185,7 @@ void main() {
         HijriCalendar.fromGregorian(DateTime.utc(2025, 2, 28), offset: 1),
         const HijriDateValue(1446, 9, 1),
       );
-      final days = HijriCalendar.gregorianDaysOfHijriMonth(
-        1446,
-        9,
-        offset: 1,
-      );
+      final days = HijriCalendar.gregorianDaysOfHijriMonth(1446, 9, offset: 1);
       expect(days.length, 29);
       expect(days.first, DateTime.utc(2025, 2, 28));
       for (final d in days) {
@@ -340,10 +327,7 @@ void main() {
         expect(shifted.days[i].times, base.days[i].times);
         expect(shifted.days[i].gregorianDay, base.days[i].gregorianDay);
       }
-      expect(
-        shifted.days[20].hijriLabel,
-        const HijriDateValue(1448, 7, 14),
-      );
+      expect(shifted.days[20].hijriLabel, const HijriDateValue(1448, 7, 14));
     });
 
     test('manual city in another timezone uses that timezone', () {
@@ -370,7 +354,10 @@ void main() {
       );
       expect(
         today.times!.first,
-        TimezoneResolver.formatHhMm(direct.prayerTimes.fajr, 'America/New_York'),
+        TimezoneResolver.formatHhMm(
+          direct.prayerTimes.fajr,
+          'America/New_York',
+        ),
       );
       // Sanity: New York Fajr wall-clock is not Cairo's.
       final cairoTable = MonthPrayerTimesService.build(

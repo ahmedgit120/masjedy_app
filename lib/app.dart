@@ -49,7 +49,7 @@ class _AppContent extends StatelessWidget {
         BlocProvider(create: (_) => ThemeCubit()),
       ],
       child: BlocBuilder<ThemeCubit, ThemeState>(
-        builder: (context, themeState) {
+        builder: (context, _) {
           return ScreenUtilInit(
             designSize: const Size(390, 911),
             minTextAdapt: true,
@@ -59,9 +59,12 @@ class _AppContent extends StatelessWidget {
                 debugShowCheckedModeBanner: false,
                 onGenerateRoute: appRouter.generateRoute,
                 initialRoute: initialRoute,
-                theme: AppTheme.lightTheme,
+                // Dark-only until a real light palette exists (see
+                // ThemeCubit): never hand MaterialApp the broken
+                // light theme, even if state somehow flips.
+                theme: AppTheme.darkTheme,
                 darkTheme: AppTheme.darkTheme,
-                themeMode: themeState.themeMode,
+                themeMode: ThemeMode.dark,
                 locale: context.locale,
                 supportedLocales: context.supportedLocales,
                 localizationsDelegates: context.localizationDelegates,

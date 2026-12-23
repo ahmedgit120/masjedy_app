@@ -403,6 +403,7 @@ void main() {
       const settings = PrayerSettings();
       // Cache: Dubai times. Manual city ~10 km away, same tz/method.
       await PrayerCacheService.savePrayerTimes(
+        manual: false,
         model(
           settingsKey: settings.cacheKeyFragment,
           date: TimezoneResolver.todayAt('Asia/Dubai'),
@@ -445,10 +446,12 @@ void main() {
       final first = home.loadPrayerTimesForLocation(
         latitude: 30.0444,
         longitude: 31.2357,
+        manual: false,
       );
       await home.loadPrayerTimesForLocation(
         latitude: 25.2048,
         longitude: 55.2708,
+        manual: false,
       );
       expect(home.state, isA<HomeLoaded>());
       expect(
@@ -504,6 +507,7 @@ class _RaceRepository extends HomeRepository {
     String? countryCode,
     String? ianaTimezone,
     bool requireExactLocation = false,
+    bool manual = false,
   }) {
     calls++;
     if (calls == 1) return slow.future;

@@ -12,11 +12,13 @@ void main() {
 
   setUpAll(() async {
     await setUpScreenshotHarness();
-    azharPhoto = await downloadCommonsImage(azharImage.url);
-    husseinPhoto = await downloadNearbyCommonsPhoto(30.0478, 31.2630);
+    // Pinned fake photos (no network): the real-photo download made
+    // this golden flaky (Wikimedia throttling / upstream changes).
+    azharPhoto = await pinnedFakePhoto(0);
+    husseinPhoto = await pinnedFakePhoto(1);
   });
 
-  testWidgets('mosque list screenshot with real photos', (tester) async {
+  testWidgets('mosque list screenshot with pinned fake photos', (tester) async {
     await captureScreenshot(
       tester,
       Scaffold(

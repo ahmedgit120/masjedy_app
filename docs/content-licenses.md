@@ -89,3 +89,48 @@ source, version, license, size/impact, distribution method.
 - مشاركة الشهر/اليوم صورة داخل PDF: النص غير قابل للبحث/النسخ
   في الـ PDF (قيد مقصود مقابل سلامة العربية)، وحجم الملف أكبر
   من PDF نصي.
+
+## timezone_finder 1.0.2 — حدود المناطق الزمنية (feature/timezone-finder)
+- المصدر: pub.dev/packages/timezone_finder (ناشر g.watch /
+  g.Watch Software Sàrl)، مثبّتة بدقة `timezone_finder: 1.0.2`
+  بلا caret؛ أي رفع إصدار = تغيير بيانات يمر بمراجعة كاملة.
+  بصمة الأرشيف في pubspec.lock:
+  `76fa39187f5c45a3fcc78f4ac31640b21a72ac9868deda05e9c80d4afd7e4198`.
+- الكود: MIT (© 2026 g.Watch Software Sàrl). البيانات المضمّنة:
+  حدود Timezone Boundary Builder إصدار 2026f مشتقة من
+  OpenStreetMap، مرخّصة ODbL v1.0. الإسناد الظاهر داخل التطبيق
+  (المزيد/حول التطبيق ← تراخيص المصادر المفتوحة ← مصادر البيانات):
+  "Time zone boundary data © OpenStreetMap contributors, available
+  under the Open Database License (ODbL). Boundaries built by
+  Timezone Boundary Builder
+  (https://github.com/evansiroky/timezone-boundary-builder)."
+  — حرفيًا كما يطلب LICENSE-DATA بما فيه رابط TZBB بين قوسين
+  داخل النص الظاهر نفسه (أُضيف 2026-12-22؛ كان محذوفًا من النص
+  الظاهر رغم وجود الزر وLicenseRegistry) — مع روابط
+  OSM/ODbL/TZBB القابلة للنقر، ومسجّل أيضًا
+  في LicenseRegistry (LICENSE-DATA لا يُجمع تلقائيًا).
+- التوزيع: مضمّنة ومترجمة داخل التطبيق، بحث محلي كامل بلا شبكة
+  ولا مفاتيح ولا صلاحيات. لا يُعلن ملف `boundaries.bin` الخاص
+  بالويب كأصل موبايل، ولا يُستورد `browser.dart`.
+- الأثر الحجمي التقديري (وكيل AOT، لا قياس APK/IPA حقيقي بعد):
+  تثبيت +~1.8MB، تنزيل +~2.4–2.6MB، ذاكرة +6–9MB.
+- الاعتماديات القسرية المصاحبة: `timezone: 0.11.2` مثبّتة بدقة
+  (tzdb 2026e)، `flutter_local_notifications: ^21.0.0`، وSDK
+  `^3.10.0`. المغلف الوحيد: `lib/core/utils/timezone_resolver.dart`.
+- سياسة التحديث: لا تحديث بيانات وقت التشغيل؛ تحديث الحدود فقط
+  عبر رفع اعتماد + إصدار تطبيق، مع فحص إصدارات TZBB/finder عند
+  كل إصدار، وإعادة تشغيل مجموعة الدقة (511 حالة) قبل الاعتماد.
+- التجاوزات اليدوية فوق بيانات ODbL (شفافية): التطبيق يضيف
+  overrides مرسومة يدويًا تنحرف عمدًا عن حدود مجموعة البيانات في
+  أماكن محددة — 9 صناديق مستوطنات بالضفة الغربية، مضلع خط الهدنة
+  للضفة الغربية، وصندوق Benzu (Ceuta) — وكلها ظاهرة في
+  `lib/core/utils/timezone_resolver.dart` وموثقة ومختبَرة، لا
+  مخفية. سؤال قانوني مفتوح قبل الإنتاج (لا حسم هنا): هل يخلق
+  دمج هذه التجاوزات مع بيانات حدود ODbL قاعدة بيانات مشتقة
+  يفرض عليها share-alike في ODbL العرضَ تحت ODbL، أم هي عمل
+  منفصل/جماعي؟ وما الذي يجب أن يرافق مشاركة Produced Work
+  (مخرجات مثل مواقيت مصدَّرة) — الفهم الشائع أن Produced Work
+  لا يخضع لـshare-alike لكنه يتطلب إشعار إسناد، ولا يُفترض هنا
+  أن المشاركة بلا أي إسناد مسموحة. الخيار الآمن المقترح لقرار
+  Ahmed: عرض التجاوزات نفسها تحت ODbL v1.0 بجانب الإسناد
+  القائم. يبقى هذا بوابة صريحة قبل الإنتاج.

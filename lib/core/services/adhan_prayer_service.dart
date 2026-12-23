@@ -13,6 +13,7 @@ class PrayerCalculationResult {
   final String countryCode; // '' when unknown
   final String methodId;
   final String methodName;
+  final bool timezoneIsFallback;
 
   const PrayerCalculationResult({
     required this.prayerTimes,
@@ -20,6 +21,7 @@ class PrayerCalculationResult {
     required this.countryCode,
     this.methodId = 'muslimWorldLeague',
     this.methodName = 'Muslim World League',
+    this.timezoneIsFallback = false,
   });
 }
 
@@ -86,11 +88,24 @@ class AdhanPrayerService {
     required double longitude,
     String countryCode = '',
     String? ianaTimezone,
+    String? previousCachedZone,
+    bool isManual = false,
+    String? manualZone,
     DateTime? date,
     PrayerSettings settings = const PrayerSettings(),
   }) {
-    final resolvedTimezone =
-        ianaTimezone ?? TimezoneResolver.fromCoordinates(latitude, longitude);
+    final resolution = ianaTimezone != null
+        ? null
+        : TimezoneResolver.resolve(
+            latitude: latitude,
+            longitude: longitude,
+            previousCachedZone: previousCachedZone,
+            isManual: isManual,
+            manualZone: manualZone,
+          );
+    final resolvedTimezone = ianaTimezone != null
+        ? TimezoneResolver.canonicalZoneName(ianaTimezone)
+        : resolution!.zone;
     final resolvedDate = date ?? TimezoneResolver.todayAt(resolvedTimezone);
     final option = PrayerMethodMapper.resolve(countryCode, settings);
     final params = PrayerMethodMapper.parametersFor(
@@ -130,6 +145,7 @@ class AdhanPrayerService {
       countryCode: countryCode.toUpperCase(),
       methodId: option.id,
       methodName: option.name,
+      timezoneIsFallback: resolution?.isFallback ?? false,
     );
   }
 }

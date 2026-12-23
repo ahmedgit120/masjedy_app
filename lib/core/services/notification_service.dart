@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'data_epoch.dart';
 import 'prayer_notification_config.dart';
 import 'timezone_service.dart';
 import 'app_logger.dart';
@@ -99,7 +101,7 @@ class NotificationService {
       await _initTimezone();
 
       await _plugin.initialize(
-        const InitializationSettings(
+        settings: const InitializationSettings(
           android: AndroidInitializationSettings('notification_logo'),
           iOS: DarwinInitializationSettings(
             // Permission is requested on first schedule (in context,
@@ -121,7 +123,7 @@ class NotificationService {
         // Delete legacy channels from previous app versions
         for (final id in kLegacyChannelIds) {
           try {
-            await android.deleteNotificationChannel(id);
+            await android.deleteNotificationChannel(channelId: id);
           } catch (e) {
             AppLogger.exception('NotificationService.deleteChannel', e);
           }
@@ -225,18 +227,60 @@ class NotificationService {
   ///   signature so the next run retries exactly those.
   /// - At-time adhan entries are scheduled before pre-alerts, so if
   ///   anything is cut short the adhan wins.
+  /// [nowOverride] / [policyOverride] are a test seam only
+  /// (test/notification_schedule_fake_plugin_test.dart): both
+  /// default to null, which preserves production behaviour
+  /// literally — `DateTime.now()` and
+  /// `NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS)`.
+  /// No production caller passes them. Guarded: passing either in
+  /// a release build trips an assert in debug/profile and throws
+  /// in release, so the seam can never silently become a
+  /// production behaviour switch; a policy override must also be
+  /// within the supported horizon bounds (see
+  /// [NotificationHorizonPolicy.isWithinSupportedBounds]).
   Future<void> schedulePrayerNotifications(
     List<Map<String, DateTime>> prayerDays, {
     required bool azanEnabled,
     String? ianaTimezone,
     bool requestPermission = true,
+    int? epoch,
+    bool requireOnboardingGate = false,
+    DateTime? nowOverride,
+    NotificationHorizonPolicy? policyOverride,
   }) {
+    assert(
+      (nowOverride == null && policyOverride == null) || kDebugMode,
+      'nowOverride/policyOverride are a test seam only',
+    );
+    if (!kDebugMode && (nowOverride != null || policyOverride != null)) {
+      throw StateError(
+        'nowOverride/policyOverride are a test seam only and must '
+        'never be passed in a release build',
+      );
+    }
+    if (policyOverride != null && !policyOverride.isWithinSupportedBounds) {
+      throw ArgumentError.value(
+        policyOverride,
+        'policyOverride',
+        'horizon policy outside supported bounds '
+            '(atTimeDays 1..$kMaxHorizonDays, '
+            'preAlertDays 0..atTimeDays)',
+      );
+    }
+    // Capture the epoch at ENQUEUE time: a schedule requested before
+    // delete-my-data must not run after it, even if it sat in the
+    // queue while the wipe (and its cancelAll) went through.
+    final startEpoch = epoch ?? DataEpoch.current;
     final run = _scheduleQueue.then(
       (_) => _scheduleNow(
         prayerDays,
         azanEnabled: azanEnabled,
         ianaTimezone: ianaTimezone,
         requestPermission: requestPermission,
+        epoch: startEpoch,
+        requireOnboardingGate: requireOnboardingGate,
+        nowOverride: nowOverride,
+        policyOverride: policyOverride,
       ),
     );
     // Keep the queue alive even if one run fails.
@@ -297,7 +341,7 @@ class NotificationService {
     final cancelFailed = <int>{};
     await Future.wait([
       for (final id in toCancel)
-        _plugin.cancel(id).catchError((Object _) {
+        _plugin.cancel(id: id).catchError((Object _) {
           cancelFailed.add(id);
         }),
     ]);
@@ -443,7 +487,10 @@ class NotificationService {
   /// (time, timezone, azan on/off, exact/inexact mode) changes the
   /// signature and forces exactly that notification to be recreated.
   /// Pre-alerts ignore [azanEnabled] so toggling azan does not
-  /// recreate them.
+  /// recreate them. The stored signature always records the mode
+  /// actually achieved (see _zonedSchedule), never merely the
+  /// desired mode, so an inexact downgrade is upgraded on the
+  /// first run after exact-alarm permission is granted.
   /// Bump when notification title/body/sound/channel content changes,
   /// so already-scheduled notifications are recreated with new content
   /// instead of keeping the old one for up to 30 days.
@@ -515,7 +562,10 @@ class NotificationService {
   /// own clock date would let two consecutive days' Isha collide on
   /// one ID when it crosses midnight between them.
   static int _anchorEpochDay(List<Map<String, DateTime>> days, DateTime now) {
-    if (days.isNotEmpty) {
+    // Scan for the first calculable day: a polar day is an empty map
+    // at its own index, and anchoring on `now` (device date) instead
+    // would shift every later day's notification ID.
+    for (var i = 0; i < days.length; i++) {
       for (final name in const [
         'Dhuhr',
         'Asr',
@@ -524,9 +574,9 @@ class NotificationService {
         'Fajr',
         'Isha',
       ]) {
-        final time = days.first[name];
+        final time = days[i][name];
         if (time != null) {
-          return epochDayForDate(time.year, time.month, time.day);
+          return epochDayForDate(time.year, time.month, time.day) - i;
         }
       }
     }
@@ -613,6 +663,25 @@ class NotificationService {
 
   /// Diagnostics from the most recent schedule run.
   ({int scheduled, int failed, int desired})? lastScheduleReport;
+
+  /// Delete-my-data: forget schedule diagnostics. (Signatures are
+  /// only removed by a successful cancelAll — see there.)
+  void resetDiagnostics() => lastScheduleReport = null;
+
+  /// Test-only isolation for the singleton: forgets init/permission
+  /// state so each fake-plugin test starts from a cold service
+  /// (fresh initialize + channel setup through the mock channel).
+  /// Call only between awaited schedule/cancel runs — the schedule
+  /// queue itself is deliberately left untouched so serialization
+  /// can never be broken by a reset. Production never calls this.
+  @visibleForTesting
+  void resetForTesting() {
+    _initialized = false;
+    _permissionRequested = false;
+    _iosImagePath = null;
+    lastScheduleReport = null;
+    InitializationGuard.reset(_serviceName);
+  }
 
   bool _permissionRequested = false;
   static const _prefsPermissionRequested = 'notif_permission_requested';
@@ -734,7 +803,14 @@ class NotificationService {
   /// zonedSchedule with a safety net: if exact alarms turn out to be
   /// revoked between the capability check and scheduling, retry once
   /// inexact instead of losing the notification entirely.
-  Future<void> _zonedSchedule(
+  ///
+  /// Returns the mode the notification was ACTUALLY scheduled with,
+  /// which may be inexact even when [mode] was alarmClock. The
+  /// caller stores the signature for the actual mode, so a later
+  /// run after exact-alarm permission is granted sees a signature
+  /// mismatch and upgrades the entry instead of believing an
+  /// inexact alarm is exact forever.
+  Future<AndroidScheduleMode> _zonedSchedule(
     int id,
     String title,
     String body,
@@ -745,32 +821,30 @@ class NotificationService {
   }) async {
     try {
       await _plugin.zonedSchedule(
-        id,
-        title,
-        body,
-        when,
-        details,
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: details,
         androidScheduleMode: mode,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: payload,
       );
+      return mode;
     } on PlatformException catch (e) {
       if (e.code != 'exact_alarms_not_permitted' ||
           mode == AndroidScheduleMode.inexactAllowWhileIdle) {
         rethrow;
       }
       await _plugin.zonedSchedule(
-        id,
-        title,
-        body,
-        when,
-        details,
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: payload,
       );
+      return AndroidScheduleMode.inexactAllowWhileIdle;
     }
   }
 
@@ -779,7 +853,27 @@ class NotificationService {
     required bool azanEnabled,
     String? ianaTimezone,
     bool requestPermission = true,
+    required int epoch,
+    bool requireOnboardingGate = false,
+    DateTime? nowOverride,
+    NotificationHorizonPolicy? policyOverride,
   }) async {
+    if (!DataEpoch.isCurrent(epoch)) return; // deleted while queued
+    if (requireOnboardingGate) {
+      // Gate before init as well as after the later reload: a
+      // background run after delete must not even initialize
+      // scheduling, let alone schedule/write signatures.
+      final gatePrefs = await SharedPreferences.getInstance();
+      await gatePrefs.reload();
+      if (!(gatePrefs.getBool('onboarding_done') ?? false)) {
+        AppLogger.exception(
+          'NotificationService.backgroundGate',
+          'onboarding not done; not scheduling',
+        );
+        return;
+      }
+      if (!DataEpoch.isCurrent(epoch)) return;
+    }
     if (!_initialized) {
       await init();
     }
@@ -800,10 +894,28 @@ class NotificationService {
     if (requestPermission) await _ensurePermissionRequested();
     final canExact = await canScheduleExactAlarms();
     final scheduleMode = scheduleModeFor(canExact: canExact);
-    final now = DateTime.now();
-    final policy = NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS);
+    // Test seam (see schedulePrayerNotifications): null overrides
+    // keep the exact production expressions below.
+    final now = nowOverride ?? DateTime.now();
+    final policy =
+        policyOverride ??
+        NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS);
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    // Background gate, re-checked HERE (after reload, immediately
+    // before scheduling) and again before the signature write: a
+    // maintenance task that was already running when delete-my-data
+    // wiped onboarding must not reschedule or rewrite signatures.
+    // The foreground epoch cannot be seen from that isolate; the
+    // reloaded onboarding flag is its delete signal.
+    if (requireOnboardingGate && !(prefs.getBool('onboarding_done') ?? false)) {
+      AppLogger.exception(
+        'NotificationService.backgroundGate',
+        'onboarding not done after reload; not scheduling',
+      );
+      return;
+    }
+    if (!DataEpoch.isCurrent(epoch)) return;
     // App language as saved by easy_localization ('locale' pref,
     // e.g. 'ar' / 'en'). Read here, not from a BuildContext, so
     // background maintenance schedules in the same language. It is
@@ -837,13 +949,27 @@ class NotificationService {
       pendingIds = {};
     }
 
-    if (entries.isEmpty && (storedSignatures.isNotEmpty)) {
-      // An empty plan (caller bug / all-past input) must not cancel a
-      // working horizon into total silence.
+    if (entries.isEmpty) {
+      // An empty plan (caller bug / all-past input) must NEVER
+      // cancel a working horizon into total silence — including
+      // when stored signatures are empty (fresh install, cleared
+      // prefs, or a horizon scheduled by a build that stored
+      // none) while managed notifications are still pending.
+      // The guard therefore does not depend on storedSignatures
+      // at all: an empty desired plan schedules nothing, cancels
+      // nothing, and writes no signatures. Callers that MEAN "no
+      // valid place any more" (permission denied after returning
+      // to GPS, manual-city failure, all-polar horizon) and the
+      // delete-my-data flow must call
+      // cancelAllPrayerNotifications() explicitly — that explicit
+      // path is unchanged and still clears every managed ID.
       lastScheduleReport = (scheduled: 0, failed: 1, desired: 0);
+      final pendingManaged = pendingIds.where(isManagedNotificationId).length;
       AppLogger.exception(
         'NotificationService.emptyPlanGuard',
-        'empty desired plan with ${storedSignatures.length} stored; keeping existing notifications',
+        'empty desired plan with ${storedSignatures.length} stored '
+            'and $pendingManaged pending managed; keeping existing '
+            'notifications',
       );
       return;
     }
@@ -857,8 +983,19 @@ class NotificationService {
       ..removeAll(diff.toSchedule);
 
     final succeeded = <int>{};
+    // Signatures actually achieved this run, per ID. Identical to
+    // desiredSignatures except where _zonedSchedule downgraded an
+    // exact alarm to inexact (permission revoked between the
+    // capability check and scheduling): those entries store the
+    // INEXACT signature, so the next run after exact permission
+    // is granted diffs against alarmClock and upgrades them,
+    // while a run that still cannot do exact diffs inexact vs
+    // inexact and does not churn. No duplicate IDs either way —
+    // the upgrade re-schedules the same ID, replacing in place.
+    final achievedSignatures = Map<int, String>.of(desiredSignatures);
     var failed = 0;
     for (final entry in entries) {
+      if (!DataEpoch.isCurrent(epoch)) return; // deleted mid-schedule
       if (!diff.toSchedule.contains(entry.id)) continue;
       final prayerTime = entry.isPreAlert
           ? entry.time.add(const Duration(minutes: 15))
@@ -870,7 +1007,7 @@ class NotificationService {
         languageCode: languageCode,
       );
       try {
-        await _zonedSchedule(
+        final actualMode = await _zonedSchedule(
           entry.id,
           text.title,
           text.body,
@@ -886,6 +1023,15 @@ class NotificationService {
           payload:
               '${entry.isPreAlert ? 'pre_alert' : 'at_time'}:${entry.prayerName}',
         );
+        if (actualMode != scheduleMode) {
+          achievedSignatures[entry.id] = signatureFor(
+            entry,
+            azanEnabled: azanEnabled,
+            ianaTimezone: ianaTimezone,
+            mode: actualMode,
+            languageCode: languageCode,
+          );
+        }
         succeeded.add(entry.id);
       } catch (e) {
         failed++;
@@ -908,13 +1054,16 @@ class NotificationService {
     final cancelFailed = <int>{};
     await Future.wait([
       for (final id in stale)
-        _plugin.cancel(id).catchError((Object _) {
+        _plugin.cancel(id: id).catchError((Object _) {
           cancelFailed.add(id);
         }),
     ]);
 
+    // Persist achieved (not merely desired) signatures: see
+    // achievedSignatures above. Already-correct entries keep the
+    // desired signature, which equals what they already store.
     final merged = mergeStoredSignatures(
-      desiredSignatures: desiredSignatures,
+      desiredSignatures: achievedSignatures,
       storedSignatures: storedSignatures,
       succeededIds: succeeded,
       alreadyCorrectIds: alreadyCorrect,
@@ -924,6 +1073,21 @@ class NotificationService {
     for (final id in cancelFailed) {
       final sig = storedSignatures[id];
       if (sig != null) merged[id] = sig;
+    }
+    // Final gate before the signature write, after a fresh reload:
+    // delete landing during scheduling must not leave signatures
+    // (or a horizon) behind. Already-scheduled entries from this
+    // run are cancelled by delete's queued cancelAll, which runs
+    // after this queue slot.
+    await prefs.reload();
+    if (!DataEpoch.isCurrent(epoch) ||
+        (requireOnboardingGate &&
+            !(prefs.getBool('onboarding_done') ?? false))) {
+      AppLogger.exception(
+        'NotificationService.backgroundGate',
+        'gate lost before signature write; signatures not written',
+      );
+      return;
     }
     try {
       await prefs.setString(
@@ -943,7 +1107,6 @@ class NotificationService {
       'scheduled=${succeeded.length} kept=${alreadyCorrect.length} '
       'failed=$failed azan=${azanEnabled ? "on" : "off"}',
       count: desiredSignatures.length,
-      timezone: ianaTimezone ?? 'device',
     );
   }
 

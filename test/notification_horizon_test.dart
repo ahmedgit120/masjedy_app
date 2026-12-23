@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -453,6 +454,72 @@ void main() {
       expect(out, isNot(contains('abcdefghijklmnopqrstuvwxyz')));
       expect(out, contains('https://api.example.com/v1/timings'));
       AppLogger.log('sanitize smoke test'); // debug-only, must not throw
+    });
+
+    test('strips labelled lat:/lng: coordinates in every spelling', () {
+      for (final message in [
+        'fix lat: 30.044420, lng: 31.235712 done',
+        'fix lat=30.044420 lng=31.235712 done',
+        'latitude: 30.044420 longitude: 31.235712',
+        'latitude=30.044420&longitude=31.235712',
+        'lon: 31.235712 lat:30.044420',
+        'at 30.044420 alone',
+      ]) {
+        final out = AppLogger.sanitize(message);
+        expect(out, isNot(contains('30.044420')), reason: message);
+        expect(out, isNot(contains('31.235712')), reason: message);
+        expect(out, isNot(contains('30.0444')), reason: message);
+      }
+    });
+
+    test('strips IANA zone names and labelled zone/country values', () {
+      for (final message in [
+        'scheduled tz=Africa/Cairo count=24',
+        'timezone: Asia/Kuwait',
+        'ianaTimezone=Africa/Casablanca',
+        'zone: Europe/Madrid prayers',
+        'prayers loaded countryCode=EG',
+        'country: Egypt method=5',
+        'resolved Africa/Cairo for user',
+        'fallback Etc/UTC used',
+      ]) {
+        final out = AppLogger.sanitize(message);
+        for (final leak in [
+          'Africa/Cairo',
+          'Asia/Kuwait',
+          'Africa/Casablanca',
+          'Europe/Madrid',
+          'Etc/UTC',
+          'countryCode=EG',
+          'Egypt',
+        ]) {
+          expect(out, isNot(contains(leak)), reason: '$message leaks $leak');
+        }
+      }
+      // Ordinary diagnostics survive: counts, categories, and the
+      // fixed fallback category are not location data.
+      final kept = AppLogger.sanitize(
+        'tz_fallback_ocean desired=24 scheduled=24 failed=0',
+      );
+      expect(kept, contains('tz_fallback_ocean'));
+      expect(kept, contains('desired=24'));
+    });
+
+    test('notifSchedule log line carries no zone or country', () {
+      final lines = <String>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) lines.add(message);
+      };
+      try {
+        AppLogger.notifSchedule('AllPrayers', count: 24);
+      } finally {
+        debugPrint = original;
+      }
+      final joined = lines.join('\n');
+      expect(joined, contains('24'));
+      expect(joined, isNot(contains('tz=')));
+      expect(joined, isNot(contains('/')));
     });
   });
 

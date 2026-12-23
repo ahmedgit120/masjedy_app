@@ -18,7 +18,7 @@ class TimezoneService {
 
   /// The device's real IANA timezone name (e.g. 'Africa/Cairo').
   /// Available after [ensureInitialized] completes.
-  static String _deviceTimezone = 'UTC';
+  static String _deviceTimezone = 'Etc/UTC';
 
   /// Whether the timezone database has been initialized.
   static bool get isInitialized => _initialized;
@@ -41,19 +41,19 @@ class TimezoneService {
 
     // 1 — preferred: IANA name from flutter_timezone
     try {
-      final name = await FlutterTimezone.getLocalTimezone();
+      final rawName = await FlutterTimezone.getLocalTimezone();
+      // timezone 0.11: canonical default is Etc/UTC, not UTC.
+      final name = rawName == 'UTC' ? 'Etc/UTC' : rawName;
       tz.setLocalLocation(tz.getLocation(name));
       _deviceTimezone = name;
       _initialized = true;
       if (kDebugMode) {
-        AppLogger.log('[TimezoneService] Initialized with device tz: $name');
+        AppLogger.log('[TimezoneService] Initialized with device tz');
       }
       return;
     } catch (e) {
       if (kDebugMode) {
-        AppLogger.log(
-          '[TimezoneService] FlutterTimezone failed ($e) — trying offset',
-        );
+        AppLogger.log('[TimezoneService] FlutterTimezone failed — trying offset');
       }
     }
 
@@ -65,10 +65,7 @@ class TimezoneService {
       _deviceTimezone = name;
       _initialized = true;
       if (kDebugMode) {
-        AppLogger.log(
-          '[TimezoneService] Fallback tz: $name '
-          '(offset ${offset.inMinutes} min)',
-        );
+        AppLogger.log('[TimezoneService] Fallback tz from offset');
       }
       return;
     } catch (_) {}
@@ -78,7 +75,7 @@ class TimezoneService {
       AppLogger.log('[TimezoneService] WARNING: using UTC');
     }
     tz.setLocalLocation(tz.UTC);
-    _deviceTimezone = 'UTC';
+    _deviceTimezone = 'Etc/UTC';
     _initialized = true;
   }
 

@@ -365,6 +365,19 @@ class MosqueSearchCubit extends Cubit<MosqueSearchState> {
     });
   }
 
+  /// Delete-my-data: stop GPS stream, forget list/query/position,
+  /// and invalidate any in-flight load so its result (and cache
+  /// write) cannot resurrect nearby mosques after the wipe.
+  void resetForDelete() {
+    _loadGeneration++;
+    stopTracking();
+    _all = [];
+    _query = '';
+    _lastFetchPosition = null;
+    _manualLocation = false;
+    _safeEmit(MosqueSearchInitial());
+  }
+
   void search(String query) {
     if (isClosed) return;
     // Ignored outside Success: typing during loading/permission

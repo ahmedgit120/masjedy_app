@@ -171,27 +171,30 @@ void main() {
       await reopenedCubit.close();
     });
 
-    test('repeated prayer-setting switches persist the latest choice', () async {
-      const egyptianHanafi = PrayerSettings(
-        methodId: 'egyptian',
-        madhab: 'hanafi',
-        adjustments: {'fajr': 2},
-      );
-      const automaticShafi = PrayerSettings(madhab: 'shafi');
+    test(
+      'repeated prayer-setting switches persist the latest choice',
+      () async {
+        const egyptianHanafi = PrayerSettings(
+          methodId: 'egyptian',
+          madhab: 'hanafi',
+          adjustments: {'fajr': 2},
+        );
+        const automaticShafi = PrayerSettings(madhab: 'shafi');
 
-      await PrayerSettingsService.save(egyptianHanafi);
-      var loaded = await PrayerSettingsService.load(forceReload: true);
-      expect(loaded.methodId, 'egyptian');
-      expect(loaded.madhab, 'hanafi');
-      expect(loaded.adjustmentFor('fajr'), 2);
+        await PrayerSettingsService.save(egyptianHanafi);
+        var loaded = await PrayerSettingsService.load(forceReload: true);
+        expect(loaded.methodId, 'egyptian');
+        expect(loaded.madhab, 'hanafi');
+        expect(loaded.adjustmentFor('fajr'), 2);
 
-      await PrayerSettingsService.save(automaticShafi);
-      loaded = await PrayerSettingsService.load(forceReload: true);
-      expect(loaded.methodId, isNull);
-      expect(loaded.madhab, 'shafi');
-      expect(loaded.adjustmentFor('fajr'), 0);
-      expect(loaded.cacheKeyFragment, isNot(egyptianHanafi.cacheKeyFragment));
-    });
+        await PrayerSettingsService.save(automaticShafi);
+        loaded = await PrayerSettingsService.load(forceReload: true);
+        expect(loaded.methodId, isNull);
+        expect(loaded.madhab, 'shafi');
+        expect(loaded.adjustmentFor('fajr'), 0);
+        expect(loaded.cacheKeyFragment, isNot(egyptianHanafi.cacheKeyFragment));
+      },
+    );
 
     test(
       'delete my data clears preferences, favorites, settings, and cancels',
@@ -218,7 +221,10 @@ void main() {
         await DeleteMyDataService.deleteAll(
           cancelNotifications: () async {
             cancelCalls++;
+            return true;
           },
+          cancelBackgroundTasks: () async => true,
+          clearImageCache: () async {},
         );
 
         expect(cancelCalls, 1);
@@ -234,25 +240,28 @@ void main() {
       },
     );
 
-    test('delete my data still clears local data if cancelling fails', () async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('cached_city_name', 'Cairo');
-      final favorites = await Hive.openBox<Map>(FavoriteRepo.boxName);
-      await favorites.put('osm:node/2', {
-        'id': 'osm:node/2',
-        'name': 'مسجد الحسين',
-        'address': 'القاهرة',
-        'distanceMeters': 900,
-        'lat': 30.0478,
-        'lng': 31.2630,
-      });
+    test(
+      'delete my data still clears local data if cancelling fails',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('cached_city_name', 'Cairo');
+        final favorites = await Hive.openBox<Map>(FavoriteRepo.boxName);
+        await favorites.put('osm:node/2', {
+          'id': 'osm:node/2',
+          'name': 'مسجد الحسين',
+          'address': 'القاهرة',
+          'distanceMeters': 900,
+          'lat': 30.0478,
+          'lng': 31.2630,
+        });
 
-      await DeleteMyDataService.deleteAll(
-        cancelNotifications: () async => throw StateError('plugin missing'),
-      );
+        await DeleteMyDataService.deleteAll(
+          cancelNotifications: () async => throw StateError('plugin missing'),
+        );
 
-      expect(prefs.getKeys(), isEmpty);
-      expect(favorites, isEmpty);
-    });
+        expect(prefs.getKeys(), isEmpty);
+        expect(favorites, isEmpty);
+      },
+    );
   });
 }

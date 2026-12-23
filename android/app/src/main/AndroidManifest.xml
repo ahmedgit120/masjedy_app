@@ -49,10 +49,13 @@
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false"/>
 
-        <!-- Reschedule pending prayer alarms after reboot, app update,
-             and clock/timezone changes (travel). Without TIME_SET and
-             TIMEZONE_CHANGED, alarms kept their old absolute instants
-             after a timezone change until the app was opened. -->
+        <!-- Reschedule pending prayer alarms after reboot and app
+             update (BOOT_COMPLETED / MY_PACKAGE_REPLACED / QUICKBOOT,
+             which flutter_local_notifications 21's
+             ScheduledNotificationBootReceiver actually handles —
+             verified against the FLN 21.0.0 source; it ignores
+             TIME_SET / TIMEZONE_CHANGED, which is why those two
+             actions live on our own receiver below, not here). -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
             android:exported="false">
@@ -62,6 +65,32 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
                 <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+
+        </receiver>
+
+        <!-- Clock/timezone change (travel, manual time correction)
+             with the app closed: enqueue the SAME one-off WorkManager
+             reschedule Dart registers (unique name
+             prayerNotificationReschedule), so the existing Dart
+             reschedule path rebuilds the alarm horizon instead of
+             waiting for app open or the 6-hourly maintenance.
+             exported=false is correct and sufficient: TIME_SET and
+             TIMEZONE_CHANGED are protected system broadcasts (only
+             the system can send them, other apps cannot spoof them),
+             both are exempt from the API 26+ implicit-broadcast
+             manifest restriction, and the system delivers its own
+             broadcasts to exported=false receivers — exported=false
+             only blocks other apps. WorkManager delivery is inexact
+             (Doze/OEM deferral), and a force-stopped app receives
+             nothing until next opened; do not claim instant travel
+             rescheduling. NOT yet verified on a real device: see
+             docs/timezone-receiver-device-test-plan.md. -->
+        <receiver
+            android:name="app.masjidy.timechange.TimeChangeReceiver"
+            android:exported="false">
+
+            <intent-filter>
                 <action android:name="android.intent.action.TIME_SET"/>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
