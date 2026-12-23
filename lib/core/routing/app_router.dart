@@ -15,6 +15,7 @@ import 'package:mosques_app/features/seasonal/views/kahf_screen.dart';
 import 'package:mosques_app/features/seasonal/views/ramadan_screen.dart';
 import 'package:mosques_app/features/seasonal/views/seasonal_screen.dart';
 import 'package:mosques_app/features/worship/views/worship_screen.dart';
+import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
@@ -65,6 +66,9 @@ class AppRouter {
         return _createRoute(const FridayScreen(), settings);
       case Routes.worship:
         return _createRoute(const WorshipScreen(), settings);
+      case Routes.mushaf:
+        // Bundled verbatim Tanzil text; no arguments, no location.
+        return _createRoute(const MushafScreen(), settings);
       case Routes.kahf:
         // Bundled verbatim Tanzil text; no arguments, no location.
         return _createRoute(const KahfScreen(), settings);

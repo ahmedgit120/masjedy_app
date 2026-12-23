@@ -70,12 +70,13 @@ void registerDataLicenses() {
       'translations of the dataset English titles.',
     );
     yield const LicenseEntryWithLineBreaks(
-      ['Tanzil Quran Text (Uthmani, Version 1.1) — Surah Al-Kahf'],
+      ['Tanzil Quran Text (Uthmani, Version 1.1) — full Mushaf'],
       '$kTanzilAttribution\n\n'
       'Licensed under the Creative Commons Attribution 3.0 '
       'licence (CC BY 3.0): '
       'https://creativecommons.org/licenses/by/3.0/\n'
-      'Source: https://tanzil.net — Surah Al-Kahf (110 verses) is '
+      'Source: https://tanzil.net — the full Quran text (114 surahs, '
+      '6236 verses, including Surah Al-Kahf) is '
       'bundled verbatim in the app and read fully offline; the '
       'text is not changed in any way.',
     );

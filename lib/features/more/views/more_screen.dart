@@ -230,6 +230,8 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _AdhkarRow(),
             _DividerLine(),
+            _MushafRow(),
+            _DividerLine(),
             _SeasonalRow(),
             _DividerLine(),
             _WorshipRow(),
@@ -880,11 +882,37 @@ Future<void> _deleteMyDataFlow(BuildContext context) async {
 }
 
 class _WorshipRow extends StatelessWidget {
-  @override Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final ar = context.locale.languageCode == 'ar';
-    return _SettingsRow(icon: Icons.track_changes_outlined,
+    return _SettingsRow(
+      icon: Icons.track_changes_outlined,
       title: ar ? 'تتبع العبادة' : 'Worship tracking',
-      trailing: Icon(Icons.chevron_right, color: AppColor.outlineVariant, size: 20.sp),
-      onTap: () => Navigator.of(context, rootNavigator: true).pushNamed(Routes.worship));
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.worship),
+    );
+  }
+}
+
+/// Phase 6 entry (full Mushaf reading, offline Tanzil text).
+class _MushafRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.auto_stories_outlined,
+      title: 'mushaf'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.mushaf),
+    );
   }
 }
