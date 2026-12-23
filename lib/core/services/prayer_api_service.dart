@@ -75,10 +75,13 @@ class PrayerApiService {
     'moonsightingCommittee': '0,0,0,5,0,3,3,0,0',
     // Aladhan already carries Dhuhr/Maghrib +3; Sunrise/Asr missing.
     'dubai': '0,0,-3,0,1,0,0,0,0',
-    // Qatar Calendar House ihtiyat Maghrib/Isha +2 (local preset).
-    'qatar': '0,-1,0,0,0,2,2,2,0',
-    // Bahrain Maghrib/Isha +2 ihtiyat over Umm al-Qura raw.
-    'bahrain': '0,0,0,0,0,2,2,2,0',
+    // Qatar local Fajr-2/Dhuhr+1/Maghrib+2/Isha+2 vs Aladhan
+    // method 10 raw nearest-minute (Doha Ramadan + QNA Dec).
+    'qatar': '0,-1,0,1,0,2,2,2,0',
+    // Bahrain custom 18/18 raw at user coords vs official
+    // unified reference-point table (Fajr/Sunrise -1, Dhuhr/
+    // Maghrib +1, Isha -1; BNA 2026-12-23 + Ramadan rebuild).
+    'bahrain': '0,-1,-1,1,0,1,0,-1,0',
     // Oman ihtiyat Dhuhr/Asr/Maghrib +5 via custom 18/18.
     'oman': '0,0,0,5,5,5,5,0,0',
     // Aladhan already carries Dhuhr/Maghrib +5; Sunrise -3 missing.

@@ -130,14 +130,14 @@ class AdhanPrayerService {
       isRamadan: isRamadan(requestedDate),
     );
 
-    PrayerTimes calculate(DateTime solarDate) {
+    PrayerTimes calculateAt(double lat, double lng, DateTime solarDate) {
       final times = PrayerTimes(
-        coordinates: Coordinates(latitude, longitude),
+        coordinates: Coordinates(lat, lng),
         date: solarDate,
         calculationParameters: params,
         precision: true,
       );
-      _correctAsr(times, params, latitude, longitude);
+      _correctAsr(times, params, lat, lng);
       // AqrabBalad boundary days can invert the seventh-of-night
       // caps (Fajr after Sunrise, Isha before Maghrib at 68°N) or
       // jump Maghrib before Dhuhr entirely (75°N, polar-day end).
@@ -182,6 +182,24 @@ class AdhanPrayerService {
         }
       }
       return times;
+    }
+
+    PrayerTimes calculate(DateTime solarDate) {
+      // Bahrain's official table is one unified national table:
+      // Fajr/Sunrise from the far east (Dilmunia Island) so imsak
+      // is never late anywhere in the kingdom, Dhuhr/Asr/Maghrib/
+      // Isha from the far west (Salman City) so iftar is never
+      // early (Supreme Council / Zubarah methodology). Only for
+      // Bahrain itself; an explicit Bahrain-method choice abroad
+      // keeps the user's own coordinates.
+      if (option.id == 'bahrain' && countryCode.toUpperCase() == 'BH') {
+        final east = calculateAt(26.27, 50.68, solarDate);
+        final west = calculateAt(26.22, 50.44, solarDate);
+        west.fajr = east.fajr;
+        west.sunrise = east.sunrise;
+        return west;
+      }
+      return calculateAt(latitude, longitude, solarDate);
     }
 
     var prayerTimes = calculate(requestedDate);

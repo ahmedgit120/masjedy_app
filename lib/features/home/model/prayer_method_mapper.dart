@@ -90,42 +90,55 @@ class PrayerMethodMapper {
     return params;
   }
 
-  /// Qatar Calendar House alignment (2026-12-23): stock Qatar
-  /// preset (18°/90 min) put Doha Ramadan Maghrib 2 min BEFORE
-  /// the Calendar House table (2026-02-18: local 17:30 vs
-  /// official 17:32; 2026-03-19: 17:45 vs 17:47) — an iftar
-  /// shown early is the worst error. Maghrib/Isha +2 ihtiyat
-  /// reproduces both dates; Fajr stays within 1 min.
+  /// Qatar Calendar House / Awqaf alignment (2026-12-23):
+  /// Fajr 18°, Isha Maghrib+90 all year, with the published
+  /// table's ihtiyat/rounding reproduced as Fajr -2, Dhuhr +1,
+  /// Maghrib/Isha +2 under this app's ceil display. Verified:
+  /// Doha 2026-02-18 04:49/11:49/15:04/17:32/19:02 and
+  /// 2026-03-19 04:22/17:47 (Ramadan table), and QNA's official
+  /// 2026-12-23 infographic 04:53/06:16/11:34/14:31/16:52/18:22
+  /// (local display matches every prayer; Sunrise floored 06:15).
+  /// The stock 18°/90 with no ihtiyat put Ramadan iftar at
+  /// 17:29-17:30, 2-3 min before the published table.
   static CalculationParameters _qatarParameters() {
-    // 18.2° (not stock 18°) matches Calendar House Fajr:
-    // 2026-02-18 04:49 and 2026-03-19 04:22 within 1 min.
     final params = CalculationParameters(
       method: CalculationMethod.other,
-      fajrAngle: 18.2,
+      fajrAngle: 18,
       ishaAngle: 0,
       ishaInterval: 90,
     );
-    params.methodAdjustments = {Prayer.maghrib: 2, Prayer.isha: 2};
+    params.methodAdjustments = {
+      Prayer.fajr: -2,
+      Prayer.dhuhr: 1,
+      Prayer.maghrib: 2,
+      Prayer.isha: 2,
+    };
     return params;
   }
 
-  /// Bahrain: Umm al-Qura angles (18.5°/90 min) per Bahrain's
-  /// Ministry of Justice, Islamic Affairs and Waqf practice —
-  /// NOT Gulf Region 19.5°, which put Manama Ramadan Fajr
-  /// ~5 min before the published table (2026-02-19: 04:46 vs
-  /// 04:51). Isha stays +90 in Ramadan (published table:
-  /// Maghrib 17:35 → Isha 19:05), unlike Saudi +120, so this
-  /// is its own option, not ummAlQura.
+  /// Bahrain official calendar (Supreme Council for Islamic
+  /// Affairs, Zubarah/Bahrain methodology since 1443 AH):
+  /// Fajr AND Isha at 18° below the horizon — explicitly NOT
+  /// the old conventional Maghrib+90 (ministry statement
+  /// 2021-07-31), and not Gulf 19.5° or Umm al-Qura 18.5°/90.
+  /// BNA's official 2026-12-23 table (04:58/06:21/11:38/14:32/
+  /// 16:52/18:13, Isha = Maghrib+81) proves it. The national
+  /// table is unified from two reference points (Fajr/Sunrise
+  /// far east, the rest far west; see AdhanPrayerService), and
+  /// its rounding is reproduced under ceil display by
+  /// Fajr -1 / Asr -1 / Isha -2. Ramadan Isha stays 18°
+  /// (~Maghrib+75 at the equinox), never +90/+120.
   static CalculationParameters _bahrainParameters() {
     final params = CalculationParameters(
       method: CalculationMethod.other,
-      fajrAngle: 18.5,
-      ishaAngle: 0,
-      ishaInterval: 90,
+      fajrAngle: 18,
+      ishaAngle: 18,
     );
-    // Published Manama Maghrib runs 2 min after raw sunset
-    // (Ramadan 2026-02-19: 17:35 vs raw 17:33).
-    params.methodAdjustments = {Prayer.maghrib: 2, Prayer.isha: 2};
+    params.methodAdjustments = {
+      Prayer.fajr: -1,
+      Prayer.asr: -1,
+      Prayer.isha: -2,
+    };
     return params;
   }
 
@@ -183,11 +196,10 @@ class PrayerMethodMapper {
     PrayerMethodOption(
       id: 'bahrain',
       name: 'Bahrain',
-      // Aladhan Umm al-Qura (18.5°/90); in Ramadan its Isha
-      // +120 differs from Bahrain's +90 by 30 min, so the
-      // 10-min swap bound rejects the API that month and the
-      // local table stands — safe, documented.
-      apiMethod: 4,
+      // Custom 18/18 (no Aladhan Bahrain method; Umm al-Qura
+      // +90/+120 would corrupt Isha by 9-30 min).
+      apiMethod: 99,
+      apiMethodSettings: '18,0,18',
       preset: _bahrainParameters,
     ),
     PrayerMethodOption(

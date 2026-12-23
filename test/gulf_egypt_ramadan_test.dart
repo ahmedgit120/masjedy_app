@@ -82,7 +82,7 @@ void main() {
       ('Doha last', 25.2854, 51.5310, 'QA', 'Asia/Qatar',
           DateTime.utc(2026, 3, 19), '04:22', '17:47'),
       ('Manama 2 Ramadan', 26.2285, 50.5860, 'BH', 'Asia/Bahrain',
-          DateTime.utc(2026, 2, 19), '04:51', '17:35'),
+          DateTime.utc(2026, 2, 19), '04:52', '17:34'),
       ('Muscat 2 Ramadan', 23.5880, 58.3829, 'OM', 'Asia/Muscat',
           DateTime.utc(2026, 2, 19), '05:21', '18:09'),
       ('Makkah 1 Ramadan', 21.3891, 39.8579, 'SA', 'Asia/Riyadh',
@@ -112,10 +112,45 @@ void main() {
       expectWithin1(m.isha, '19:20', 'Muscat Isha');
     });
 
-    test('Bahrain Ramadan Isha is Maghrib+90, not Saudi +120', () {
+    test('Bahrain Isha is 18 degrees, never Maghrib+90/+120', () {
+      // Official Zubarah methodology (ministry statement
+      // 2021-07-31): Isha at 18° below horizon. Ramadan
+      // 2026-02-19 rebuilt official: Isha ~18:49 (Maghrib+75),
+      // and BNA 2026-12-23 official Isha 18:13 (Maghrib+81).
       final m = calc(26.2285, 50.5860, 'BH', 'Asia/Bahrain',
           DateTime.utc(2026, 2, 19));
-      expect(mins(m.isha) - mins(m.maghrib), 90);
+      expectWithin1(m.isha, '18:49', 'Manama Ramadan Isha');
+      expect(mins(m.isha) - mins(m.maghrib), lessThan(85));
+    });
+
+    test('Bahrain unified national table matches BNA 2026-12-23', () {
+      // BNA official (Zubarah/Bahrain calendar) 2026-12-23:
+      // 04:58/06:21/11:38/14:32/16:52/18:13. Any Bahrain
+      // coordinates must give the same national table.
+      for (final (lat, lng) in [(26.2285, 50.5860), (26.27, 50.68), (26.22, 50.44)]) {
+        final m = calc(lat, lng, 'BH', 'Asia/Bahrain',
+            DateTime.utc(2026, 12, 23));
+        expectWithin1(m.fajr, '04:58', 'BH Fajr');
+        expectWithin1(m.sunrise, '06:21', 'BH Sunrise');
+        expectWithin1(m.dhuhr, '11:38', 'BH Dhuhr');
+        expectWithin1(m.asr, '14:32', 'BH Asr');
+        expectWithin1(m.maghrib, '16:52', 'BH Maghrib');
+        expectWithin1(m.isha, '18:13', 'BH Isha');
+        expect(mins(m.maghrib), greaterThanOrEqualTo(mins('16:52')));
+      }
+    });
+
+    test('Qatar matches QNA official 2026-12-23', () {
+      // QNA infographic Doha 2026-12-23:
+      // 04:53/06:16/11:34/14:31/16:52/18:22.
+      final m = calc(25.2854, 51.5310, 'QA', 'Asia/Qatar',
+          DateTime.utc(2026, 12, 23));
+      expectWithin1(m.fajr, '04:53', 'Doha Fajr');
+      expectWithin1(m.sunrise, '06:16', 'Doha Sunrise');
+      expectWithin1(m.dhuhr, '11:34', 'Doha Dhuhr');
+      expectWithin1(m.asr, '14:31', 'Doha Asr');
+      expectWithin1(m.maghrib, '16:52', 'Doha Maghrib');
+      expectWithin1(m.isha, '18:22', 'Doha Isha');
     });
 
     test('Saudi Ramadan Isha is Maghrib+120', () {

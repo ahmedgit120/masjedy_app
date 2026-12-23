@@ -211,3 +211,42 @@ exactly 1 h across both; Gulf zones have no DST. Honest
 limit: some tables are attributed republications, not the
 authority's own readable page; ceil display can put Fajr
 1 min after the table (imsak-safe direction).
+
+## 11. Qatar/Bahrain primary-source resolution (2026-12-23)
+
+Ahmed ordered the most accurate official times and fixing the
+Qatar/Bahrain conflicts. Primary sources resolved both, and
+the previous secondary-table presets were wrong for Bahrain:
+
+- **Bahrain is 18°/18°, never Maghrib+90.** Ministry of
+  Justice, Islamic Affairs and Waqf statement (2021-07-31,
+  islam.gov.bh) adopted the Zubarah/Bahrain methodology for
+  the 1443 AH calendar: Isha when the sun is 18° below the
+  horizon, explicitly replacing the old conventional +90.
+  BNA's official daily table 2026-12-23
+  (04:58/06:21/11:38/14:32/16:52/18:13, Isha = Maghrib+81)
+  and 2026-12-22 confirm it; Ramadan Isha is ~Maghrib+75
+  near the equinox. The national table is unified from two
+  reference points — Fajr/Sunrise far east (Dilmunia
+  26.27/50.68), the rest far west (Salman City 26.22/50.44)
+  — so imsak is never late and iftar never early anywhere
+  in the kingdom; the app now reproduces exactly that for
+  BH, with Fajr-1/Asr-1/Isha-2 rounding alignment. Previous
+  preset (18.5°/+90, Maghrib+2) put Dec Isha 11 min late
+  and Ramadan Maghrib 3 min late vs the official rebuild
+  (2026-02-19: Fajr 04:52, Maghrib 17:34, Isha 18:49).
+  Aladhan now uses custom 18/18 with an aligning tune.
+- **Qatar is 18°/+90 with published-table ihtiyat.** QNA's
+  official Doha infographic 2026-12-23
+  (04:53/06:16/11:34/14:31/16:52/18:22) and the Ramadan
+  1447 table (2026-02-18 04:49/17:32, 2026-03-19
+  04:22/17:47) are both reproduced by Fajr-2/Dhuhr+1/
+  Maghrib+2/Isha+2 under ceil display. MOI's portal
+  (04:55/16:51 that day) is a generic calculator at
+  different coordinates, not the Awqaf/Calendar House
+  mosque table, and was rejected as the reference.
+- Honest limit: Bahrain Ramadan 1447 daily BNA posts were
+  not retrievable from the archive; those two dates are
+  rebuilt from the official methodology and cross-checked
+  against 18°/18° secondary tables, ±1 min. No real-device
+  test.
