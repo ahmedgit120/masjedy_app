@@ -1,7 +1,7 @@
-run_id=51258447962 sha=fa2d1dc5265072cf19b105cc474c9f499c0ee970
-job_status=failure
-no unsigned ipa
-no Runner.app
+run_id=51260312320 sha=fdebd0553a1009288d718895be936e618f639074
+job_status=success
+-rw-r--r--  1 runner  staff    15M Dec 23 05:56 Runner-unsigned.ipa
+31520	build/ios/iphoneos/Runner.app
 --- pod-install tail ---
 Updating local specs repositories
 Analyzing dependencies
@@ -26,115 +26,107 @@ Pod installation complete! There are 12 dependencies from the Podfile and 12 tot
 
 [!] CocoaPods did not set the base configuration of your project because your project already has a custom config set. In order for CocoaPods integration to work at all, please either set the base configurations of the target `Runner` to `Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig` or include the `Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig` in your build configuration (`Flutter/Release.xcconfig`).
 --- build-ios tail ---
-               },
-               {
-                 "className" : "Xcode3ProjectDocumentLocation",
-                 "issueType" : "Target Integrity",
-                 "message" : "The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99.",
-                 "sourceURL" : "file:///Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj#Timestamp=819697349.571978&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3BuildSettingsEditor%22,%22Target%22:%22geocoding_ios-geocoding_ios_privacy%22,%22Xcode3BuildSettingsEditorLocations%22:%5B%7B%22Selected%20Build%20Properties%22:%5B%22IPHONEOS_DEPLOYMENT_TARGET%22%5D%7D%5D%7D%7D"
-               },
-               {
-                 "issueType" : "Warning",
-                 "message" : "no rule to process file '/Users/runner/.pub-cache/hosted/pub.dev/geocoding_ios-3.1.0/ios/geocoding_ios/Sources/geocoding_ios/PrivacyInfo.xcprivacy' of type 'text.xml' for architecture 'arm64'"
-               },
-               {
-                 "className" : "Xcode3ProjectDocumentLocation",
-                 "issueType" : "Target Integrity",
-                 "message" : "The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 11.0, but the range of supported deployment target versions is 12.0 to 18.5.99.",
-                 "sourceURL" : "file:///Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj#Timestamp=819697349.571978&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3BuildSettingsEditor%22,%22Target%22:%22flutter_timezone-flutter_timezone_privacy%22,%22Xcode3BuildSettingsEditorLocations%22:%5B%7B%22Selected%20Build%20Properties%22:%5B%22IPHONEOS_DEPLOYMENT_TARGET%22%5D%7D%5D%7D%7D"
-               },
-               {
-                 "className" : "Xcode3ProjectDocumentLocation",
-                 "issueType" : "Target Integrity",
-                 "message" : "The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99.",
-                 "sourceURL" : "file:///Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj#Timestamp=819697349.571978&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3BuildSettingsEditor%22,%22Target%22:%22flutter_native_splash-flutter_native_splash_privacy%22,%22Xcode3BuildSettingsEditorLocations%22:%5B%7B%22Selected%20Build%20Properties%22:%5B%22IPHONEOS_DEPLOYMENT_TARGET%22%5D%7D%5D%7D%7D"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "No-usage",
-                 "message" : "Initialization of immutable value 'taskSessionIdentifier' was never used; consider replacing with assignment to '_' or removing it",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/BackgroundWorker.swift#EndingColumnNumber=12&EndingLineNumber=85&StartingColumnNumber=12&StartingLineNumber=85&Timestamp=819697349.571978"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Swift Compiler Warning",
-                 "message" : "Extension declares a conformance of imported type 'UIBackgroundFetchResult' to imported protocol 'CustomDebugStringConvertible'; this will not behave correctly if the owners of 'UIKit' introduce this conformance in the future",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/Extensions.swift#EndingColumnNumber=0&EndingLineNumber=9&StartingColumnNumber=0&StartingLineNumber=9&Timestamp=819697349.571978"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Swift Compiler Warning",
-                 "message" : "'taskIdentifier' mutated after capture by sendable closure",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/WorkmanagerPlugin.swift#EndingColumnNumber=27&EndingLineNumber=164&StartingColumnNumber=27&StartingLineNumber=164&Timestamp=819697349.571978"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Deprecations",
-                 "message" : "'authorizationStatus' is deprecated: first deprecated in iOS 14.0",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=28&EndingLineNumber=29&StartingColumnNumber=28&StartingLineNumber=29&Timestamp=819697349.571978"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Semantic Issue",
-                 "message" : "Implementing deprecated method",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=0&EndingLineNumber=113&StartingColumnNumber=0&StartingLineNumber=113&Timestamp=819697349.571978"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Deprecations",
-                 "message" : "'keyWindow' is deprecated: first deprecated in iOS 13.0 - Should not be used for applications that support multiple scenes as it returns a key window across all connected scenes",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/share_plus-11.1.0/ios/share_plus/Sources/share_plus/FPPSharePlusPlugin.m#EndingColumnNumber=45&EndingLineNumber=24&StartingColumnNumber=45&StartingLineNumber=24&Timestamp=819697349.571978"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Semantic Issue",
-                 "message" : "Implementing deprecated method",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/LocationServiceStreamHandler.m#EndingColumnNumber=0&EndingLineNumber=35&StartingColumnNumber=0&StartingLineNumber=35&Timestamp=819697349.571978"
-               }
-             ]
-           }
-[   +4 ms] Failed to build iOS app
-[  +12 ms] Swift Compiler Error (Xcode): Incorrect argument label in call (have 'withIdentifier:earliestBeginInSeconds:', expected 'withIdentifier:frequency:')
-           /Users/runner/work/masjedy_app/masjedy_app/ios/Runner/AppDelegate.swift:21:42
 
-[   +2 ms] "flutter ios" took 52,158ms.
-[   +5 ms] Encountered error while building for device.
-[        ] 
-           #0      throwToolExit (package:flutter_tools/src/base/common.dart:34:3)
-           #1      _BuildIOSSubCommand.runCommand (package:flutter_tools/src/commands/build_ios.dart:786:7)
-           <asynchronous suspension>
-           #2      FlutterCommand.run.<anonymous closure> (package:flutter_tools/src/runner/flutter_command.dart:1559:27)
-           <asynchronous suspension>
-           #3      AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
-           <asynchronous suspension>
-           #4      CommandRunner.runCommand (package:args/command_runner.dart:212:13)
-           <asynchronous suspension>
-           #5      FlutterCommandRunner.runCommand.<anonymous closure> (package:flutter_tools/src/runner/flutter_command_runner.dart:487:9)
-           <asynchronous suspension>
-           #6      AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
-           <asynchronous suspension>
-           #7      FlutterCommandRunner.runCommand (package:flutter_tools/src/runner/flutter_command_runner.dart:422:5)
-           <asynchronous suspension>
-           #8      run.<anonymous closure>.<anonymous closure> (package:flutter_tools/runner.dart:104:11)
-           <asynchronous suspension>
-           #9      AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
-           <asynchronous suspension>
-           #10     main (package:flutter_tools/executable.dart:103:3)
-           <asynchronous suspension>
-
-
-[        ] Running 3 shutdown hooks
+           sent 32023862 bytes  received 2538 bytes  173022150 bytes/sec
+           total size is 32001652  speedup is 1.00
+[   +3 ms] ✓ Built build/ios/iphoneos/Runner.app (32.0MB)
+[        ] executing: /usr/bin/plutil -convert xml1 -o - /Users/runner/work/masjedy_app/masjedy_app/ios/Runner/Info.plist
+[   +7 ms] Exit code 0 from: /usr/bin/plutil -convert xml1 -o - /Users/runner/work/masjedy_app/masjedy_app/ios/Runner/Info.plist
+[        ] <?xml version="1.0" encoding="UTF-8"?>
+           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+           <plist version="1.0">
+           <dict>
+           	<key>BGTaskSchedulerPermittedIdentifiers</key>
+           	<array>
+           		<string>prayerNotificationDailySync</string>
+           		<string>prayerNotificationReschedule</string>
+           	</array>
+           	<key>CADisableMinimumFrameDurationOnPhone</key>
+           	<true/>
+           	<key>CFBundleDevelopmentRegion</key>
+           	<string>$(DEVELOPMENT_LANGUAGE)</string>
+           	<key>CFBundleDisplayName</key>
+           	<string>Masjidy</string>
+           	<key>CFBundleExecutable</key>
+           	<string>$(EXECUTABLE_NAME)</string>
+           	<key>CFBundleIdentifier</key>
+           	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+           	<key>CFBundleInfoDictionaryVersion</key>
+           	<string>6.0</string>
+           	<key>CFBundleName</key>
+           	<string>mosques_app</string>
+           	<key>CFBundlePackageType</key>
+           	<string>APPL</string>
+           	<key>CFBundleShortVersionString</key>
+           	<string>$(FLUTTER_BUILD_NAME)</string>
+           	<key>CFBundleSignature</key>
+           	<string>????</string>
+           	<key>CFBundleVersion</key>
+           	<string>$(FLUTTER_BUILD_NUMBER)</string>
+           	<key>LSApplicationQueriesSchemes</key>
+           	<array>
+           		<string>comgooglemaps</string>
+           	</array>
+           	<key>LSRequiresIPhoneOS</key>
+           	<true/>
+           	<key>NSLocationWhenInUseUsageDescription</key>
+           	<string>Masjidy uses your location while you use the app to calculate prayer times for your current place and find nearby mosques. / يستخدم مسجدي موقعك أثناء استخدام التطبيق لحساب مواعيد الصلاة لمكانك الحالي والعثور على المساجد القريبة.</string>
+           	<key>UIApplicationSceneManifest</key>
+           	<dict>
+           		<key>UIApplicationSupportsMultipleScenes</key>
+           		<false/>
+           		<key>UISceneConfigurations</key>
+           		<dict>
+           			<key>UIWindowSceneSessionRoleApplication</key>
+           			<array>
+           				<dict>
+           					<key>UISceneClassName</key>
+           					<string>UIWindowScene</string>
+           					<key>UISceneConfigurationName</key>
+           					<string>flutter</string>
+           					<key>UISceneDelegateClassName</key>
+           					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+           					<key>UISceneStoryboardFile</key>
+           					<string>Main</string>
+           				</dict>
+           			</array>
+           		</dict>
+           	</dict>
+           	<key>UIApplicationSupportsIndirectInputEvents</key>
+           	<true/>
+           	<key>UIBackgroundModes</key>
+           	<array>
+           		<string>fetch</string>
+           		<string>processing</string>
+           	</array>
+           	<key>UILaunchStoryboardName</key>
+           	<string>LaunchScreen</string>
+           	<key>UIMainStoryboardFile</key>
+           	<string>Main</string>
+           	<key>UIStatusBarHidden</key>
+           	<true/>
+           	<key>UISupportedInterfaceOrientations</key>
+           	<array>
+           		<string>UIInterfaceOrientationPortrait</string>
+           		<string>UIInterfaceOrientationLandscapeLeft</string>
+           		<string>UIInterfaceOrientationLandscapeRight</string>
+           	</array>
+           	<key>UISupportedInterfaceOrientations~ipad</key>
+           	<array>
+           		<string>UIInterfaceOrientationPortrait</string>
+           		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+           		<string>UIInterfaceOrientationLandscapeLeft</string>
+           		<string>UIInterfaceOrientationLandscapeRight</string>
+           	</array>
+           	<key>UIViewControllerBasedStatusBarAppearance</key>
+           	<false/>
+           </dict>
+           </plist>
+[   +2 ms] "flutter ios" took 53,614ms.
+[   +4 ms] Running 3 shutdown hooks
 [        ] Shutdown hooks complete
-[        ] exiting with code 1
+[        ] exiting with code 0
 --- build-ipa tail ---
-  package_config 2.2.0 (3.0.0 available)
-  package_info_plus 9.0.1 (10.2.2 available)
-  package_info_plus_platform_interface 3.2.1 (4.1.0 available)
-  path_provider 2.1.6 (2.1.7 available)
-  path_provider_android 2.3.1 (2.3.2 available)
-  path_provider_foundation 2.6.0 (2.6.1 available)
-  path_provider_linux 2.2.2 (2.2.3 available)
-  path_provider_windows 2.3.0 (2.3.1 available)
   pdf 3.11.3 (3.14.0 available)
   petitparser 7.0.2 (7.3.0 available)
   platform 3.1.6 (3.2.0 available)
@@ -171,9 +163,17 @@ Try `flutter pub outdated` for more information.
 Warning: Building for device with codesigning disabled. You will have to manually codesign before deploying to device.
 Archiving com.example.mosquesApp...
 Running Xcode build...                                          
-Xcode archive done.                                         37.4s
-Failed to build iOS app
-Swift Compiler Error (Xcode): Incorrect argument label in call (have 'withIdentifier:earliestBeginInSeconds:', expected 'withIdentifier:frequency:')
-/Users/runner/work/masjedy_app/masjedy_app/ios/Runner/AppDelegate.swift:21:42
+Xcode archive done.                                         36.2s
+✓ Built build/ios/archive/Runner.xcarchive (181.7MB)
 
-Encountered error while archiving for device.
+[!] App Settings Validation
+    • Version Number: 1.0.0
+    • Build Number: 1
+    • Display Name: Masjidy
+    • Deployment Target: 14.0
+    • Bundle Identifier: com.example.mosquesApp
+    ! Your application still contains the default "com.example" bundle identifier.
+
+To update the settings, please refer to https://flutter.dev/to/ios-deploy
+
+Codesigning disabled with --no-codesign, skipping IPA.
