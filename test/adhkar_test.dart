@@ -204,4 +204,14 @@ void main() {
     expect(find.textContaining('أذكار النوم'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  test('phase4 collections resolve to real entries', () async {
+    final dataset = await AdhkarRepository().load();
+    final loved = entriesOfChapters(dataset, kLovedOnesChapterIds);
+    final kids = entriesOfChapters(dataset, kKidsChapterIds);
+    expect(loved.length, greaterThan(10));
+    expect(kids.length, greaterThan(10));
+    expect(loved.map((e)=>e.id).toSet().length, loved.length);
+    expect(kids.map((e)=>e.id).toSet().length, kids.length);
+  });
 }

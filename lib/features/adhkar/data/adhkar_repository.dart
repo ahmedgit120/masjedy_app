@@ -141,3 +141,21 @@ List<AdhkarChapter> searchAdhkarChapters(AdhkarDataset dataset, String query) {
       )
       .toList();
 }
+
+/// Phase 4 curated collections (free): duas for loved ones and
+/// simple daily adhkar for kids, selected from the same licensed
+/// OpenDua dataset chapters — no new content source.
+const List<String> kLovedOnesChapterIds = [
+  'chapter-000047','chapter-000048','chapter-000049','chapter-000055',
+  'chapter-000056','chapter-000057','chapter-000060','chapter-000071',
+  'chapter-000073','chapter-000079','chapter-000087','chapter-000089',
+  'chapter-000093','chapter-000100','chapter-000101',
+];
+const List<String> kKidsChapterIds = [
+  'chapter-000001','chapter-000002','chapter-000006','chapter-000007',
+  'chapter-000010','chapter-000011','chapter-000013','chapter-000014',
+  'chapter-000028','chapter-000069','chapter-000070','chapter-000077',
+  'chapter-000108',
+];
+List<AdhkarEntry> entriesOfChapters(AdhkarDataset d, List<String> ids) =>
+    [for (final id in ids) ...d.entriesOfChapter(id)];
