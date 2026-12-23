@@ -36,6 +36,45 @@ class PrayerApiService {
   static double roundCoordinate(double value) =>
       (value * 1000).roundToDouble() / 1000;
 
+  /// Aladhan `tune` offsets (Imsak,Fajr,Sunrise,Dhuhr,Asr,Maghrib,
+  /// Sunset,Isha,Midnight) needed to align its Dubai method 16 with
+  /// the local/official Dubai adjustments. Method 16 already carries
+  /// Dhuhr +3 and Maghrib +3 in its meta offsets, so those must NOT
+  /// be repeated (double-counting); it lacks Sunrise -3 and our
+  /// custom Asr +1, which made the silent swap delay Dubai sunrise
+  /// by 3 minutes. Other methods need no tune: their local preset
+  /// adjustments already match Aladhan's offsets.
+  static const _tuneByMethodId = <String, String>{
+    // Local preset Dhuhr +1, Aladhan offset 0.
+    'muslimWorldLeague': '0,0,0,1,0,0,0,0,0',
+    'egyptian': '0,0,0,1,0,0,0,0,0',
+    'karachi': '0,0,0,1,0,0,0,0,0',
+    'singapore': '0,0,0,1,0,0,0,0,0',
+    'indonesian': '0,0,0,1,0,0,0,0,0',
+    'northAmerica': '0,0,0,1,0,0,0,0,0',
+    // Local Dhuhr +5 / Maghrib +3, Aladhan offsets 0.
+    'moonsightingCommittee': '0,0,0,5,0,3,3,0,0',
+    // Aladhan already carries Dhuhr/Maghrib +3; Sunrise/Asr missing.
+    'dubai': '0,0,-3,0,1,0,0,0,0',
+    // Aladhan already carries Dhuhr/Maghrib +5; Sunrise -3 missing.
+    'morocco': '0,0,-3,0,0,0,0,0,0',
+    // Aladhan carries Dhuhr +5 that the local preset does not.
+    'portugal': '0,0,0,0,0,0,0,-2,0',
+  };
+
+  static String? tuneForMethodId(String methodId) =>
+      _tuneByMethodId[methodId];
+
+  /// Shifts an "HH:mm" time by [minutes] (wrapping within the day).
+  static String shiftHhMm(String value, int minutes) {
+    final parts = value.split(':');
+    final total =
+        (int.parse(parts[0]) * 60 + int.parse(parts[1]) + minutes) % 1440;
+    final h = (total ~/ 60).toString().padLeft(2, '0');
+    final m = (total % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   /// Cross-checks the response against what was requested, using
   /// whatever meta the API actually returned. A field that is absent
   /// (or in a form we do not recognise) is not held against the
@@ -148,6 +187,8 @@ class PrayerApiService {
           'school': hanafi ? 1 : 0,
           'timezonestring': ianaTimezone,
           'latitudeAdjustmentMethod': latAdj,
+          if (tuneForMethodId(option.id) != null)
+            'tune': tuneForMethodId(option.id),
         },
       );
 
@@ -206,7 +247,17 @@ class PrayerApiService {
         methodId: option.id,
         settingsKey: settings.cacheKeyFragment,
         source: 'api-verification',
-        timings: timings.map((k, v) => MapEntry(k, v.toString())),
+        timings: timings.map(
+          (k, v) => MapEntry(
+            k,
+            // Aladhan method 22 forces Dhuhr +5 and ignores tune for
+            // it (verified live 2026-12-23); the local preset has no
+            // such adjustment, so remove it here.
+            k == 'Dhuhr' && option.id == 'portugal'
+                ? shiftHhMm(v.toString().substring(0, 5), -5)
+                : v.toString(),
+          ),
+        ),
       );
     } on ApiException {
       rethrow;

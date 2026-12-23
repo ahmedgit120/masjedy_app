@@ -1,6 +1,7 @@
 import 'package:adhan_dart/adhan_dart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mosques_app/core/services/adhan_prayer_service.dart';
+import 'package:mosques_app/core/services/prayer_api_service.dart';
 import 'package:mosques_app/core/services/prayer_settings_service.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 import 'package:mosques_app/features/home/model/prayer_method_mapper.dart';
@@ -155,6 +156,15 @@ void main() {
         expect(custom.maghrib, stock.maghrib, reason: '$date maghrib');
         expect(custom.isha, stock.isha, reason: '$date isha');
       }
+    });
+  });
+  group('Dubai Aladhan tune', () {
+    test('sunrise -3 and asr +1 only, no double-count', () {
+      expect(PrayerApiService.tuneForMethodId('dubai'), '0,0,-3,0,1,0,0,0,0');
+      expect(PrayerApiService.tuneForMethodId('egyptian'), '0,0,0,1,0,0,0,0,0');
+      expect(PrayerApiService.tuneForMethodId('morocco'), '0,0,-3,0,0,0,0,0,0');
+      expect(PrayerApiService.tuneForMethodId('moonsightingCommittee'), '0,0,0,5,0,3,3,0,0');
+      expect(PrayerApiService.tuneForMethodId('ummAlQura'), isNull);
     });
   });
 }
