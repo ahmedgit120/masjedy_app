@@ -21,7 +21,7 @@ import workmanager_apple
     }
     WorkmanagerPlugin.registerPeriodicTask(
       withIdentifier: "prayerNotificationDailySync",
-      earliestBeginInSeconds: NSNumber(value: 6 * 60 * 60)
+      frequency: NSNumber(value: 6 * 60 * 60)
     )
     WorkmanagerPlugin.registerBGProcessingTask(
       withIdentifier: "prayerNotificationReschedule"
