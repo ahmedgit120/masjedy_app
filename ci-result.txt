@@ -1,4 +1,4 @@
-run_id=51256520331 sha=6f21f1741cdf009bb01f3638026b3d4881a3fe47
+run_id=51257619604 sha=a60729d4d816a5ec756f31600f07b61d44ce68e7
 job_status=failure
 no unsigned ipa
 no Runner.app
@@ -26,80 +26,80 @@ Pod installation complete! There are 12 dependencies from the Podfile and 12 tot
 
 [!] CocoaPods did not set the base configuration of your project because your project already has a custom config set. In order for CocoaPods integration to work at all, please either set the base configurations of the target `Runner` to `Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig` or include the `Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig` in your build configuration (`Flutter/Release.xcconfig`).
 --- build-ios tail ---
-               {
-                 "className" : "Xcode3ProjectDocumentLocation",
-                 "issueType" : "Target Integrity",
-                 "message" : "The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99.",
-                 "sourceURL" : "file:///Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj#Timestamp=819696615.6171139&XcodeLocation=%7B%22Selection%22:%7B%22Editor%22:%22Xcode3BuildSettingsEditor%22,%22Target%22:%22flutter_native_splash-flutter_native_splash_privacy%22,%22Xcode3BuildSettingsEditorLocations%22:%5B%7B%22Selected%20Build%20Properties%22:%5B%22IPHONEOS_DEPLOYMENT_TARGET%22%5D%7D%5D%7D%7D"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "No-usage",
-                 "message" : "Initialization of immutable value 'taskSessionIdentifier' was never used; consider replacing with assignment to '_' or removing it",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/BackgroundWorker.swift#EndingColumnNumber=12&EndingLineNumber=85&StartingColumnNumber=12&StartingLineNumber=85&Timestamp=819696615.6171139"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Swift Compiler Warning",
-                 "message" : "Extension declares a conformance of imported type 'UIBackgroundFetchResult' to imported protocol 'CustomDebugStringConvertible'; this will not behave correctly if the owners of 'UIKit' introduce this conformance in the future",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/Extensions.swift#EndingColumnNumber=0&EndingLineNumber=9&StartingColumnNumber=0&StartingLineNumber=9&Timestamp=819696615.6171139"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Swift Compiler Warning",
-                 "message" : "'taskIdentifier' mutated after capture by sendable closure",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/ios/Sources/workmanager_apple/WorkmanagerPlugin.swift#EndingColumnNumber=27&EndingLineNumber=164&StartingColumnNumber=27&StartingLineNumber=164&Timestamp=819696615.6171139"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Deprecations",
-                 "message" : "'authorizationStatus' is deprecated: first deprecated in iOS 14.0",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=28&EndingLineNumber=29&StartingColumnNumber=28&StartingLineNumber=29&Timestamp=819696615.6171139"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Semantic Issue",
-                 "message" : "Implementing deprecated method",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/PermissionHandler.m#EndingColumnNumber=0&EndingLineNumber=113&StartingColumnNumber=0&StartingLineNumber=113&Timestamp=819696615.6171139"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Deprecations",
-                 "message" : "'keyWindow' is deprecated: first deprecated in iOS 13.0 - Should not be used for applications that support multiple scenes as it returns a key window across all connected scenes",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/share_plus-11.1.0/ios/share_plus/Sources/share_plus/FPPSharePlusPlugin.m#EndingColumnNumber=45&EndingLineNumber=24&StartingColumnNumber=45&StartingLineNumber=24&Timestamp=819696615.6171139"
-               },
-               {
-                 "className" : "DVTTextDocumentLocation",
-                 "issueType" : "Semantic Issue",
-                 "message" : "Implementing deprecated method",
-                 "sourceURL" : "file:///Users/runner/.pub-cache/hosted/pub.dev/geolocator_apple-2.4.4/darwin/geolocator_apple/Sources/geolocator_apple/Handlers/LocationServiceStreamHandler.m#EndingColumnNumber=0&EndingLineNumber=35&StartingColumnNumber=0&StartingLineNumber=35&Timestamp=819696615.6171139"
-               }
-             ]
-           }
-[   +3 ms] Failed to build iOS app
-[  +11 ms] ════════════════════════════════════════════════════════════════════════════════
-           Building a deployable iOS app requires a selected Development Team with a 
-           Provisioning Profile. Please ensure that a Development Team is selected by:
-             1- Open the Flutter project's Xcode target with
-                  open ios/Runner.xcworkspace
-             2- Select the 'Runner' project in the navigator then the 'Runner' target
-                in the project settings
-             3- Make sure a 'Development Team' is selected under Signing & Capabilities > Team. 
-                You may need to:
-                    - Log in with your Apple ID in Xcode first
-                    - Ensure you have a valid unique Bundle ID
-                    - Register your device with your Apple Developer Account
-                    - Let Xcode automatically provision a profile for your app
-             4- Build or run your project again
+                          #13     FlutterCommandRunner.runCommand (package:flutter_tools/src/runner/flutter_command_runner.dart:422:5)
+                          <asynchronous suspension>
+                          #14     run.<anonymous closure>.<anonymous closure> (package:flutter_tools/runner.dart:104:11)
+                          <asynchronous suspension>
+                          #15     AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+                          <asynchronous suspension>
+                          #16     main (package:flutter_tools/executable.dart:103:3)
+                          <asynchronous suspension>
 
-           For more information, please visit:
-             https://flutter.dev/to/ios-development-team
+               [   +5 ms] 
+                          #0      throwToolExit (package:flutter_tools/src/base/common.dart:34:3)
+                          #1      AssembleCommand.runCommand (package:flutter_tools/src/commands/assemble.dart:379:7)
+                          <asynchronous suspension>
+                          #2      FlutterCommand.run.<anonymous closure> (package:flutter_tools/src/runner/flutter_command.dart:1559:27)
+                          <asynchronous suspension>
+                          #3      AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+                          <asynchronous suspension>
+                          #4      CommandRunner.runCommand (package:args/command_runner.dart:212:13)
+                          <asynchronous suspension>
+                          #5      FlutterCommandRunner.runCommand.<anonymous closure> (package:flutter_tools/src/runner/flutter_command_runner.dart:487:9)
+                          <asynchronous suspension>
+                          #6      AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+                          <asynchronous suspension>
+                          #7      FlutterCommandRunner.runCommand (package:flutter_tools/src/runner/flutter_command_runner.dart:422:5)
+                          <asynchronous suspension>
+                          #8      run.<anonymous closure>.<anonymous closure> (package:flutter_tools/runner.dart:104:11)
+                          <asynchronous suspension>
+                          #9      AppContext.run.<anonymous closure> (package:flutter_tools/src/base/context.dart:154:19)
+                          <asynchronous suspension>
+                          #10     main (package:flutter_tools/executable.dart:103:3)
+                          <asynchronous suspension>
+               Failed to package /Users/runner/work/masjedy_app/masjedy_app.
+               Command PhaseScriptExecution failed with a nonzero exit code
 
-           Or run on an iOS simulator without code signing
-           ════════════════════════════════════════════════════════════════════════════════
-[   +2 ms] "flutter ios" took 32,134ms.
-[   +3 ms] Encountered error while building for device.
-[        ] 
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Flutter' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'workmanager_apple-flutter_workmanager_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'workmanager_apple' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'url_launcher_ios-url_launcher_ios_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'url_launcher_ios' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'sqflite_darwin-sqflite_darwin_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'sqflite_darwin' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'shared_preferences_foundation-shared_preferences_foundation_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'shared_preferences_foundation' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'share_plus-share_plus_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'share_plus' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'package_info_plus-package_info_plus_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'package_info_plus' from project 'Pods')
+               /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 11.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'geolocator_apple-geolocator_apple_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geolocator_apple-geolocator_apple_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geolocator_apple' from project 'Pods')
+               /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'geocoding_ios-geocoding_ios_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geocoding_ios-geocoding_ios_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geocoding_ios' from project 'Pods')
+               warning: no rule to process file '/Users/runner/.pub-cache/hosted/pub.dev/geocoding_ios-3.1.0/ios/geocoding_ios/Sources/geocoding_ios/PrivacyInfo.xcprivacy' of type 'text.xml' for architecture 'arm64' (in target 'geocoding_ios' from project 'Pods')
+               /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 11.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'flutter_timezone-flutter_timezone_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_timezone-flutter_timezone_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_timezone' from project 'Pods')
+               /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'flutter_native_splash-flutter_native_splash_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_native_splash-flutter_native_splash_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_native_splash' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_local_notifications-flutter_local_notifications_privacy' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_local_notifications' from project 'Pods')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Runner' from project 'Runner')
+               note: Run script build phase 'Run Script' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'Runner' from project 'Runner')
+               note: Run script build phase 'Thin Binary' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'Runner' from project 'Runner')
+               note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Pods-Runner' from project 'Pods')
+
+               Result bundle written to path:
+               	/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/flutter_tools.rIc2hA/flutter_ios_build_temp_dir9k49OS/temporary_xcresult_bundle
+
+
+[  +22 ms] "flutter ios" took 26,195ms.
+[   +6 ms] Encountered error while building for device.
+[   +1 ms] 
            #0      throwToolExit (package:flutter_tools/src/base/common.dart:34:3)
            #1      _BuildIOSSubCommand.runCommand (package:flutter_tools/src/commands/build_ios.dart:786:7)
            <asynchronous suspension>
@@ -127,53 +127,53 @@ Pod installation complete! There are 12 dependencies from the Podfile and 12 tot
 [        ] Shutdown hooks complete
 [        ] exiting with code 1
 --- build-ipa tail ---
-  shared_preferences_foundation 2.5.7 (2.6.2 available)
-  skeletonizer 2.1.3 (3.0.0 available)
-  sqflite 2.4.2+1 (2.4.8 available)
-  sqflite_android 2.4.2+3 (2.4.8 available)
-  sqflite_common 2.5.8 (2.5.19 available)
-  sqflite_darwin 2.4.2 (2.4.6 available)
-  sqflite_platform_interface 2.4.0 (2.4.4+1 available)
-  stack_trace 1.12.1 (1.12.2 available)
-  synchronized 3.4.0 (3.6.1+3 available)
-  test_api 0.7.7 (0.7.16 available)
-  url_launcher 6.3.2 (6.3.3 available)
-  url_launcher_android 6.3.30 (6.3.35 available)
-  url_launcher_windows 3.1.6 (3.1.7 available)
-  vector_math 2.2.0 (2.4.4 available)
-  web 1.1.1 (1.1.2 available)
-  win32 5.15.0 (6.4.0 available)
-  workmanager 0.9.0+3 (0.10.10 available)
-  workmanager_android 0.9.3 (0.10.9 available)
-! workmanager_apple 0.9.1+2 (overridden) (0.9.11 available)
-  workmanager_platform_interface 0.9.4 (0.10.5 available)
-  xml 6.6.1 (7.2.0 available)
-Got dependencies!
-79 packages have newer versions incompatible with dependency constraints.
-Try `flutter pub outdated` for more information.
-Warning: Building for device with codesigning disabled. You will have to manually codesign before deploying to device.
-Archiving com.example.mosquesApp...
-Running Xcode build...                                          
-Xcode archive done.                                         17.5s
-Failed to build iOS app
-════════════════════════════════════════════════════════════════════════════════
-Building a deployable iOS app requires a selected Development Team with a 
-Provisioning Profile. Please ensure that a Development Team is selected by:
-  1- Open the Flutter project's Xcode target with
-       open ios/Runner.xcworkspace
-  2- Select the 'Runner' project in the navigator then the 'Runner' target
-     in the project settings
-  3- Make sure a 'Development Team' is selected under Signing & Capabilities > Team. 
-     You may need to:
-         - Log in with your Apple ID in Xcode first
-         - Ensure you have a valid unique Bundle ID
-         - Register your device with your Apple Developer Account
-         - Let Xcode automatically provision a profile for your app
-  4- Build or run your project again
+                   ^
+    ../../../.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/lib/workmanager_apple.dart:62:16: Error: The method 'WorkmanagerApple.registerPeriodicTask' has fewer named arguments than those of overridden method 'WorkmanagerPlatform.registerPeriodicTask'.
+      Future<void> registerPeriodicTask(
+                   ^
+    ../../../.pub-cache/hosted/pub.dev/workmanager_platform_interface-0.9.4/lib/src/workmanager_platform_interface.dart:89:16: Context: This is the overridden method ('registerPeriodicTask').
+      Future<void> registerPeriodicTask(
+                   ^
+    ../../../.pub-cache/hosted/pub.dev/workmanager_apple-0.9.1+2/lib/workmanager_apple.dart:62:16: Error: The method 'WorkmanagerApple.registerPeriodicTask' doesn't have the named parameter 'foregroundServiceConfig' of overridden method 'WorkmanagerPlatform.registerPeriodicTask'.
+      Future<void> registerPeriodicTask(
+                   ^
+    ../../../.pub-cache/hosted/pub.dev/workmanager_platform_interface-0.9.4/lib/src/workmanager_platform_interface.dart:89:16: Context: This is the overridden method ('registerPeriodicTask').
+      Future<void> registerPeriodicTask(
+                   ^
+    Target kernel_snapshot_program failed: Exception
+    Failed to package /Users/runner/work/masjedy_app/masjedy_app.
+    Command PhaseScriptExecution failed with a nonzero exit code
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Runner' from project 'Runner')
+    note: Run script build phase 'Run Script' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'Runner' from project 'Runner')
+    note: Run script build phase 'Thin Binary' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'Runner' from project 'Runner')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Pods-Runner' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'workmanager_apple-flutter_workmanager_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'workmanager_apple' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'url_launcher_ios-url_launcher_ios_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'url_launcher_ios' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'sqflite_darwin-sqflite_darwin_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'sqflite_darwin' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'shared_preferences_foundation-shared_preferences_foundation_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'shared_preferences_foundation' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'share_plus-share_plus_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'share_plus' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'package_info_plus-package_info_plus_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'package_info_plus' from project 'Pods')
+    /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 11.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'geolocator_apple-geolocator_apple_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geolocator_apple-geolocator_apple_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geolocator_apple' from project 'Pods')
+    /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'geocoding_ios-geocoding_ios_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geocoding_ios-geocoding_ios_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'geocoding_ios' from project 'Pods')
+    warning: no rule to process file '/Users/runner/.pub-cache/hosted/pub.dev/geocoding_ios-3.1.0/ios/geocoding_ios/Sources/geocoding_ios/PrivacyInfo.xcprivacy' of type 'text.xml' for architecture 'arm64' (in target 'geocoding_ios' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_local_notifications' from project 'Pods')
+    /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 11.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'flutter_timezone-flutter_timezone_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_timezone-flutter_timezone_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_timezone' from project 'Pods')
+    /Users/runner/work/masjedy_app/masjedy_app/ios/Pods/Pods.xcodeproj: warning: The iOS deployment target 'IPHONEOS_DEPLOYMENT_TARGET' is set to 9.0, but the range of supported deployment target versions is 12.0 to 18.5.99. (in target 'flutter_native_splash-flutter_native_splash_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_native_splash-flutter_native_splash_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_native_splash' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'flutter_local_notifications-flutter_local_notifications_privacy' from project 'Pods')
+    note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Flutter' from project 'Pods')
 
-For more information, please visit:
-  https://flutter.dev/to/ios-development-team
-
-Or run on an iOS simulator without code signing
-════════════════════════════════════════════════════════════════════════════════
 Encountered error while archiving for device.
