@@ -57,6 +57,11 @@ flutter:
     - assets/images/
     - assets/translations/
     - assets/data/
+    # iOS notification attachment loaded via rootBundle in
+    # notification_service.dart; without this entry the file in the
+    # repo is never bundled and the load always throws (caught,
+    # so iOS notifications silently shipped without the image).
+    - assets/notification-logo.png
 
   fonts:
     - family: IBMPlexSansArabic

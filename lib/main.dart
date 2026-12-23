@@ -14,6 +14,7 @@ import 'core/routing/app_router.dart';
 import 'core/routing/routes.dart';
 import 'core/services/notification_service.dart';
 import 'core/utils/app_shared_preferences.dart';
+import 'core/utils/timezone_resolver.dart';
 import 'core/services/app_logger.dart';
 import 'features/onboarding/viewmodels/onboarding_cubit.dart';
 import 'app.dart';
@@ -104,4 +105,13 @@ void main() async {
   }
 
   runApp(MyApp(appRouter: AppRouter(), initialRoute: initialRoute));
+
+  // Warm the timezone_finder boundary index after the first frame
+  // so the first real resolve() (home load / onboarding city pick)
+  // does not pay the one-time synchronous decode on its own path.
+  // Fire-and-forget and never throws; a resolve() that races ahead
+  // of it behaves exactly as before. See TimezoneResolver.warmUp.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(TimezoneResolver.warmUp());
+  });
 }

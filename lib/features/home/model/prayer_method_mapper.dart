@@ -22,6 +22,21 @@ class PrayerMethodOption {
 class PrayerMethodMapper {
   PrayerMethodMapper._();
 
+  /// Dubai custom override (Ahmed's decision, 2026-12-23): the stock
+  /// adhan_dart Dubai preset (Fajr/Isha 18.2°, Sunrise −3, Dhuhr +3,
+  /// Asr +3, Maghrib +3) with ONLY the Asr method adjustment changed
+  /// +3 → +1. Angles and every other adjustment — Sunrise −3
+  /// included — are kept exactly as the preset defines them. The
+  /// stock Asr +3 put local Dubai Asr 4 minutes after Aladhan method
+  /// 16 (whose offset is Asr 0; see
+  /// docs/official-accuracy-2026-12-23.md) on both checked dates;
+  /// +1 halves that local↔API gap without touching any other prayer.
+  static CalculationParameters _dubaiParameters() {
+    final params = CalculationMethodParameters.dubai();
+    params.methodAdjustments[Prayer.asr] = 1;
+    return params;
+  }
+
   static final List<PrayerMethodOption> options = [
     PrayerMethodOption(
       id: 'muslimWorldLeague',
@@ -57,7 +72,7 @@ class PrayerMethodMapper {
       id: 'dubai',
       name: 'Dubai (UAE)',
       apiMethod: 16,
-      preset: CalculationMethodParameters.dubai,
+      preset: _dubaiParameters,
     ),
     PrayerMethodOption(
       id: 'gulfRegion',
