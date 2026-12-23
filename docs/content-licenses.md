@@ -167,3 +167,12 @@ source, version, license, size/impact, distribution method.
   (`test/adhkar_test.dart`: 132/267، الإسناد، لا روابط صوت/API).
 - المفضلة وإعدادات العرض محلية في SharedPreferences وتُحذف مع
   «حذف بياناتي».
+
+### Noto Sans Italic — خط النطق اللاتيني للأذكار (2026-12-23)
+- Subset من Noto Sans Italic (26,296 بايت) مضمّن base64 في
+  `lib/core/theme/transliteration_font.dart` ومُعاد تسميته
+  Masjedy Translit كنسخة معدّلة، Copyright 2015 Google LLC،
+  بترخيص SIL Open Font License 1.1.
+- السبب: حروف النطق اللاتيني الموسع (ṭ ḥ ḍ ṣ ẓ ʿ ʾ ā ī ū) غير
+  موجودة في IBM Plex Sans Arabic وكانت تظهر مربعات (tofu)؛
+  Noto Sans يغطي كل حروف النطق في بيانات OpenDua.

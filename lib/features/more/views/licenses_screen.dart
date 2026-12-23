@@ -69,6 +69,14 @@ void registerDataLicenses() {
       'translations of the dataset English titles.',
     );
     yield const LicenseEntryWithLineBreaks(
+      ['Noto Sans (transliteration font)'],
+      'Noto Sans Italic, Copyright 2015 Google LLC. '
+      'Licensed under the SIL Open Font License, Version 1.1: '
+      'https://openfontlicense.org/ — subset embedded as '
+      'Masjedy Translit for '
+      'Latin Extended adhkar transliteration characters.',
+    );
+    yield const LicenseEntryWithLineBreaks(
       ['timezone_finder (boundary data)'],
       '$kTimezoneBoundaryAttribution\n\n'
       'This app contains a Produced Work from a database under the '

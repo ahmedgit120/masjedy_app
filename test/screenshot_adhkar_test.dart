@@ -62,6 +62,14 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await capture(tester, boundaryKey, 'masjedy-adhkar-morning-ar.png');
 
+    // Transliteration on: bundled Noto Sans must render ṭ ḥ ḍ
+    // without tofu boxes (Ahmed circled them 2026-12-23).
+    await tester.tap(find.text('النطق بالحروف اللاتينية'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await capture(tester, boundaryKey, 'masjedy-adhkar-toggles-on.png');
+    await tester.tap(find.text('النطق بالحروف اللاتينية'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
     // Count the first entry once for the completed state.
     await tester.tap(
       find.byKey(const ValueKey('adhkar-counter-button')).first,

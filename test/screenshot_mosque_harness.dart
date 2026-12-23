@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mosques_app/core/theme/app_theme.dart';
+import 'package:mosques_app/core/theme/transliteration_font.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -181,6 +182,7 @@ Future<void> setUpScreenshotHarness() async {
       ..addFont(rootBundle.load('assets/fonts/IBMPlexSansArabic-$w.ttf'));
     await loader.load();
   }
+  await loadTransliterationFont();
   final icons = FontLoader('MaterialIcons')
     ..addFont(
       Future.value(

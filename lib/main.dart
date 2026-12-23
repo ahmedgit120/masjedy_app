@@ -6,6 +6,7 @@ import 'package:hive_flutter/adapters.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'core/calendar/share_temp_cleanup.dart';
+import 'core/theme/transliteration_font.dart';
 import 'core/services/background_reschedule_service.dart';
 import 'core/services/timezone_service.dart';
 import 'core/network/dio_helper.dart';
@@ -44,6 +45,7 @@ void main() async {
       EasyLocalization.ensureInitialized(),
       Hive.initFlutter(),
       AppPreferences.init(),
+      loadTransliterationFont(),
     ]);
 
     AppLogger.bgTaskComplete('Phase1a-Init', durationMs: 0);

@@ -472,13 +472,8 @@ class _BlockView extends StatelessWidget {
                 height: 1.6,
                 fontStyle: FontStyle.italic,
                 // ʿ ʾ ḥ ṣ ḍ ṭ ẓ are not in IBM Plex Sans Arabic;
-                // fall back to system fonts that carry them.
-                fontFamilyFallback: const [
-                  'Noto Sans',
-                  'SF Pro Text',
-                  'Helvetica Neue',
-                  'Arial',
-                ],
+                // embedded Noto Sans subset carries them (tofu fix).
+                fontFamily: 'MasjedyTranslit',
               ),
             ),
           ),
