@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_prayer_label">Masjedy: Next prayer</string>
+    <string name="widget_next_prayer_desc">Next prayer and countdown</string>
+    <string name="widget_prayer_times_label">Masjedy: Prayer times</string>
+    <string name="widget_prayer_times_desc">Today\'s prayer times</string>
+</resources>

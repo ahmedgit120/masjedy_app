@@ -8,7 +8,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'adhan_sound_settings.dart';
 import 'data_epoch.dart';
+import 'home_widget_service.dart';
 import 'prayer_notification_config.dart';
 import 'timezone_service.dart';
 import 'app_logger.dart';
@@ -27,6 +29,10 @@ class PlannedNotification {
   /// derived from it, so it is stable across horizon roll-forwards.
   final int epochDay;
   final bool isPreAlert;
+
+  /// Phase 8 Fajr alarm entry (separate from the at-time Fajr
+  /// notification; may fire minutes before Fajr).
+  final bool isFajrAlarm;
   final DateTime time;
 
   const PlannedNotification({
@@ -35,6 +41,7 @@ class PlannedNotification {
     required this.dayIndex,
     this.epochDay = 0,
     required this.isPreAlert,
+    this.isFajrAlarm = false,
     required this.time,
   });
 }
@@ -371,6 +378,10 @@ class NotificationService {
       AppLogger.exception('NotificationService.cancelAll.prefs', e);
       return false;
     }
+    // Phase 9: widgets must not keep showing a deleted place's
+    // times (delete-my-data and explicit no-valid-place cancels
+    // both land here). Also clears the iOS App Group copy.
+    await HomeWidgetService.clear(prefsOverride: prefs);
     lastScheduleReport = null;
     AppLogger.notifInit(
       status:
@@ -407,19 +418,49 @@ class NotificationService {
   /// overlapping prayer's ID (and signature) unchanged, so the diff
   /// only schedules the new tail day and cancels the elapsed one.
   /// At-time entries come first (adhan priority), then pre-alerts.
+  /// Horizon actually used when the Fajr alarm adds one entry
+  /// per at-time day: pre-alerts shrink first so the iOS
+  /// 64-pending cap is never crossed (8d at-time 48 + 8 alarms
+  /// + 1d pre-alerts 6 = 62). Android's 30/30 is unaffected in
+  /// practice (no cap) but the same rule keeps one code path:
+  /// its budget check uses the iOS-safe ceiling only when the
+  /// policy itself is iOS-sized. Pure and unit-tested.
+  static NotificationHorizonPolicy effectivePolicy(
+    NotificationHorizonPolicy policy, {
+    required bool fajrAlarmEnabled,
+  }) {
+    if (!fajrAlarmEnabled) return policy;
+    var pre = policy.preAlertDays;
+    // Only shrink when the total would cross the iOS cap; the
+    // Android policy (360) is intentionally far above it.
+    while (pre > 0 &&
+        policy.maxPending <= 64 &&
+        kMaxPrayers * (policy.atTimeDays + pre) + policy.atTimeDays > 62) {
+      pre--;
+    }
+    return NotificationHorizonPolicy(
+      atTimeDays: policy.atTimeDays,
+      preAlertDays: pre,
+    );
+  }
+
   static List<PlannedNotification> planNotifications(
     List<Map<String, DateTime>> prayerDays,
     DateTime now, {
     NotificationHorizonPolicy? policy,
+    AdhanSoundSettings soundSettings = const AdhanSoundSettings(),
   }) {
-    final effective =
-        policy ?? NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS);
+    final effective = effectivePolicy(
+      policy ?? NotificationHorizonPolicy.forPlatform(isIOS: Platform.isIOS),
+      fajrAlarmEnabled: soundSettings.fajrAlarmEnabled,
+    );
     final days = prayerDays.length > effective.atTimeDays
         ? prayerDays.sublist(0, effective.atTimeDays)
         : prayerDays;
     final anchorEpochDay = _anchorEpochDay(days, now);
     final atTime = <PlannedNotification>[];
     final preAlerts = <PlannedNotification>[];
+    final fajrAlarms = <PlannedNotification>[];
     for (var dayIndex = 0; dayIndex < days.length; dayIndex++) {
       for (var i = 0; i < kPrayerOrder.length; i++) {
         final name = kPrayerOrder[i];
@@ -461,7 +502,31 @@ class NotificationService {
         }
       }
     }
-    return [...atTime, ...preAlerts];
+    if (soundSettings.fajrAlarmEnabled) {
+      for (var dayIndex = 0; dayIndex < days.length; dayIndex++) {
+        final fajr = days[dayIndex]['Fajr'];
+        if (fajr == null) continue;
+        final when = fajr.subtract(
+          Duration(minutes: soundSettings.fajrAlarmMinutesBefore),
+        );
+        if (!when.isAfter(now)) continue;
+        final epochDay = anchorEpochDay + dayIndex;
+        fajrAlarms.add(
+          PlannedNotification(
+            id: fajrAlarmIdForEpochDay(epochDay),
+            prayerName: 'Fajr',
+            dayIndex: dayIndex,
+            epochDay: epochDay,
+            isPreAlert: false,
+            isFajrAlarm: true,
+            time: when,
+          ),
+        );
+      }
+    }
+    // Fajr alarm first: if anything is cut short, the alarm the
+    // user explicitly armed wins over ordinary notifications.
+    return [...fajrAlarms, ...atTime, ...preAlerts];
   }
 
   /// Desired notification IDs, split by kind. See [planNotifications].
@@ -495,7 +560,9 @@ class NotificationService {
   /// so already-scheduled notifications are recreated with new content
   /// instead of keeping the old one for up to 30 days.
   // v3: notification texts follow the user's app language.
-  static const int contentVersion = 3;
+  // v4 (Phase 8): selectable adhan sound, Fajr alarm entries,
+  // iOS sound file names fixed (extension + bundled files).
+  static const int contentVersion = 4;
 
   static String signatureFor(
     PlannedNotification entry, {
@@ -503,11 +570,47 @@ class NotificationService {
     required String? ianaTimezone,
     required AndroidScheduleMode mode,
     String languageCode = 'en',
+    AdhanSoundSettings soundSettings = const AdhanSoundSettings(),
   }) {
-    final azanPart = entry.isPreAlert ? '-' : (azanEnabled ? 'azan' : 'call');
-    return 'v$contentVersion|${entry.isPreAlert ? 'pre' : 'at'}|'
+    final kind = entry.isFajrAlarm
+        ? 'fajr-alarm'
+        : (entry.isPreAlert ? 'pre' : 'at');
+    // Pre-alerts ignore sound settings so changing the adhan
+    // sound does not recreate them; at-time/alarm entries carry
+    // the full settings fragment.
+    final azanPart = entry.isPreAlert
+        ? '-'
+        : entry.isFajrAlarm
+        ? soundSettings.signaturePart
+        : '${azanEnabled ? 'azan' : 'call'}|'
+              '${soundSettings.soundSignaturePart}';
+    return 'v$contentVersion|$kind|'
         '${entry.time.millisecondsSinceEpoch}|$azanPart|'
         '${ianaTimezone ?? ''}|${mode.name}|$languageCode';
+  }
+
+  /// Fajr alarm title/body (pure, unit-testable). Wording never
+  /// promises silent-mode bypass: it is an alarm-style
+  /// notification, strongest the platform permits.
+  static ({String title, String body}) fajrAlarmText({
+    required int minutesBefore,
+    required String fajrTimeLabel,
+    required String languageCode,
+  }) {
+    if (languageCode == 'ar') {
+      return (
+        title: minutesBefore == 0
+            ? '⏰ منبه الفجر — حان وقت صلاة الفجر'
+            : '⏰ منبه الفجر — بعد $minutesBefore دقيقة',
+        body: 'صلاة الفجر في $fajrTimeLabel. قم للصلاة، الصلاة خير من النوم.',
+      );
+    }
+    return (
+      title: minutesBefore == 0
+          ? '⏰ Fajr alarm — Fajr prayer time'
+          : '⏰ Fajr alarm — in $minutesBefore minutes',
+      body: 'Fajr is at $fajrTimeLabel. Prayer is better than sleep.',
+    );
   }
 
   /// Notification title/body in the user's app language (pure,
@@ -588,6 +691,7 @@ class NotificationService {
   /// 5-day 100/200/300 ranges), so migration and delete-my-data can
   /// cancel notifications scheduled by older app versions.
   static bool isManagedNotificationId(int id) =>
+      isFajrAlarmNotificationId(id) ||
       isEpochDayNotificationId(id) ||
       (id >= kPreAlertBaseId &&
           id < kPreAlertBaseId + kMaxPrayers * kMaxHorizonDays) ||
@@ -924,7 +1028,17 @@ class NotificationService {
     final languageCode = (prefs.getString('locale') ?? 'en').startsWith('ar')
         ? 'ar'
         : 'en';
-    final entries = planNotifications(prayerDays, now, policy: policy);
+    // Phase 8 settings are read here (not passed by callers) so
+    // foreground, background maintenance and settings-screen
+    // reschedules all honour the same saved sound/alarm choice.
+    final soundSettings = AdhanSoundSettings.fromPrefs(prefs);
+    await _ensureSoundChannels(soundSettings);
+    final entries = planNotifications(
+      prayerDays,
+      now,
+      policy: policy,
+      soundSettings: soundSettings,
+    );
     final desiredSignatures = <int, String>{
       for (final e in entries)
         e.id: signatureFor(
@@ -933,6 +1047,7 @@ class NotificationService {
           ianaTimezone: ianaTimezone,
           mode: scheduleMode,
           languageCode: languageCode,
+          soundSettings: soundSettings,
         ),
     };
     final storedSignatures = _readStoredSignatures(prefs);
@@ -999,29 +1114,43 @@ class NotificationService {
       if (!diff.toSchedule.contains(entry.id)) continue;
       final prayerTime = entry.isPreAlert
           ? entry.time.add(const Duration(minutes: 15))
+          : entry.isFajrAlarm
+          ? entry.time.add(
+              Duration(minutes: soundSettings.fajrAlarmMinutesBefore),
+            )
           : entry.time;
-      final text = notificationText(
-        prayerName: entry.prayerName,
-        isPreAlert: entry.isPreAlert,
-        timeLabel: _fmt(prayerTime),
-        languageCode: languageCode,
-      );
+      final text = entry.isFajrAlarm
+          ? fajrAlarmText(
+              minutesBefore: soundSettings.fajrAlarmMinutesBefore,
+              fajrTimeLabel: _fmt(prayerTime),
+              languageCode: languageCode,
+            )
+          : notificationText(
+              prayerName: entry.prayerName,
+              isPreAlert: entry.isPreAlert,
+              timeLabel: _fmt(prayerTime),
+              languageCode: languageCode,
+            );
       try {
         final actualMode = await _zonedSchedule(
           entry.id,
           text.title,
           text.body,
           tz.TZDateTime.from(entry.time, location),
-          entry.isPreAlert
+          entry.isFajrAlarm
+              ? _fajrAlarmDetails(soundSettings, text: text)
+              : entry.isPreAlert
               ? _preAlertDetails(text)
               : _atTimeDetails(
                   entry.prayerName,
                   azanEnabled: azanEnabled,
                   text: text,
+                  soundSettings: soundSettings,
                 ),
           mode: scheduleMode,
-          payload:
-              '${entry.isPreAlert ? 'pre_alert' : 'at_time'}:${entry.prayerName}',
+          payload: entry.isFajrAlarm
+              ? 'fajr_alarm:Fajr'
+              : '${entry.isPreAlert ? 'pre_alert' : 'at_time'}:${entry.prayerName}',
         );
         if (actualMode != scheduleMode) {
           achievedSignatures[entry.id] = signatureFor(
@@ -1030,6 +1159,7 @@ class NotificationService {
             ianaTimezone: ianaTimezone,
             mode: actualMode,
             languageCode: languageCode,
+            soundSettings: soundSettings,
           );
         }
         succeeded.add(entry.id);
@@ -1095,6 +1225,17 @@ class NotificationService {
         jsonEncode({for (final e in merged.entries) '${e.key}': e.value}),
       );
     } catch (_) {}
+
+    // Phase 9: refresh home-screen widgets from the exact days just
+    // scheduled (foreground, settings and background-maintenance
+    // reschedules all pass through here). Best-effort: publish()
+    // never throws, so widgets cannot break adhan scheduling.
+    await HomeWidgetService.publish(
+      prayerDays,
+      languageCode: languageCode,
+      ianaTimezone: ianaTimezone,
+      prefsOverride: prefs,
+    );
 
     lastScheduleReport = (
       scheduled: succeeded.length + alreadyCorrect.length,
@@ -1171,17 +1312,70 @@ class NotificationService {
         ),
       );
 
-  NotificationDetails _atTimeDetails(
-    String name, {
-    required bool azanEnabled,
+  /// Creates (idempotently) the Android channels Phase 8 needs:
+  /// the selected-sound channel and the Fajr-alarm channel.
+  /// Channel sound/attributes are immutable after creation,
+  /// which is why both channel ids embed the sound id. The
+  /// Fajr-alarm channel uses alarm audio attributes: it plays
+  /// on the alarm stream (not silenced by the ringer switch)
+  /// and alarm-category notifications are exempt from Do Not
+  /// Disturb by default policy — the strongest behaviour
+  /// Android permits a notification, still not a guarantee
+  /// (alarm volume at zero, custom DND, OEM restrictions).
+  Future<void> _ensureSoundChannels(AdhanSoundSettings settings) async {
+    if (!Platform.isAndroid) return;
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android == null) return;
+      final selected = settings.selectedSound;
+      if (selected != null) {
+        await android.createNotificationChannel(
+          AndroidNotificationChannel(
+            selected.channelId,
+            'Adhan sound',
+            description: 'Prayer time with the selected adhan sound',
+            importance: Importance.max,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(selected.id),
+            enableVibration: true,
+            enableLights: true,
+          ),
+        );
+      }
+      if (settings.fajrAlarmEnabled) {
+        final alarm = settings.fajrAlarmSound;
+        await android.createNotificationChannel(
+          AndroidNotificationChannel(
+            alarm.fajrAlarmChannelId,
+            'Fajr alarm',
+            description: 'Alarm-style Fajr wake-up notification',
+            importance: Importance.max,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(alarm.id),
+            enableVibration: true,
+            enableLights: true,
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+          ),
+        );
+      }
+    } catch (e) {
+      AppLogger.exception('NotificationService.ensureSoundChannels', e);
+    }
+  }
+
+  NotificationDetails _fajrAlarmDetails(
+    AdhanSoundSettings settings, {
     required ({String title, String body}) text,
   }) {
-    final config = kPrayerConfigs[name] ?? kFallbackPrayerConfig;
+    final alarm = settings.fajrAlarmSound;
     return NotificationDetails(
       android: AndroidNotificationDetails(
-        config.channelId(azanEnabled: azanEnabled),
-        config.channelDisplayName(azanEnabled: azanEnabled),
-        channelDescription: config.channelDescription,
+        alarm.fajrAlarmChannelId,
+        'Fajr alarm',
+        channelDescription: 'Alarm-style Fajr wake-up notification',
         importance: Importance.max,
         priority: Priority.max,
         category: AndroidNotificationCategory.alarm,
@@ -1189,9 +1383,12 @@ class NotificationService {
         icon: 'notification_logo',
         color: const Color(0xFFE9C349),
         colorized: true,
-        sound: RawResourceAndroidNotificationSound(
-          config.sound(azanEnabled: azanEnabled),
-        ),
+        sound: RawResourceAndroidNotificationSound(alarm.id),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        // Honoured only when USE_FULL_SCREEN_INTENT is granted
+        // (Android 14+ restricts it to alarm/calling apps or a
+        // manual settings grant); otherwise heads-up only.
+        fullScreenIntent: settings.fajrFullScreen,
         styleInformation: BigTextStyleInformation(
           text.body,
           contentTitle: text.title,
@@ -1201,7 +1398,94 @@ class NotificationService {
         presentAlert: true,
         presentBadge: false,
         presentSound: true,
-        sound: config.sound(azanEnabled: azanEnabled),
+        sound: alarm.iosFileName,
+        // Time Sensitive breaks through Focus when the
+        // entitlement is provisioned; it does NOT break the
+        // silent switch. Critical Alerts (which would) need
+        // Apple approval and are not claimed — see
+        // docs/phase8-fajr-alarm-limits.md.
+        interruptionLevel: InterruptionLevel.timeSensitive,
+        attachments: _iosImagePath != null
+            ? [DarwinNotificationAttachment(_iosImagePath!)]
+            : null,
+      ),
+    );
+  }
+
+  /// Immediate preview of [sound] through a real notification,
+  /// so what the user hears is exactly what scheduling will
+  /// play (same channel/sound), subject to the device's current
+  /// silent/DND state — stated in the UI. No audio-player
+  /// dependency and no duplicate asset copies.
+  Future<void> previewAdhanSound(AdhanSound sound) async {
+    if (!_initialized) await init();
+    await _ensureSoundChannels(AdhanSoundSettings(soundId: sound.id));
+    await _plugin.show(
+      id: 999001,
+      title: 'Masjedy',
+      body: sound.id,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          sound.channelId,
+          'Adhan sound',
+          importance: Importance.max,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.alarm,
+          icon: 'notification_logo',
+          sound: RawResourceAndroidNotificationSound(sound.id),
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+          sound: sound.iosFileName,
+          interruptionLevel: InterruptionLevel.timeSensitive,
+        ),
+      ),
+      payload: 'preview:${sound.id}',
+    );
+  }
+
+  NotificationDetails _atTimeDetails(
+    String name, {
+    required bool azanEnabled,
+    required ({String title, String body}) text,
+    AdhanSoundSettings soundSettings = const AdhanSoundSettings(),
+  }) {
+    final config = kPrayerConfigs[name] ?? kFallbackPrayerConfig;
+    // A user-selected sound is THE at-time sound for the five
+    // prayers; Sunrise (not a prayer) keeps its short call.
+    final selected = config.alwaysCallOnly ? null : soundSettings.selectedSound;
+    final defaultSoundId = config.sound(azanEnabled: azanEnabled);
+    final effectiveSound =
+        selected ?? adhanSoundById(defaultSoundId) ?? kAdhanSounds[1];
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        selected?.channelId ?? config.channelId(azanEnabled: azanEnabled),
+        selected != null
+            ? 'Adhan sound'
+            : config.channelDisplayName(azanEnabled: azanEnabled),
+        channelDescription: config.channelDescription,
+        importance: Importance.max,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.alarm,
+        visibility: NotificationVisibility.public,
+        icon: 'notification_logo',
+        color: const Color(0xFFE9C349),
+        colorized: true,
+        sound: RawResourceAndroidNotificationSound(effectiveSound.id),
+        styleInformation: BigTextStyleInformation(
+          text.body,
+          contentTitle: text.title,
+        ),
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: false,
+        presentSound: true,
+        // Bundled file name with extension (29s trim for full
+        // adhans); pre-Phase-8 this was extensionless and the
+        // files were absent from the Xcode project.
+        sound: effectiveSound.iosFileName,
         interruptionLevel: InterruptionLevel.timeSensitive,
         attachments: _iosImagePath != null
             ? [DarwinNotificationAttachment(_iosImagePath!)]

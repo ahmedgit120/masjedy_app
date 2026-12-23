@@ -222,6 +222,8 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _AzanToggleRow(),
             _DividerLine(),
+            _AdhanSoundRow(),
+            _DividerLine(),
             _LocationRow(),
             _DividerLine(),
             _PrayerSettingsRow(),
@@ -705,6 +707,26 @@ class _VersionFooterState extends State<_VersionFooter> {
         //   ),
         // ),
       ],
+    );
+  }
+}
+
+class _AdhanSoundRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.alarm_outlined,
+      title: isAr ? 'صوت الأذان ومنبه الفجر' : 'Adhan sound & Fajr alarm',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamed(Routes.adhanSoundSettings),
     );
   }
 }

@@ -9,11 +9,13 @@ import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import com.example.mosques_app.widgets.BasePrayerWidgetProvider
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val TIME_CHANNEL   = "com.example.mosques_app/time_format"
     private val SYSTEM_CHANNEL = "com.example.mosques_app/system"
+    private val WIDGET_CHANNEL = "com.example.mosques_app/home_widget"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -61,6 +63,20 @@ class MainActivity : FlutterActivity() {
                             } catch (_: Exception) { /* ignore */ }
                             result.success(null)
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Phase 9: Dart already wrote the payload to
+        // FlutterSharedPreferences; just ask launchers to redraw
+        // now instead of waiting for the 30-minute update period.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "update", "clear" -> {
+                        BasePrayerWidgetProvider.requestUpdate(this)
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }

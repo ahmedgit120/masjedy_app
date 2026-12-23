@@ -6,6 +6,12 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- Phase 8 Fajr alarm full-screen intent. Android 14+ only
+         auto-grants this to alarm/calling apps; other apps need a
+         manual grant in Settings > Apps > Special access. Without
+         the grant the alarm still posts as a heads-up notification
+         on the alarm stream; it never silently fails to schedule. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -100,6 +106,35 @@
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
             android:exported="false"/>
+
+        <!-- Phase 9 home-screen widgets. exported=false matches the
+             appwidget contract: only the system/launcher drives
+             APPWIDGET_UPDATE. Data comes from the payload Dart
+             publishes into FlutterSharedPreferences on every
+             schedule/reschedule (home_widget_service.dart). -->
+        <receiver
+            android:name="com.example.mosques_app.widgets.NextPrayerWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_next_prayer_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_prayer_info"/>
+        </receiver>
+
+        <receiver
+            android:name="com.example.mosques_app.widgets.PrayerTimesWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_prayer_times_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_prayer_times_info"/>
+        </receiver>
 
     </application>
 

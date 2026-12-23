@@ -17,6 +17,7 @@ import 'package:mosques_app/features/seasonal/views/seasonal_screen.dart';
 import 'package:mosques_app/features/worship/views/worship_screen.dart';
 import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
+import 'package:mosques_app/features/more/views/adhan_sound_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
 import 'package:mosques_app/features/mosque_details/views/mosque_details_screen.dart';
@@ -51,6 +52,8 @@ class AppRouter {
         return _createRoute(const ChangeLocationScreen(), settings);
       case Routes.prayerSettings:
         return _createRoute(const PrayerSettingsScreen(), settings);
+      case Routes.adhanSoundSettings:
+        return _createRoute(const AdhanSoundSettingsScreen(), settings);
       case Routes.calendar:
         // No arguments: the screen loads the saved location context
         // itself, so coordinates never travel through a route.
