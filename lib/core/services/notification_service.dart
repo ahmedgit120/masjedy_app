@@ -85,6 +85,17 @@ class NotificationService {
   // Null until init() completes or if caching fails (notifications still fire).
   String? _iosImagePath;
 
+  /// Auto-dismiss timer for the adhan preview notification.
+  Timer? _previewDismissTimer;
+
+  /// Preview race guard: every preview/cancel bumps the
+  /// generation; an in-flight preview whose generation went stale
+  /// (a newer preview or a cancel landed while it awaited init /
+  /// permission / channel creation) aborts instead of showing
+  /// late and stealing the newer preview's dismiss timer.
+  int _previewGeneration = 0;
+  Future<void> _previewQueue = Future<void>.value();
+
   // ── Public API ────────────────────────────────────────────────────────────
 
   /// Initialises timezone data, the plugin, all channels, and runtime
@@ -341,10 +352,16 @@ class NotificationService {
       pendingKnown = false;
     }
 
+    // A sounding preview is shown, not pending, so it never
+    // appears in pendingIds: cancel it explicitly (timer too) or
+    // delete-my-data would leave it playing.
+    _previewGeneration++;
+    _previewDismissTimer?.cancel();
+    _previewDismissTimer = null;
     final toCancel = managedIdsToCancel(
       pendingIds: pendingIds,
       storedIds: storedSignatures.keys.toSet(),
-    );
+    )..add(previewNotificationId);
     final cancelFailed = <int>{};
     await Future.wait([
       for (final id in toCancel)
@@ -353,7 +370,7 @@ class NotificationService {
         }),
     ]);
 
-    final complete = pendingKnown && cancelFailed.isEmpty;
+    var complete = pendingKnown && cancelFailed.isEmpty;
     try {
       if (complete) {
         await prefs.remove(_prefsScheduledSignatures);
@@ -375,8 +392,11 @@ class NotificationService {
         }
       }
     } catch (e) {
+      // Do NOT return yet: a failed signature write must not skip
+      // the widget clear below — the widget would keep showing a
+      // deleted place's times (incl. the iOS App Group copy).
       AppLogger.exception('NotificationService.cancelAll.prefs', e);
-      return false;
+      complete = false;
     }
     // Phase 9: widgets must not keep showing a deleted place's
     // times (delete-my-data and explicit no-valid-place cancels
@@ -524,6 +544,22 @@ class NotificationService {
         );
       }
     }
+    // Coincident suppression (double-sound fix): when the Fajr
+    // alarm fires at the same minute as another notification —
+    // at Fajr itself (minutesBefore == 0) or at the 15-minute
+    // pre-alert (minutesBefore == 15) — the ordinary entry is
+    // dropped so two sounds never play over each other. The
+    // alarm (alarm stream / full-screen) is the stronger entry
+    // and always wins; the suppressed entry's ID simply leaves
+    // the desired set, so the diff cancels any already-scheduled
+    // copy. Comparison is by minute: notifications are minute-
+    // granular, so seconds-level differences still coincide.
+    if (fajrAlarms.isNotEmpty) {
+      int minuteOf(DateTime t) => t.millisecondsSinceEpoch ~/ 60000;
+      final alarmMinutes = {for (final a in fajrAlarms) minuteOf(a.time)};
+      atTime.removeWhere((e) => alarmMinutes.contains(minuteOf(e.time)));
+      preAlerts.removeWhere((e) => alarmMinutes.contains(minuteOf(e.time)));
+    }
     // Fajr alarm first: if anything is cut short, the alarm the
     // user explicitly armed wins over ordinary notifications.
     return [...fajrAlarms, ...atTime, ...preAlerts];
@@ -562,7 +598,10 @@ class NotificationService {
   // v3: notification texts follow the user's app language.
   // v4 (Phase 8): selectable adhan sound, Fajr alarm entries,
   // iOS sound file names fixed (extension + bundled files).
-  static const int contentVersion = 4;
+  // v5: signature carries only the EFFECTIVE sound (no churn when
+  // an irrelevant toggle changes) + coincident Fajr-alarm
+  // suppression; one recreation of the horizon, then stable.
+  static const int contentVersion = 5;
 
   static String signatureFor(
     PlannedNotification entry, {
@@ -575,15 +614,25 @@ class NotificationService {
     final kind = entry.isFajrAlarm
         ? 'fajr-alarm'
         : (entry.isPreAlert ? 'pre' : 'at');
-    // Pre-alerts ignore sound settings so changing the adhan
-    // sound does not recreate them; at-time/alarm entries carry
-    // the full settings fragment.
-    final azanPart = entry.isPreAlert
-        ? '-'
-        : entry.isFajrAlarm
-        ? soundSettings.signaturePart
-        : '${azanEnabled ? 'azan' : 'call'}|'
-              '${soundSettings.soundSignaturePart}';
+    // Only what actually determines THIS entry's sound goes into
+    // the signature, so irrelevant changes never recreate it
+    // (churn): pre-alerts ignore sound entirely; the Fajr alarm
+    // ignores the at-time sound/azan toggle; Sunrise is always
+    // call-only; and with a user-selected sound the azan toggle
+    // no longer matters for the five prayers.
+    final String azanPart;
+    if (entry.isPreAlert) {
+      azanPart = '-';
+    } else if (entry.isFajrAlarm) {
+      azanPart = soundSettings.signaturePart;
+    } else {
+      final config = kPrayerConfigs[entry.prayerName] ?? kFallbackPrayerConfig;
+      final effectiveSoundId = config.alwaysCallOnly
+          ? config.callSound
+          : (soundSettings.selectedSound?.id ??
+                config.sound(azanEnabled: azanEnabled));
+      azanPart = 'snd=$effectiveSoundId';
+    }
     return 'v$contentVersion|$kind|'
         '${entry.time.millisecondsSinceEpoch}|$azanPart|'
         '${ianaTimezone ?? ''}|${mode.name}|$languageCode';
@@ -691,6 +740,7 @@ class NotificationService {
   /// 5-day 100/200/300 ranges), so migration and delete-my-data can
   /// cancel notifications scheduled by older app versions.
   static bool isManagedNotificationId(int id) =>
+      id == previewNotificationId ||
       isFajrAlarmNotificationId(id) ||
       isEpochDayNotificationId(id) ||
       (id >= kPreAlertBaseId &&
@@ -781,6 +831,9 @@ class NotificationService {
   @visibleForTesting
   void resetForTesting() {
     _initialized = false;
+    _previewDismissTimer?.cancel();
+    _previewDismissTimer = null;
+    _previewGeneration++;
     _permissionRequested = false;
     _iosImagePath = null;
     lastScheduleReport = null;
@@ -1281,6 +1334,36 @@ class NotificationService {
     await android?.requestExactAlarmsPermission();
   }
 
+  static const _systemChannel = MethodChannel('com.example.mosques_app/system');
+
+  /// True when a full-screen intent will actually be honoured.
+  /// Android 14+ restricts USE_FULL_SCREEN_INTENT to alarm/calling
+  /// apps unless the user grants it manually; before 14 (and on
+  /// iOS, where this does not apply) returns true. Unknown native
+  /// state fails closed (false) so the settings screen can offer
+  /// the grant path instead of silently promising full screen.
+  Future<bool> canUseFullScreenIntent() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await _systemChannel.invokeMethod<bool>(
+            'canUseFullScreenIntent',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the Android 14+ per-app "full-screen notifications"
+  /// grant page (Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT),
+  /// falling back natively to the app-details page.
+  Future<void> openFullScreenIntentSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _systemChannel.invokeMethod<void>('openFullScreenIntentSettings');
+    } catch (_) {}
+  }
+
   // ── Notification details ──────────────────────────────────────────────────
 
   NotificationDetails _preAlertDetails(({String title, String body}) text) =>
@@ -1412,27 +1495,66 @@ class NotificationService {
     );
   }
 
-  /// Immediate preview of [sound] through a real notification,
-  /// so what the user hears is exactly what scheduling will
-  /// play (same channel/sound), subject to the device's current
-  /// silent/DND state — stated in the UI. No audio-player
-  /// dependency and no duplicate asset copies.
-  Future<void> previewAdhanSound(AdhanSound sound) async {
+  static const int previewNotificationId = 999001;
+
+  /// How long the preview notification stays up: the sound's own
+  /// duration plus a small buffer, then it dismisses itself
+  /// instead of lingering in the shade (a full adhan preview
+  /// previously stayed until manually swiped away).
+  static Duration previewDismissAfter(AdhanSound sound) =>
+      Duration(seconds: sound.durationSeconds + 2);
+
+  /// Immediate preview of [sound] through a real notification on
+  /// its dedicated preview channel (alarm audio stream, see
+  /// [AdhanSound.previewChannelId]): previewing from the settings
+  /// screen must be audible even when the ringer is silenced.
+  /// Alarm volume at zero / custom DND can still silence it; the
+  /// UI states that. Auto-dismisses after [previewDismissAfter]
+  /// (Android timeoutAfter + a Dart timer for iOS/foreground).
+  /// No audio-player dependency and no duplicate asset copies.
+  ///
+  /// Returns false when notification permission is denied (after
+  /// the explicit-tap request/settings route) so the UI can say
+  /// so instead of the preview silently doing nothing. Calls are
+  /// serialized and generation-guarded: rapid taps can never
+  /// interleave shows or let an older dismiss timer cancel a
+  /// newer preview.
+  Future<bool> previewAdhanSound(AdhanSound sound) {
+    final generation = ++_previewGeneration;
+    final run = _previewQueue.then((_) => _previewNow(sound, generation));
+    _previewQueue = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  Future<bool> _previewNow(AdhanSound sound, int generation) async {
     if (!_initialized) await init();
-    await _ensureSoundChannels(AdhanSoundSettings(soundId: sound.id));
+    if (generation != _previewGeneration) return false;
+    // Explicit user tap: if permission is denied the preview
+    // would silently never appear — ask / route to settings
+    // first, exactly like arming the Fajr alarm.
+    if (!await areNotificationsEnabled()) {
+      final enabled = await requestNotificationPermissionOrOpenSettings();
+      if (!enabled || generation != _previewGeneration) return false;
+    }
+    await _ensurePreviewChannel(sound);
+    if (generation != _previewGeneration) return false;
+    final dismissAfter = previewDismissAfter(sound);
     await _plugin.show(
-      id: 999001,
+      id: previewNotificationId,
       title: 'Masjedy',
       body: sound.id,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          sound.channelId,
-          'Adhan sound',
+          sound.previewChannelId,
+          'Adhan preview',
+          channelDescription: 'Preview of the selected adhan sound',
           importance: Importance.max,
           priority: Priority.max,
           category: AndroidNotificationCategory.alarm,
           icon: 'notification_logo',
           sound: RawResourceAndroidNotificationSound(sound.id),
+          audioAttributesUsage: AudioAttributesUsage.alarm,
+          timeoutAfter: dismissAfter.inMilliseconds,
         ),
         iOS: DarwinNotificationDetails(
           presentAlert: true,
@@ -1443,6 +1565,58 @@ class NotificationService {
       ),
       payload: 'preview:${sound.id}',
     );
+    if (generation != _previewGeneration) {
+      // Cancelled/superseded while showing: do not leave it up.
+      await _plugin.cancel(id: previewNotificationId);
+      return false;
+    }
+    _previewDismissTimer?.cancel();
+    _previewDismissTimer = Timer(dismissAfter, () {
+      if (generation == _previewGeneration) {
+        _plugin.cancel(id: previewNotificationId).ignore();
+      }
+    });
+    return true;
+  }
+
+  /// Creates (idempotently) the dedicated preview channel for
+  /// [sound]. Never creates a Fajr-alarm channel as a side effect
+  /// of previewing.
+  Future<void> _ensurePreviewChannel(AdhanSound sound) async {
+    if (!Platform.isAndroid) return;
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      await android?.createNotificationChannel(
+        AndroidNotificationChannel(
+          sound.previewChannelId,
+          'Adhan preview',
+          description: 'Preview of the selected adhan sound',
+          importance: Importance.max,
+          playSound: true,
+          sound: RawResourceAndroidNotificationSound(sound.id),
+          enableVibration: true,
+          enableLights: true,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
+        ),
+      );
+    } catch (e) {
+      AppLogger.exception('NotificationService.ensurePreviewChannel', e);
+    }
+  }
+
+  /// Stops a sounding preview immediately (leaving the settings
+  /// screen, tapping the playing sound again, delete-my-data).
+  /// Invalidates any in-flight preview so it cannot show late.
+  Future<void> cancelPreview() async {
+    _previewGeneration++;
+    _previewDismissTimer?.cancel();
+    _previewDismissTimer = null;
+    try {
+      await _plugin.cancel(id: previewNotificationId);
+    } catch (_) {}
   }
 
   NotificationDetails _atTimeDetails(

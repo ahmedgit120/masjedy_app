@@ -287,8 +287,10 @@ void main() {
         storedSignatures: base,
         pendingIds: base.keys.toSet(),
       );
-      // Only at-time entries (48) change; pre-alerts (12) are kept.
-      expect(azanDiff.toSchedule, hasLength(8 * kMaxPrayers));
+      // Only the five prayers' at-time entries change (40);
+      // pre-alerts (12) and call-only Sunrise (8) are kept —
+      // recreating Sunrise on an azan toggle was signature churn.
+      expect(azanDiff.toSchedule, hasLength(8 * (kMaxPrayers - 1)));
     });
 
     test('legacy IDs are stale and get cancelled after migration', () {
@@ -590,7 +592,8 @@ void main() {
         final ok = await NotificationService.instance
             .cancelAllPrayerNotifications();
         expect(ok, isTrue);
-        expect(cancelled.toSet(), {1250000, 1250001, 1000, 2000});
+        // 999001 = preview notification id, also cancelled.
+        expect(cancelled.toSet(), {1250000, 1250001, 1000, 2000, 999001});
         expect(cancelled, isNot(contains(9999)));
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();

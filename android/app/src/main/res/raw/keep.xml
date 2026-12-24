@@ -12,6 +12,11 @@
      listed; the three formerly unreferenced files (azan,
      sunrise_azan, sunrise_call) were deleted from this isolated
      tree 2026-12-23 (Sunrise is call-only and reuses fajr_call).
-     Pinned by test/device_scenario_simulation_test.dart. -->
+     Pinned by test/device_scenario_simulation_test.dart.
+
+     @drawable/notification_logo is likewise referenced only by
+     name from Dart (AndroidInitializationSettings / notification
+     icon), so without this entry the shrinker strips it and
+     release notifications lose their icon. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/asr_azan,@raw/asr_call,@raw/dhuhr_azan,@raw/dhuhr_call,@raw/fajr_azan,@raw/fajr_call,@raw/isha_azan,@raw/isha_call,@raw/maghrib_azan,@raw/maghrib_call" />
+    tools:keep="@drawable/notification_logo,@raw/asr_azan,@raw/asr_call,@raw/dhuhr_azan,@raw/dhuhr_call,@raw/fajr_azan,@raw/fajr_call,@raw/isha_azan,@raw/isha_call,@raw/maghrib_azan,@raw/maghrib_call" />

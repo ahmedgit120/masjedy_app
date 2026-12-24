@@ -63,7 +63,11 @@ class _StatChipsRow extends StatelessWidget {
       children: [
         _StatChip(
           icon: Icons.location_on_rounded,
-          label: '${mosque.distanceKm.toStringAsFixed(1)} ${'km'.tr()}',
+          label: mosque.distanceKm < 1
+              ? '\u2066${(mosque.distanceKm * 1000).round()} '
+                    '${context.locale.languageCode == 'ar' ? 'م' : 'm'}\u2069'
+              : '\u2066${mosque.distanceKm.toStringAsFixed(1)} '
+                    '${'km'.tr()}\u2069',
         ),
         SizedBox(width: 10.w),
         _StatChip(

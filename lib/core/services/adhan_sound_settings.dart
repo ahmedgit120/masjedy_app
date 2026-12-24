@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Phase 8: adhan sound selection + Fajr alarm settings.
@@ -50,6 +52,14 @@ class AdhanSound {
   /// separate channel family because it uses alarm audio
   /// attributes (alarm stream), unlike ordinary notifications.
   String get fajrAlarmChannelId => 'fajr_alarm_${id}_v1';
+
+  /// Dedicated preview channel (alarm audio attributes, like the
+  /// Fajr alarm, so a silenced ringer does not mute the preview).
+  /// Separate from [fajrAlarmChannelId]: previewing must not create
+  /// or depend on the Fajr-alarm channel — a user who disabled that
+  /// channel in system settings still hears previews, and previewing
+  /// every sound does not pollute the alarm channel list.
+  String get previewChannelId => 'adhan_preview_${id}_v1';
 }
 
 /// The ten bundled sounds, in prayer order, call before adhan.
@@ -183,9 +193,12 @@ class AdhanSoundSettings {
   /// Signature fragment: any change recreates affected
   /// notifications instead of leaving the old sound/alarm in
   /// place for the rest of the horizon.
+  /// Fragment for Fajr-alarm entries ONLY: the selected at-time
+  /// sound ([soundId]) is deliberately absent — the alarm does not
+  /// use it, and including it recreated every alarm (churn) when
+  /// the user merely changed the at-time sound.
   String get signaturePart =>
-      'snd=${soundId ?? 'per-prayer'}|alarm='
-      '${fajrAlarmEnabled ? '$fajrAlarmMinutesBefore/$fajrAlarmSoundId/${fajrFullScreen ? 'fs' : 'nofs'}' : 'off'}';
+      'alarm=${fajrAlarmEnabled ? '$fajrAlarmMinutesBefore/$fajrAlarmSoundId/${fajrFullScreen ? 'fs' : 'nofs'}' : 'off'}';
 
   /// Fragment for ordinary at-time entries: only the selected
   /// sound, so toggling the Fajr alarm does not recreate the
@@ -228,7 +241,17 @@ class AdhanSoundSettings {
   static Future<AdhanSoundSettings> load() async =>
       AdhanSoundSettings.fromPrefs(await SharedPreferences.getInstance());
 
-  Future<void> save() async {
+  /// Serializes saves: rapid setting changes must land in tap
+  /// order, never with an older save overwriting a newer one.
+  static Future<void> _saveQueue = Future<void>.value();
+
+  Future<void> save() {
+    final run = _saveQueue.then((_) => _saveNow());
+    _saveQueue = run.catchError((Object _) {});
+    return run;
+  }
+
+  Future<void> _saveNow() async {
     final prefs = await SharedPreferences.getInstance();
     if (soundId == null) {
       await prefs.remove(_kSound);

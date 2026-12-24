@@ -12,7 +12,7 @@ import WidgetKit
 // Data: AppDelegate writes Dart's payload (home_widget_service.dart)
 // into the App Group suite below and reloads timelines on every
 // schedule/reschedule publish. Timeline entries are generated at
-// each prayer instant in the payload (up to 3 days), so the
+// each prayer instant in the payload (iOS horizon: 8 days), so the
 // next-prayer widget rolls over by itself even if the app is not
 // opened; after the payload runs out it shows the open-app state
 // instead of a stale time. The countdown uses
@@ -49,6 +49,15 @@ struct WidgetPayload: Decodable {
 
     func currentDay(after now: Date) -> [WidgetPrayer]? {
         days.first { ($0.prayers.last?.date ?? .distantPast) > now }?.prayers
+    }
+
+    /// True when [date] is on a later calendar day than [now] at
+    /// the prayer place (payload timezone): after Isha the next
+    /// Fajr / rolled table are tomorrow's and must be labelled.
+    func isTomorrow(_ date: Date, after now: Date) -> Bool {
+        var cal = Calendar(identifier: .gregorian)
+        if let tz = TimeZone(identifier: timezone) { cal.timeZone = tz }
+        return cal.startOfDay(for: date) > cal.startOfDay(for: now)
     }
 
     static func load() -> WidgetPayload? {
@@ -111,9 +120,14 @@ struct PrayerProvider: TimelineProvider {
                 entries.append(PrayerEntry(date: prayer.date, payload: payload))
             }
         }
-        // Reload after the last entry (or in an hour when empty) so
-        // an exhausted payload flips to the open-app state.
-        let reload = entries.last?.date.addingTimeInterval(60)
+        // Reload just after the last FUTURE prayer so an exhausted
+        // payload flips to the open-app state. When there is no
+        // future prayer (empty/stale payload) entries holds only
+        // `now`, so keying off entries.last reloaded every 60s
+        // forever, burning the widget refresh budget; retry hourly
+        // instead until the app publishes a fresh payload.
+        let lastFuture = payload?.flat.last { $0.date > now }?.date
+        let reload = lastFuture?.addingTimeInterval(60)
             ?? now.addingTimeInterval(3600)
         completion(Timeline(entries: entries, policy: .after(reload)))
     }
@@ -141,7 +155,12 @@ struct NextPrayerWidgetView: View {
     var body: some View {
         if let payload = entry.payload, let next = payload.next(after: entry.date) {
             VStack(spacing: 2) {
-                Text(payload.isArabic ? "الصلاة التالية" : "Next prayer")
+                Text(
+                    (payload.isArabic ? "الصلاة التالية" : "Next prayer")
+                        + (payload.isTomorrow(next.date, after: entry.date)
+                            ? " · " + (payload.isArabic ? "غدًا" : "Tomorrow")
+                            : "")
+                )
                     .font(.caption)
                     .foregroundColor(muted)
                 Text(localizedName(next.name, arabic: payload.isArabic))
@@ -169,7 +188,14 @@ struct PrayerTimesWidgetView: View {
         if let payload = entry.payload, let day = payload.currentDay(after: entry.date) {
             let next = payload.next(after: entry.date)
             VStack(alignment: .leading, spacing: 3) {
-                Text(payload.isArabic ? "مواقيت الصلاة" : "Prayer times")
+                Text(
+                    (payload.isArabic ? "مواقيت الصلاة" : "Prayer times")
+                        + ((day.first.map {
+                            payload.isTomorrow($0.date, after: entry.date)
+                        } ?? false)
+                            ? " · " + (payload.isArabic ? "غدًا" : "Tomorrow")
+                            : "")
+                )
                     .font(.subheadline.bold())
                     .foregroundColor(gold)
                 ForEach(day, id: \.name) { prayer in

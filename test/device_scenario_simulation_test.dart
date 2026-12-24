@@ -488,9 +488,15 @@ void main() {
       ).firstMatch(keep)!.group(1)!;
       final keptInAttr = keepAttr
           .split(',')
-          .map((s) => s.trim().replaceFirst('@raw/', ''))
+          .map((s) => s.trim())
+          .where((s) => s.startsWith('@raw/'))
+          .map((s) => s.replaceFirst('@raw/', ''))
           .toSet();
       expect(keptInAttr, packaged);
+      // The notification logo is referenced only by name from
+      // Dart, so it must be kept explicitly or release
+      // notifications lose their icon.
+      expect(keepAttr, contains('@drawable/notification_logo'));
       expect(kept, packaged);
       // Sunrise is call-only by design and reuses fajr_call,
       // which is why sunrise_call/sunrise_azan were deleted.

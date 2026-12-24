@@ -44,7 +44,7 @@ import 'prayer_notification_config.dart';
 ///   "updatedAtEpochMs": 0,
 ///   "days": [ { "date": "yyyy-MM-dd",
 ///               "prayers": [ {"name": "Fajr", "epochMs": 0}, ... ] },
-///             ... up to 3 days ]
+///             ... up to 30 days ]
 /// }
 /// Times are absolute instants; native code formats them in
 /// [timezone] so a manually picked city in another zone shows its
@@ -59,7 +59,12 @@ class HomeWidgetService {
   /// entitlements and the App Group registered for the bundle id.
   static const String appGroupId = 'group.com.example.mosquesApp';
 
-  static const int maxDays = 3;
+  /// 30 days = the full Android notification horizon, so the
+  /// widget never goes stale while adhan is still scheduled
+  /// (iOS publishes only its 8-day horizon, so its timeline is
+  /// unaffected). Size-checked: a 30-day payload encodes to
+  /// ~8.5 KB of JSON — trivial for SharedPreferences/App Group.
+  static const int maxDays = 30;
 
   static const MethodChannel _channel = MethodChannel(channelName);
 
@@ -138,7 +143,7 @@ class HomeWidgetService {
   }
 
   /// Next prayer strictly after [nowMs], or null when the payload
-  /// has run out (app not opened/rescheduled for >3 days): widgets
+  /// has run out (app not opened/rescheduled for >30 days): widgets
   /// then show the stale/open-app state instead of a wrong time.
   static ({String name, int epochMs})? nextPrayer(
     Map<String, dynamic> payload,
@@ -153,6 +158,51 @@ class HomeWidgetService {
   static String localizedName(String name, String languageCode) =>
       languageCode == 'ar' ? (kArabicNames[name] ?? name) : name;
 
+  /// True when the prayer at [epochMs] belongs to a later payload
+  /// day than "today" at [nowMs] — i.e. after Isha, the next
+  /// Fajr and the table the widget rolls to are TOMORROW's and
+  /// must be labelled as such, not presented as today's. Pure
+  /// mirror of the Kotlin/Swift logic (which compares calendar
+  /// dates in the payload timezone; payload days are consecutive
+  /// calendar days, so day-index comparison is equivalent).
+  static bool isTomorrow(Map<String, dynamic> payload, int epochMs, int nowMs) {
+    final target = _dayIndexOf(payload, epochMs);
+    if (target <= 0) return false;
+    // Today's index: the day containing now, else the day of the
+    // most recent past prayer (after Isha), else -1 (before the
+    // first payload day's Fajr: that day IS today).
+    var today = -1;
+    final days = payload['days'] as List;
+    for (var i = 0; i < days.length; i++) {
+      final prayers = (days[i] as Map)['prayers'] as List;
+      if (prayers.isEmpty) continue;
+      final first = (prayers.first as Map)['epochMs'] as int;
+      final last = (prayers.last as Map)['epochMs'] as int;
+      if (nowMs >= first && nowMs <= last) today = i;
+      if (last <= nowMs) today = i;
+    }
+    return target > today && today >= 0;
+  }
+
+  static int _dayIndexOf(Map<String, dynamic> payload, int epochMs) {
+    final days = payload['days'] as List;
+    for (var i = 0; i < days.length; i++) {
+      final prayers = (days[i] as Map)['prayers'] as List;
+      if (prayers.any((p) => (p as Map)['epochMs'] == epochMs)) return i;
+    }
+    return -1;
+  }
+
+  static String tomorrowLabel(String languageCode) =>
+      languageCode == 'ar' ? 'غدًا' : 'Tomorrow';
+
+  /// Publish/clear are serialized through one queue with a
+  /// generation counter: a clear (delete-my-data) invalidates any
+  /// publish still in flight, and a stale publish can never land
+  /// after a newer one and resurrect old times on the widget.
+  static Future<void> _queue = Future<void>.value();
+  static int _generation = 0;
+
   /// Publishes [prayerDays] to the widgets. Best-effort by design:
   /// a widget failure must never fail notification scheduling, so
   /// every error is logged and swallowed. Returns true when a
@@ -163,40 +213,53 @@ class HomeWidgetService {
     required String? ianaTimezone,
     SharedPreferences? prefsOverride,
     Future<void> Function(String method, String payload)? channelOverride,
-  }) async {
-    try {
-      final payload = buildPayload(
-        prayerDays,
-        languageCode: languageCode,
-        ianaTimezone: ianaTimezone,
-        updatedAt: DateTime.now(),
-      );
-      if (payload == null) return false;
-      final encoded = jsonEncode(payload);
-      final prefs = prefsOverride ?? await SharedPreferences.getInstance();
-      await prefs.setString(payloadKey, encoded);
-      await _invoke('update', encoded, channelOverride);
-      return true;
-    } catch (e) {
-      AppLogger.exception('HomeWidgetService.publish', e);
-      return false;
-    }
+  }) {
+    final generation = _generation;
+    final run = _queue.then((_) async {
+      if (generation != _generation) return false; // cleared meanwhile
+      try {
+        final payload = buildPayload(
+          prayerDays,
+          languageCode: languageCode,
+          ianaTimezone: ianaTimezone,
+          updatedAt: DateTime.now(),
+        );
+        if (payload == null) return false;
+        final encoded = jsonEncode(payload);
+        final prefs = prefsOverride ?? await SharedPreferences.getInstance();
+        if (generation != _generation) return false;
+        await prefs.setString(payloadKey, encoded);
+        await _invoke('update', encoded, channelOverride);
+        return true;
+      } catch (e) {
+        AppLogger.exception('HomeWidgetService.publish', e);
+        return false;
+      }
+    });
+    _queue = run.then((_) {}, onError: (Object _) {});
+    return run;
   }
 
   /// Removes the payload everywhere Dart can reach (prefs + iOS App
   /// Group via channel) and asks launchers to redraw to the empty
-  /// state. Best-effort, like [publish].
+  /// state. Best-effort, like [publish]. Bumps the generation so
+  /// no in-flight or queued publish can resurrect the payload.
   static Future<void> clear({
     SharedPreferences? prefsOverride,
     Future<void> Function(String method, String payload)? channelOverride,
-  }) async {
-    try {
-      final prefs = prefsOverride ?? await SharedPreferences.getInstance();
-      await prefs.remove(payloadKey);
-    } catch (e) {
-      AppLogger.exception('HomeWidgetService.clear.prefs', e);
-    }
-    await _invoke('clear', '', channelOverride);
+  }) {
+    _generation++;
+    final run = _queue.then((_) async {
+      try {
+        final prefs = prefsOverride ?? await SharedPreferences.getInstance();
+        await prefs.remove(payloadKey);
+      } catch (e) {
+        AppLogger.exception('HomeWidgetService.clear.prefs', e);
+      }
+      await _invoke('clear', '', channelOverride);
+    });
+    _queue = run.then((_) {}, onError: (Object _) {});
+    return run;
   }
 
   static Future<void> _invoke(

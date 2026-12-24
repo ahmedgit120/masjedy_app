@@ -86,7 +86,9 @@ class FavoriteScreen extends StatelessWidget {
                             return MosqueListCard(
                               key: ValueKey(favorite.id),
                               name: favorite.name,
-                              distanceLabel: favorite.distanceLabel,
+                              distanceLabel: favorite.distanceLabelFor(
+                                arabic: context.locale.languageCode == 'ar',
+                              ),
                               subtitle: favorite.address.isEmpty
                                   ? null
                                   : favorite.address,

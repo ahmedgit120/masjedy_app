@@ -95,9 +95,21 @@ class MosqueModel {
 
   String? get imageUrl => image?.url;
 
-  String get distanceLabel {
-    if (distanceMeters < 1000) return '${distanceMeters.round()} m';
-    return '${(distanceMeters / 1000).toStringAsFixed(1)} km';
+  String get distanceLabel => distanceLabelFor(arabic: false);
+
+  /// Distance with a localized unit. Arabic uses م/كم and the
+  /// whole fragment is bidi-isolated (U+2066..U+2069) so in an
+  /// RTL line the number and unit never reorder ("كم 1.5") or
+  /// detach from a following direction label.
+  String distanceLabelFor({required bool arabic}) {
+    if (!arabic) {
+      if (distanceMeters < 1000) return '${distanceMeters.round()} m';
+      return '${(distanceMeters / 1000).toStringAsFixed(1)} km';
+    }
+    if (distanceMeters < 1000) {
+      return '\u2066${distanceMeters.round()} م\u2069';
+    }
+    return '\u2066${(distanceMeters / 1000).toStringAsFixed(1)} كم\u2069';
   }
 
   /// Compass point key (translation key) for [bearingDegrees].

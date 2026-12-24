@@ -3,6 +3,7 @@ package com.example.mosques_app.widgets
 import android.content.Context
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -35,6 +36,23 @@ data class WidgetPayload(
     }
 
     val isArabic: Boolean get() = language == "ar"
+
+    /** True when [epochMs] is on a later calendar day than
+     *  [nowMs] at the prayer place (payload timezone): after Isha
+     *  the next Fajr / rolled table are tomorrow's and must be
+     *  labelled, not shown as today's. */
+    fun isTomorrow(epochMs: Long, nowMs: Long): Boolean {
+        val tz = if (timezone.isNotEmpty()) TimeZone.getTimeZone(timezone)
+            else TimeZone.getDefault()
+        fun dayStart(ms: Long): Long {
+            val c = Calendar.getInstance(tz)
+            c.timeInMillis = ms
+            c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0)
+            c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+            return c.timeInMillis
+        }
+        return dayStart(epochMs) > dayStart(nowMs)
+    }
 }
 
 object PrayerWidgetData {
@@ -95,6 +113,8 @@ object PrayerWidgetData {
     }
 
     fun nextLabel(arabic: Boolean): String = if (arabic) "الصلاة التالية" else "Next prayer"
+
+    fun tomorrowLabel(arabic: Boolean): String = if (arabic) "غدًا" else "Tomorrow"
 
     fun emptyLabel(arabic: Boolean): String =
         if (arabic) "افتح مسجدي لتحديث المواقيت" else "Open Masjedy to update prayer times"

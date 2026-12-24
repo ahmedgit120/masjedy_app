@@ -94,7 +94,12 @@ class NextPrayerWidgetProvider : BasePrayerWidgetProvider() {
         views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
         views.setTextViewText(
             R.id.widget_next_label,
-            PrayerWidgetData.nextLabel(payload.isArabic),
+            if (payload.isTomorrow(next.epochMs, now)) {
+                PrayerWidgetData.nextLabel(payload.isArabic) + " · " +
+                    PrayerWidgetData.tomorrowLabel(payload.isArabic)
+            } else {
+                PrayerWidgetData.nextLabel(payload.isArabic)
+            },
         )
         views.setTextViewText(
             R.id.widget_next_name,
@@ -143,9 +148,15 @@ class PrayerTimesWidgetProvider : BasePrayerWidgetProvider() {
             return views
         }
         val next = payload.next(now)
+        val title = if (payload.isArabic) "مواقيت الصلاة" else "Prayer times"
         views.setTextViewText(
             R.id.widget_title,
-            if (payload.isArabic) "مواقيت الصلاة" else "Prayer times",
+            // After Isha currentDay rolls to tomorrow: say so.
+            if (day.isNotEmpty() && payload.isTomorrow(day.first().epochMs, now)) {
+                title + " · " + PrayerWidgetData.tomorrowLabel(payload.isArabic)
+            } else {
+                title
+            },
         )
         for (i in rowIds.indices) {
             val prayer = day.getOrNull(i)

@@ -1302,7 +1302,16 @@ class _CalendarScreenState extends State<CalendarScreen>
           // the available width exactly as before.
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final minWidth = 560 * _textScale.clamp(1.0, 2.0);
+              // Responsive fit: at normal text scale the table
+              // ALWAYS fits the available width (all seven columns
+              // visible, Maghrib/Isha included) — the old fixed
+              // 560dp minimum forced horizontal scrolling on every
+              // phone and hid the last columns off-screen. Only
+              // large system text (>1.3) grows the table and
+              // scrolls, keeping numbers full-size.
+              final minWidth = _textScale > 1.3
+                  ? 560 * (_textScale / 1.3).clamp(1.0, 1.6)
+                  : 0.0;
               final width = constraints.maxWidth > minWidth
                   ? constraints.maxWidth
                   : minWidth;
@@ -1311,7 +1320,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 child: SizedBox(
                   width: width,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10.w),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Column(
                       children: [
                         _monthRow(['day'.tr(), ..._prayerNames], header: true),
@@ -1465,30 +1474,33 @@ class _CalendarScreenState extends State<CalendarScreen>
                 ),
                 for (var i = 0; i < 6; i++)
                   _monthCell(
-                    Text(
-                      day.times == null ? '—' : _formatTime(day.times![i]),
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                      // Full Arabic line box (forced strut) so the
-                      // time — including the descender tail of «م» —
-                      // centres inside the row and never crosses the
-                      // Friday frame's bottom rule.
-                      strutStyle: StrutStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: _cappedSp(11.5, 14),
-                        height: 1.35,
-                        forceStrutHeight: true,
-                      ),
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: _cappedSp(11.5, 14),
-                        height: 1.35,
-                        fontWeight: day.isToday
-                            ? FontWeight.w800
-                            : isFriday
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: AppColor.onSurface,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        day.times == null ? '—' : _formatTime(day.times![i]),
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        // Full Arabic line box (forced strut) so the
+                        // time — including the descender tail of «م» —
+                        // centres inside the row and never crosses the
+                        // Friday frame's bottom rule.
+                        strutStyle: StrutStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: _cappedSp(11.5, 14),
+                          height: 1.35,
+                          forceStrutHeight: true,
+                        ),
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: _cappedSp(11.5, 14),
+                          height: 1.35,
+                          fontWeight: day.isToday
+                              ? FontWeight.w800
+                              : isFriday
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: AppColor.onSurface,
+                        ),
                       ),
                     ),
                     index: i + 1,
@@ -1518,14 +1530,17 @@ class _CalendarScreenState extends State<CalendarScreen>
           children: [
             for (var i = 0; i < cells.length; i++)
               _monthCell(
-                Text(
-                  cells[i],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: _cappedSp(11.5, 14),
-                    fontWeight: FontWeight.w800,
-                    color: AppColor.primaryColor1,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    cells[i],
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: _cappedSp(11.5, 14),
+                      fontWeight: FontWeight.w800,
+                      color: AppColor.primaryColor1,
+                    ),
                   ),
                 ),
                 index: i,

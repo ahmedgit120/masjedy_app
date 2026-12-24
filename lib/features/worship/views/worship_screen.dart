@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -13,29 +15,136 @@ class WorshipScreen extends StatefulWidget {
   State<WorshipScreen> createState() => _State();
 }
 
-class _State extends State<WorshipScreen> {
+class _State extends State<WorshipScreen> with WidgetsBindingObserver {
   Map<String, Set<String>> _data = {};
-  late final DateTime _today;
+  late DateTime _today;
+
+  /// Day being viewed/edited: today by default, earlier days for
+  /// backfill (forgot to tick yesterday). Never a future day.
+  late DateTime _selectedDay;
+  Timer? _midnightTimer;
+
+  /// Load-toggle race guard: toggles made before the stored data
+  /// arrives are queued and merged onto it, instead of the late
+  /// load overwriting them (and their save clobbering history).
+  bool _loaded = false;
+  final _pendingToggles = <({String dayKey, String task})>[];
   @override
   void initState() {
     super.initState();
     final n = widget.now ?? DateTime.now();
     _today = DateTime(n.year, n.month, n.day);
+    _selectedDay = _today;
+    WidgetsBinding.instance.addObserver(this);
+    _armMidnightTimer();
     if (widget.initialData != null) {
       _data = Map.of(widget.initialData!);
+      _loaded = true;
     } else {
-      WorshipStore.load().then((d) {
-        if (mounted) setState(() => _data = d);
-      });
+      WorshipStore.load()
+          .then((d) {
+            if (!mounted) return;
+            final merged = {
+              for (final e in d.entries) e.key: {...e.value},
+            };
+            for (final pending in _pendingToggles) {
+              _applyToggle(merged, pending.task, pending.dayKey);
+            }
+            final hadPending = _pendingToggles.isNotEmpty;
+            _pendingToggles.clear();
+            setState(() {
+              _data = merged;
+              _loaded = true;
+            });
+            if (hadPending) WorshipStore.save(_data);
+          })
+          .catchError((Object _) {
+            // Load failed: keep what the user already toggled and
+            // persist it rather than discarding their input.
+            if (!mounted) return;
+            setState(() => _loaded = true);
+            if (_pendingToggles.isNotEmpty) {
+              _pendingToggles.clear();
+              WorshipStore.save(_data);
+            }
+          });
     }
   }
 
-  Future<void> _toggle(String task) async {
-    final key = worshipDayKey(_today);
-    final set = {...?_data[key]};
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshToday();
+  }
+
+  /// Midnight rollover: this screen can stay alive across
+  /// midnight (kept in the nav stack / left open). Without this,
+  /// toggles after midnight were written to yesterday and the
+  /// header kept showing the old day. A timer fires just after
+  /// midnight; resume also re-checks (timer may be suspended).
+  void _armMidnightTimer() {
+    _midnightTimer?.cancel();
+    if (widget.now != null) return; // fixed clock in tests
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    _midnightTimer = Timer(
+      nextMidnight.difference(now) + const Duration(seconds: 1),
+      () {
+        _refreshToday();
+        _armMidnightTimer();
+      },
+    );
+  }
+
+  void _refreshToday() {
+    if (widget.now != null || !mounted) return;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (today == _today) return;
+    setState(() {
+      // If the user was viewing "today", follow it across
+      // midnight; an explicit backfill day stays put.
+      if (_selectedDay == _today) _selectedDay = today;
+      _today = today;
+    });
+  }
+
+  void _applyToggle(
+    Map<String, Set<String>> data,
+    String task, [
+    String? dayKey,
+  ]) {
+    final key = dayKey ?? worshipDayKey(_selectedDay);
+    final set = {...?data[key]};
     set.contains(task) ? set.remove(task) : set.add(task);
-    setState(() => _data = {..._data, key: set});
-    if (widget.initialData == null) await WorshipStore.save(_data);
+    data[key] = set;
+  }
+
+  Future<void> _toggle(String task) async {
+    _refreshToday();
+    // Future guard: never write a day that has not happened
+    // (also enforced by the selector disabling "next" at today
+    // and by prune() on save).
+    if (!WorshipStore.isEditableDay(_selectedDay, _today)) return;
+    final next = {
+      for (final e in _data.entries) e.key: {...e.value},
+    };
+    _applyToggle(next, task);
+    setState(() => _data = next);
+    if (widget.initialData != null) return;
+    if (!_loaded) {
+      // Do not save yet: saving the partial in-memory map would
+      // clobber stored history. Merged + saved when load lands.
+      _pendingToggles.add((dayKey: worshipDayKey(_selectedDay), task: task));
+      return;
+    }
+    await WorshipStore.save(_data);
   }
 
   @override
@@ -52,7 +161,7 @@ class _State extends State<WorshipScreen> {
       'evening_adhkar': t('أذكار المساء', 'Evening adhkar'),
       'quran': t('قراءة قرآن', 'Quran reading'),
     };
-    final today = _data[worshipDayKey(_today)] ?? {};
+    final today = _data[worshipDayKey(_selectedDay)] ?? {};
     final week = (WorshipStore.completion(_data, _today, 7) * 100).round();
     final year = (WorshipStore.completion(_data, _today, 365) * 100).round();
     return Scaffold(
@@ -79,7 +188,46 @@ class _State extends State<WorshipScreen> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 32.h),
               children: [
-                Text(t('اليوم', 'Today'), style: AppStyle.semiBold18),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: t('اليوم السابق', 'Previous day'),
+                      icon: Icon(ar ? Icons.chevron_right : Icons.chevron_left),
+                      onPressed:
+                          WorshipStore.isEditableDay(
+                            _selectedDay.subtract(const Duration(days: 1)),
+                            _today,
+                          )
+                          ? () => setState(
+                              () => _selectedDay = _selectedDay.subtract(
+                                const Duration(days: 1),
+                              ),
+                            )
+                          : null,
+                    ),
+                    Expanded(
+                      child: Text(
+                        _selectedDay == _today
+                            ? t('اليوم', 'Today')
+                            : worshipDayKey(_selectedDay),
+                        textAlign: TextAlign.center,
+                        style: AppStyle.semiBold18,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: t('اليوم التالي', 'Next day'),
+                      icon: Icon(ar ? Icons.chevron_left : Icons.chevron_right),
+                      // Future guard: cannot move past today.
+                      onPressed: _selectedDay.isBefore(_today)
+                          ? () => setState(
+                              () => _selectedDay = _selectedDay.add(
+                                const Duration(days: 1),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
                 SizedBox(height: 8.h),
                 Text(
                   '${today.length}/${worshipTasks.length} • ${t('سلسلة', 'Streak')} ${WorshipStore.streak(_data, _today)} ${t('يوم', 'days')}',

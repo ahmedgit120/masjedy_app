@@ -29,31 +29,37 @@ class GlassNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 20.h),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28.r),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            height: 68.h,
-            decoration: BoxDecoration(
-              color: AppColor.surfaceContainer.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(28.r),
-              border: Border.all(
-                color: AppColor.outlineVariant.withValues(alpha: 0.15),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: List.generate(
-                _items.length,
-                (i) => Expanded(
-                  child: NavItemWidget(
-                    item: _items[i],
-                    isActive: currentIndex == i,
-                    onTap: () => onTap(i),
+    return Align(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 20.h),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28.r),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                height: 68,
+                decoration: BoxDecoration(
+                  color: AppColor.surfaceContainer.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(28.r),
+                  border: Border.all(
+                    color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: List.generate(
+                    _items.length,
+                    (i) => Expanded(
+                      child: NavItemWidget(
+                        item: _items[i],
+                        isActive: currentIndex == i,
+                        onTap: () => onTap(i),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -79,53 +85,69 @@ class NavItemWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-        padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 8.h),
-        decoration: BoxDecoration(
-          color: isActive
-              ? AppColor.primaryColor1.withValues(alpha: 0.15)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(20.r),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: Icon(
-                item.icon,
-                key: ValueKey(isActive),
-                size: 24.sp,
-                color: isActive
-                    ? AppColor.primaryColor1
-                    : AppColor.onSurfaceVariant,
+    final label = item.label.tr();
+    return Semantics(
+      button: true,
+      selected: isActive,
+      label: label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20.r),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeInOut,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? AppColor.primaryColor1.withValues(alpha: 0.15)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20.r),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        item.icon,
+                        key: ValueKey(isActive),
+                        size: 24,
+                        color: isActive
+                            ? AppColor.primaryColor1
+                            : AppColor.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 200),
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 10,
+                        fontWeight: isActive
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: isActive
+                            ? AppColor.primaryColor1
+                            : AppColor.onSurfaceVariant,
+                      ),
+                      child: Text(
+                        item.label.tr(),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            SizedBox(height: 2.h),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 200),
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 10.sp,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-                color: isActive
-                    ? AppColor.primaryColor1
-                    : AppColor.onSurfaceVariant,
-              ),
-              child: Text(
-                item.label.tr(),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

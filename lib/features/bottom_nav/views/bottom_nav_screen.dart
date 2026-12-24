@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
+import 'package:mosques_app/core/widgets/tablet_width.dart';
 import 'package:mosques_app/core/cubit/location_permission_cubit.dart';
 import 'package:mosques_app/core/cubit/location_permission_state.dart';
 import 'package:mosques_app/features/bottom_nav/viewmodels/bottom_nav_cubit.dart';
@@ -83,9 +84,13 @@ class BottomNavScreen extends StatelessWidget {
                 extendBody: true,
                 floatingActionButtonLocation:
                     FloatingActionButtonLocation.endFloat,
-                body: IndexedStack(
-                  index: cubit.currentIndex,
-                  children: _screens,
+                // Tablet/landscape: cap + center the tab content
+                // instead of stretching it edge to edge.
+                body: TabletWidth(
+                  child: IndexedStack(
+                    index: cubit.currentIndex,
+                    children: _screens,
+                  ),
                 ),
                 bottomNavigationBar: GlassNavBar(
                   currentIndex: cubit.currentIndex,
