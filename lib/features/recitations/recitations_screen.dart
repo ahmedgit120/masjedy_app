@@ -10,8 +10,21 @@ import 'recitations.dart';
 /// per-surah download to private storage, offline playback,
 /// background/notification controls, delete. Attribution shown.
 class RecitationsScreen extends StatefulWidget {
-  const RecitationsScreen({super.key, this.initialTracks});
+  const RecitationsScreen({
+    super.key,
+    this.initialTracks,
+    this.initialStates,
+    this.initialProgress,
+    this.initialError,
+    this.initialReciter,
+    this.previewPlayer = false,
+  });
   final List<RecitationTrack>? initialTracks; // test seam
+  final Map<String, DownloadState>? initialStates; // test seam
+  final Map<String, double>? initialProgress; // test seam
+  final String? initialError; // test seam
+  final PocReciter? initialReciter; // test seam
+  final bool previewPlayer; // test seam: static player card
   @override
   State<RecitationsScreen> createState() => _RecitationsScreenState();
 }
@@ -33,6 +46,14 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
   void initState() {
     super.initState();
     _downloads.addListener(_onDownloads);
+    if (widget.initialReciter != null) _reciter = widget.initialReciter!;
+    if (widget.initialStates != null) {
+      _downloads.states.addAll(widget.initialStates!);
+    }
+    if (widget.initialProgress != null) {
+      _downloads.progress.addAll(widget.initialProgress!);
+    }
+    _error = widget.initialError;
     if (widget.initialTracks != null) {
       _tracks = widget.initialTracks!;
     } else {
@@ -57,9 +78,11 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) {
-        setState(() => _error = _ar
-            ? 'تعذر الاتصال بـMP3Quran. السور المنزلة تعمل دون إنترنت بعد أول تحميل.'
-            : 'Could not reach MP3Quran.');
+        setState(
+          () => _error = _ar
+              ? 'تعذر الاتصال بـMP3Quran. السور المنزلة تعمل دون إنترنت بعد أول تحميل.'
+              : 'Could not reach MP3Quran.',
+        );
       }
     }
   }
@@ -107,13 +130,18 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
           if (_error != null) Text(_error!, style: AppStyle.regular14),
           for (final t in _mine) _trackCard(t),
           if (_handler != null) _playerCard(),
-          const SizedBox(height: 16),
-          Text(
-            _ar
-                ? 'التلاوات من MP3Quran وفق تصريح الحقوق المنشور على موقعهم. التنزيل بطلبك فقط ويُحفظ داخل التطبيق للاستماع دون إنترنت، ويمكن حذفه في أي وقت.'
-                : 'Recitations by MP3Quran under their published rights statement. Downloads are on request only, stored inside the app for offline listening, and can be deleted anytime.',
-            style: AppStyle.regular14,
-          ),
+          if (_handler == null && widget.previewPlayer)
+            _playerBody(
+              pos: const Duration(seconds: 18),
+              dur: const Duration(seconds: 52),
+              playing: true,
+              onSeek: (_) {},
+              onPrevious: () {},
+              onPlayPause: () {},
+              onNext: () {},
+              onRepeat: () => setState(() => _repeat = !_repeat),
+              onSpeed: (_) {},
+            ),
         ],
       ),
     );
@@ -134,25 +162,36 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                   style: AppStyle.semiBold16,
                 ),
               ),
-              Text(_fmt(Duration(milliseconds: t.durationMs)),
-                  style: AppStyle.regular14),
+              Text(
+                _fmt(Duration(milliseconds: t.durationMs)),
+                style: AppStyle.regular14,
+              ),
             ],
           ),
-          Text(
-            switch (state) {
-              DownloadState.downloaded =>
-                _ar ? 'منزلة · تعمل دون إنترنت' : 'Downloaded · offline',
-              DownloadState.downloading =>
-                '${_ar ? 'جارٍ التنزيل' : 'Downloading'} ${p == null ? '' : '${(p * 100).round()}%'}',
-              DownloadState.paused => _ar ? 'موقوف مؤقتًا' : 'Paused',
-              DownloadState.failed => _ar ? 'فشل التنزيل' : 'Download failed',
-              DownloadState.notDownloaded =>
-                _ar ? 'بث مباشر أو تنزيل' : 'Stream or download',
-            },
-            style: AppStyle.regular14,
-          ),
+          Text(switch (state) {
+            DownloadState.downloaded =>
+              _ar ? 'منزلة · تعمل دون إنترنت' : 'Downloaded · offline',
+            DownloadState.downloading =>
+              '${_ar ? 'جارٍ التنزيل' : 'Downloading'} ${p == null ? '' : '${(p * 100).round()}%'}',
+            DownloadState.paused => _ar ? 'موقوف مؤقتًا' : 'Paused',
+            DownloadState.failed => _ar ? 'فشل التنزيل' : 'Download failed',
+            DownloadState.notDownloaded =>
+              _ar ? 'بث مباشر أو تنزيل' : 'Stream or download',
+          }, style: AppStyle.regular14),
           if (state == DownloadState.downloading)
-            LinearProgressIndicator(value: p),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: LinearProgressIndicator(
+                value: p?.clamp(0.0, 1.0),
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3),
+                color: AppColor.primaryColor1,
+                // Explicit track colour: the theme default rendered
+                // indistinguishable from the gold value bar, so a
+                // 45% download looked complete.
+                backgroundColor: AppColor.surfaceContainerHighest,
+              ),
+            ),
           Row(
             children: [
               IconButton(
@@ -189,72 +228,93 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
 
   Widget _playerCard() {
     final h = _handler!;
+    return StreamBuilder<Duration>(
+      stream: h.positionStream,
+      builder: (context, snap) {
+        final pos = snap.data ?? Duration.zero;
+        return StreamBuilder<Duration?>(
+          stream: h.durationStream,
+          builder: (context, dsnap) => _playerBody(
+            pos: pos,
+            dur: dsnap.data ?? Duration.zero,
+            playing: h.playing,
+            onSeek: (v) => h.seek(v),
+            onPrevious: h.skipToPrevious,
+            onPlayPause: () async {
+              h.playing ? await h.pause() : await h.play();
+              if (mounted) setState(() {});
+            },
+            onNext: h.skipToNext,
+            onRepeat: () {
+              _repeat = !_repeat;
+              h.setRepeat(_repeat);
+              setState(() {});
+            },
+            onSpeed: h.setSpeed,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _playerBody({
+    required Duration pos,
+    required Duration dur,
+    required bool playing,
+    required ValueChanged<Duration> onSeek,
+    required VoidCallback onPrevious,
+    required VoidCallback onPlayPause,
+    required VoidCallback onNext,
+    required VoidCallback onRepeat,
+    required ValueChanged<double> onSpeed,
+  }) {
     return SeasonalCard(
       highlighted: true,
-      child: StreamBuilder<Duration>(
-        stream: h.positionStream,
-        builder: (context, snap) {
-          final pos = snap.data ?? Duration.zero;
-          return StreamBuilder<Duration?>(
-            stream: h.durationStream,
-            builder: (context, dsnap) {
-              final dur = dsnap.data ?? Duration.zero;
-              return Column(
-                children: [
-                  Slider(
-                    value: dur.inMilliseconds == 0
-                        ? 0
-                        : (pos.inMilliseconds / dur.inMilliseconds)
-                            .clamp(0.0, 1.0),
-                    onChanged: dur.inMilliseconds == 0
-                        ? null
-                        : (v) => h.seek(Duration(
-                            milliseconds: (v * dur.inMilliseconds).round())),
+      child: Column(
+        children: [
+          Slider(
+            value: dur.inMilliseconds == 0
+                ? 0
+                : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0),
+            onChanged: dur.inMilliseconds == 0
+                ? null
+                : (v) => onSeek(
+                    Duration(milliseconds: (v * dur.inMilliseconds).round()),
                   ),
-                  Text('${_fmt(pos)} / ${_fmt(dur)}',
-                      style: AppStyle.regular14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                          icon: const Icon(Icons.skip_previous),
-                          onPressed: h.skipToPrevious),
-                      IconButton(
-                        icon: Icon(h.playing ? Icons.pause : Icons.play_arrow),
-                        iconSize: 36,
-                        color: AppColor.primaryColor1,
-                        onPressed: () async {
-                          h.playing ? await h.pause() : await h.play();
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                      IconButton(
-                          icon: const Icon(Icons.skip_next),
-                          onPressed: h.skipToNext),
-                      IconButton(
-                        icon: Icon(Icons.repeat,
-                            color: _repeat ? AppColor.primaryColor1 : null),
-                        onPressed: () {
-                          _repeat = !_repeat;
-                          h.setRepeat(_repeat);
-                          setState(() {});
-                        },
-                      ),
-                      PopupMenuButton<double>(
-                        icon: const Icon(Icons.speed),
-                        onSelected: h.setSpeed,
-                        itemBuilder: (_) => [
-                          for (final s in [0.75, 1.0, 1.25, 1.5, 2.0])
-                            PopupMenuItem(value: s, child: Text('${s}x')),
-                        ],
-                      ),
-                    ],
-                  ),
+          ),
+          Text('${_fmt(pos)} / ${_fmt(dur)}', style: AppStyle.regular14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.skip_previous),
+                onPressed: onPrevious,
+              ),
+              IconButton(
+                icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                iconSize: 36,
+                color: AppColor.primaryColor1,
+                onPressed: onPlayPause,
+              ),
+              IconButton(icon: const Icon(Icons.skip_next), onPressed: onNext),
+              IconButton(
+                icon: Icon(
+                  Icons.repeat,
+                  color: _repeat ? AppColor.primaryColor1 : null,
+                ),
+                onPressed: onRepeat,
+              ),
+              PopupMenuButton<double>(
+                icon: const Icon(Icons.speed),
+                onSelected: onSpeed,
+                itemBuilder: (_) => [
+                  for (final s in [0.75, 1.0, 1.25, 1.5, 2.0])
+                    PopupMenuItem(value: s, child: Text('${s}x')),
                 ],
-              );
-            },
-          );
-        },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
