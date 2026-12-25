@@ -38,6 +38,14 @@ void main() {
       expect(QiblaLogic.normalize(360), 0);
     });
 
+    test('displayDegrees never shows 360', () {
+      expect(QiblaLogic.displayDegrees(359.6), 0);
+      expect(QiblaLogic.displayDegrees(359.65), 0);
+      expect(QiblaLogic.displayDegrees(359.4), 359);
+      expect(QiblaLogic.displayDegrees(0.4), 0);
+      expect(QiblaLogic.displayDegrees(224.62), 225);
+    });
+
     test('signedDelta takes the shortest turn', () {
       expect(QiblaLogic.signedDelta(350, 10), 20);
       expect(QiblaLogic.signedDelta(10, 350), -20);

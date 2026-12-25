@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_style.dart';
+import '../../core/routing/routes.dart';
 import '../../core/services/background_reschedule_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/shared_location_service.dart';
@@ -82,11 +83,12 @@ class QiblaScreen extends StatefulWidget {
   State<QiblaScreen> createState() => _QiblaScreenState();
 }
 
-class _QiblaScreenState extends State<QiblaScreen> {
+class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   QiblaLocation? _location;
   Object? _locationError;
   bool _loadingLocation = true;
   double? _declination;
+  double? _lastRawHeading;
   bool _iosMagneticOnly = false;
 
   StreamSubscription<CompassEvent>? _compassSub;
@@ -103,14 +105,27 @@ class _QiblaScreenState extends State<QiblaScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadLocation();
     _listenCompass();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _compassSub?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Returning from system settings (permission/GPS just enabled)
+    // must retry instead of leaving the gate looping.
+    if (state == AppLifecycleState.resumed &&
+        _locationError != null &&
+        !_loadingLocation) {
+      _loadLocation();
+    }
   }
 
   Future<void> _loadLocation() async {
@@ -202,12 +217,26 @@ class _QiblaScreenState extends State<QiblaScreen> {
     try {
       final loader = widget.declinationLoader ?? _platformDeclination;
       final value = await loader(location.latitude, location.longitude);
-      if (mounted && value != null && value.isFinite) {
-        setState(() => _declination = value);
+      if (!mounted) return;
+      if (value != null && value.isFinite) {
+        setState(() {
+          _declination = value;
+          // Readings that arrived before the declination were
+          // magnetic; re-apply the correction to the latest one
+          // immediately instead of waiting for the next reading
+          // and the smoother to catch up.
+          final raw = _lastRawHeading;
+          if (raw != null) {
+            _smoother.reset();
+            _heading = _smoother.add(QiblaLogic.magneticToTrue(raw, value));
+          }
+        });
       }
+      // Null/non-finite: _declination stays null, so the note
+      // below honestly says magnetic north instead of claiming
+      // true north.
     } catch (_) {
-      // No declination: heading stays magnetic and the accuracy
-      // note covers it; never crash the compass over this.
+      // Same honest magnetic fallback; never crash the compass.
     }
   }
 
@@ -236,6 +265,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
             _compassMissing = true;
           } else {
             _compassMissing = false;
+            _lastRawHeading = raw;
             final corrected = (_isAndroid && _declination != null)
                 ? QiblaLogic.magneticToTrue(raw, _declination!)
                 : raw;
@@ -327,13 +357,38 @@ class _QiblaScreenState extends State<QiblaScreen> {
             child: Text('qibla_allow_location'.tr()),
           ),
           SizedBox(height: 12.h),
+          OutlinedButton(
+            onPressed: _pickCityManually,
+            child: Text('pick_city_manually'.tr()),
+          ),
+          SizedBox(height: 12.h),
           TextButton(
-            onPressed: () => Geolocator.openAppSettings(),
+            onPressed: _openSettings,
             child: Text('qibla_open_settings'.tr()),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _pickCityManually() async {
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).pushNamed(Routes.changeLocation);
+    if (mounted) _loadLocation();
+  }
+
+  Future<void> _openSettings() async {
+    // GPS switched off needs location settings; a denied
+    // permission needs app settings. Sending both to app
+    // settings left the gate looping.
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (serviceEnabled) {
+      await Geolocator.openAppSettings();
+    } else {
+      await Geolocator.openLocationSettings();
+    }
   }
 
   Widget _buildCompass(bool isAr) {
@@ -400,7 +455,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
             _infoRow(
               Icons.explore_outlined,
               'qibla_bearing'.tr(),
-              '${bearing.round()}° · $cardinal',
+              '${QiblaLogic.displayDegrees(bearing)}° · $cardinal',
             ),
             _infoRow(
               Icons.straighten_outlined,
@@ -412,7 +467,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
             _infoRow(
               Icons.navigation_outlined,
               'qibla_heading'.tr(),
-              heading == null ? '—' : '${heading.round()}°',
+              heading == null ? '—' : '${QiblaLogic.displayDegrees(heading)}°',
             ),
             if (_accuracy != null)
               _infoRow(
@@ -434,6 +489,8 @@ class _QiblaScreenState extends State<QiblaScreen> {
           Text(
             _iosMagneticOnly
                 ? 'qibla_magnetic_note'.tr()
+                : (_isAndroid && _declination == null)
+                ? 'qibla_magnetic_note_android'.tr()
                 : 'qibla_accuracy_note'.tr(),
             textAlign: TextAlign.center,
             style: AppStyle.regular12.copyWith(

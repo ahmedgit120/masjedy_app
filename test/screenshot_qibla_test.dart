@@ -113,6 +113,38 @@ void main() {
       'masjedy-qibla-05-no-location.png',
     );
     expect(find.textContaining('نحتاج موقعك'), findsOneWidget);
+
+    await shot(
+      tester,
+      screen(CompassEvent(heading: 359.6, accuracy: 5)),
+      'masjedy-qibla-07-heading-zero.png',
+    );
+    expect(find.text('0°'), findsOneWidget);
+    expect(find.text('360°'), findsNothing);
+
+    await shot(
+      tester,
+      QiblaScreen(
+        locationLoader: () async =>
+            throw const QiblaLocationUnavailable('permission'),
+        compassStream: const Stream.empty(),
+        isAndroid: false,
+      ),
+      'masjedy-qibla-05-no-location.png',
+    );
+    expect(find.textContaining('اختر مدينتك يدويًا'), findsOneWidget);
+    await shot(
+      tester,
+      QiblaScreen(
+        locationLoader: () async => _kuwait,
+        compassStream: Stream.value(CompassEvent(heading: 221, accuracy: 5)),
+        declinationLoader: (_, _) async => null,
+        isAndroid: true,
+      ),
+      'masjedy-qibla-08-magnetic-warning.png',
+    );
+    expect(find.textContaining('الشمال المغناطيسي'), findsOneWidget);
+    expect(find.textContaining('محسوب من الشمال الحقيقي'), findsNothing);
   });
 
   testWidgets('qibla english aligned', (tester) async {

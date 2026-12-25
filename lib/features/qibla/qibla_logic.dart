@@ -45,6 +45,10 @@ class QiblaLogic {
     return wrapped >= 360 ? 0 : wrapped;
   }
 
+  /// Whole degrees for display, [0, 359]: 359.6° rounds to 0°,
+  /// never the impossible "360°".
+  static int displayDegrees(double degrees) => normalize(degrees).round() % 360;
+
   /// Shortest signed turn from [heading] to [target], in (-180, 180].
   /// Positive means turn clockwise (to the right).
   static double signedDelta(double heading, double target) {
