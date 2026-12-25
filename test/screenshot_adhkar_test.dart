@@ -77,8 +77,24 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    // Open a category card: chapter screen design evidence.
+    await tester.tap(find.text('الصلاة والمسجد').first);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await capture(tester, boundaryKey, 'masjedy-adhkar-category-open-ar.png');
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
     tester.view.physicalSize = const Size(1668, 2388);
     await tester.pump(const Duration(milliseconds: 500));
     await capture(tester, boundaryKey, 'masjedy-adhkar-home-ar-tablet.png');
+
+    // Search by category name: the category card itself appears.
+    tester.view.physicalSize = const Size(780, 1688);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField), 'السفر');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('السفر'), findsWidgets);
+    await capture(tester, boundaryKey, 'masjedy-adhkar-search-category-ar.png');
   });
 }

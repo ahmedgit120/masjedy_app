@@ -130,6 +130,21 @@ List<AdhkarEntry> searchAdhkar(AdhkarDataset dataset, String query) {
   return results;
 }
 
+/// Searches category (tag) titles AR/EN so a query like «السفر»
+/// or "travel" surfaces the category card itself, not only the
+/// adhkar inside it.
+List<AdhkarTag> searchAdhkarCategories(AdhkarDataset dataset, String query) {
+  final needle = normalizeAdhkarSearch(query);
+  if (needle.isEmpty) return const [];
+  return dataset.tags
+      .where(
+        (tag) =>
+            normalizeAdhkarSearch(tag.titleAr).contains(needle) ||
+            normalizeAdhkarSearch(tag.titleEn).contains(needle),
+      )
+      .toList();
+}
+
 List<AdhkarChapter> searchAdhkarChapters(AdhkarDataset dataset, String query) {
   final needle = normalizeAdhkarSearch(query);
   if (needle.isEmpty) return const [];

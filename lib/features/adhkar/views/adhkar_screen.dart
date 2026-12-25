@@ -335,43 +335,39 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
-  Widget _tagsSliver(AdhkarDataset dataset) {
+  Widget _tagsSliver(AdhkarDataset dataset, [List<AdhkarTag>? tags]) {
+    final shownTags = tags ?? dataset.tags;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: 16.w),
-      sliver: SliverToBoxAdapter(
-        child: Wrap(
-          spacing: 8.w,
-          runSpacing: 8.h,
-          children: [
-            for (final tag in dataset.tags)
-              Semantics(
-                button: true,
-                label: tag.title(_isAr),
-                child: Material(
-                  color: AppColor.surfaceContainer,
-                  borderRadius: BorderRadius.circular(24.r),
-                  child: InkWell(
-                    onTap: () => _openEntries(
-                      tag.title(_isAr),
-                      dataset.entriesWithTag(tag.id),
-                    ),
-                    borderRadius: BorderRadius.circular(24.r),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 14.w,
-                        vertical: 10.h,
-                      ),
-                      child: Text(
-                        '${tag.title(_isAr)} · ${tag.entryCount}',
-                        style: AppStyle.medium14,
-                      ),
-                    ),
-                  ),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.crossAxisExtent >= 640 ? 3 : 2;
+          // Card contents scale with ScreenUtil (.w/.sp), so the
+          // fixed extent must scale with width too or tablets
+          // overflow.
+          final extent = (152 * constraints.crossAxisExtent / 390)
+              .clamp(144.0, 340.0);
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              mainAxisExtent: extent,
+            ),
+            itemCount: shownTags.length,
+            itemBuilder: (context, index) {
+              final tag = shownTags[index];
+              return _CategoryCard(
+                tag: tag,
+                isAr: _isAr,
+                onTap: () => _openEntries(
+                  tag.title(_isAr),
+                  dataset.entriesWithTag(tag.id),
                 ),
-              ),
-          ],
-        ),
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -415,9 +411,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   }
 
   Widget _searchSliver(AdhkarDataset dataset) {
+    final categories = searchAdhkarCategories(dataset, _query);
     final chapters = searchAdhkarChapters(dataset, _query);
     final entries = searchAdhkar(dataset, _query);
-    if (chapters.isEmpty && entries.isEmpty) {
+    if (categories.isEmpty && chapters.isEmpty && entries.isEmpty) {
       return SliverPadding(
         padding: EdgeInsets.all(24.w),
         sliver: SliverToBoxAdapter(
@@ -429,30 +426,42 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         ),
       );
     }
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: 16.w),
-      sliver: SliverList.list(
-        children: [
-          for (final chapter in chapters)
-            Padding(
-              padding: EdgeInsets.only(bottom: 10.h),
-              child: _ChapterTile(
-                chapter: chapter,
-                isAr: _isAr,
-                onTap: () => _openChapter(chapter),
-              ),
-            ),
-          for (final entry in entries)
-            Padding(
-              padding: EdgeInsets.only(bottom: 10.h),
-              child: _EntryTile(
-                entry: entry,
-                chapterTitle: dataset.chapterById(entry.chapterId).title(_isAr),
-                onTap: () => _openEntry(entry),
-              ),
-            ),
+    return SliverMainAxisGroup(
+      slivers: [
+        if (categories.isNotEmpty) ...[
+          _sectionTitle('adhkar_categories'.tr()),
+          _tagsSliver(dataset, categories),
+          if (chapters.isNotEmpty || entries.isNotEmpty)
+            _sectionTitle('adhkar_all_chapters'.tr()),
         ],
-      ),
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          sliver: SliverList.list(
+            children: [
+              for (final chapter in chapters)
+                Padding(
+                  padding: EdgeInsets.only(bottom: 10.h),
+                  child: _ChapterTile(
+                    chapter: chapter,
+                    isAr: _isAr,
+                    onTap: () => _openChapter(chapter),
+                  ),
+                ),
+              for (final entry in entries)
+                Padding(
+                  padding: EdgeInsets.only(bottom: 10.h),
+                  child: _EntryTile(
+                    entry: entry,
+                    chapterTitle: dataset
+                        .chapterById(entry.chapterId)
+                        .title(_isAr),
+                    onTap: () => _openEntry(entry),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -486,6 +495,101 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Icon per dataset category id; unknown categories fall back to
+/// a generic remembrance icon so new tags never break the grid.
+IconData _categoryIcon(String tagId) => switch (tagId) {
+  'morning-and-evening' => Icons.wb_twilight_outlined,
+  'sleep-and-waking' => Icons.bedtime_outlined,
+  'prayer-and-the-masjid' => Icons.mosque_outlined,
+  'wudu-and-purification' => Icons.water_drop_outlined,
+  'food-and-drink' => Icons.restaurant_outlined,
+  'fasting' => Icons.nightlight_outlined,
+  'home-and-family' => Icons.home_outlined,
+  'travel' => Icons.flight_takeoff_outlined,
+  'hajj-and-umrah' => Icons.travel_explore_outlined,
+  'weather-and-nature' => Icons.cloud_outlined,
+  'distress-and-anxiety' => Icons.favorite_outline,
+  'illness-and-healing' => Icons.healing_outlined,
+  'protection-and-refuge' => Icons.shield_outlined,
+  'forgiveness-and-repentance' => Icons.volunteer_activism_outlined,
+  'provision-and-debt' => Icons.savings_outlined,
+  'knowledge-and-guidance' => Icons.menu_book_outlined,
+  'gatherings-and-greetings' => Icons.groups_outlined,
+  'death-and-the-deceased' => Icons.eco_outlined,
+  'dhikr-and-praise' => Icons.auto_awesome_outlined,
+  _ => Icons.favorite_outline,
+};
+
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({
+    required this.tag,
+    required this.isAr,
+    required this.onTap,
+  });
+
+  final AdhkarTag tag;
+  final bool isAr;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: tag.title(isAr),
+      child: Material(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16.r),
+          child: Container(
+            padding: EdgeInsets.all(14.w),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16.r),
+              border: Border.all(
+                color: AppColor.primaryColor1.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40.w,
+                  height: 40.w,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColor.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _categoryIcon(tag.id),
+                    color: AppColor.primaryColor1,
+                    size: 22.sp,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  tag.title(isAr),
+                  style: AppStyle.semiBold16,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  'adhkar_entries_count'.tr(
+                    namedArgs: {'count': '${tag.entryCount}'},
+                  ),
+                  style: AppStyle.regular12,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -564,8 +668,8 @@ class _ChapterTile extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 40.w,
+                  height: 40.w,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColor.surfaceContainerHigh,

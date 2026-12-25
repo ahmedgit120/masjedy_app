@@ -183,35 +183,94 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
   }
 
   Widget _togglesRow() {
-    return Padding(
-      padding: EdgeInsets.only(bottom: 14.h),
-      child: Wrap(
-        spacing: 8.w,
-        runSpacing: 8.h,
+    return Container(
+      margin: EdgeInsets.only(bottom: 14.h),
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppColor.surfaceContainerHigh, AppColor.surfaceContainer],
+        ),
+        borderRadius: BorderRadius.circular(18.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ToggleChip(
-            label: 'adhkar_show_transliteration'.tr(),
-            selected: _transliteration,
-            onTap: () {
-              _transliterationTouched = true;
-              setState(() => _showTransliteration = !_transliteration);
-              AdhkarPreferences.saveBool(
-                AdhkarPreferences.kShowTransliterationKey,
-                value: _showTransliteration!,
-              );
-            },
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: AppColor.primaryColor1.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.auto_stories_outlined,
+                  color: AppColor.primaryColor1,
+                  size: 20.sp,
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: AppStyle.semiBold16,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                decoration: BoxDecoration(
+                  color: AppColor.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(999.r),
+                ),
+                child: Text(
+                  'adhkar_entries_count'.tr(
+                    namedArgs: {'count': '${widget.entries.length}'},
+                  ),
+                  style: AppStyle.medium12.copyWith(
+                    color: AppColor.primaryColor1,
+                  ),
+                ),
+              ),
+            ],
           ),
-          _ToggleChip(
-            label: 'adhkar_show_translation'.tr(),
-            selected: _translation,
-            onTap: () {
-              _translationTouched = true;
-              setState(() => _showTranslation = !_translation);
-              AdhkarPreferences.saveBool(
-                AdhkarPreferences.kShowTranslationKey,
-                value: _showTranslation!,
-              );
-            },
+          SizedBox(height: 12.h),
+          Row(
+            children: [
+              Expanded(
+                child: _ToggleChip(
+                  label: 'adhkar_show_transliteration'.tr(),
+                  selected: _transliteration,
+                  onTap: () {
+                    _transliterationTouched = true;
+                    setState(() => _showTransliteration = !_transliteration);
+                    AdhkarPreferences.saveBool(
+                      AdhkarPreferences.kShowTransliterationKey,
+                      value: _showTransliteration!,
+                    );
+                  },
+                ),
+              ),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: _ToggleChip(
+                  label: 'adhkar_show_translation'.tr(),
+                  selected: _translation,
+                  onTap: () {
+                    _translationTouched = true;
+                    setState(() => _showTranslation = !_translation);
+                    AdhkarPreferences.saveBool(
+                      AdhkarPreferences.kShowTranslationKey,
+                      value: _showTranslation!,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -237,16 +296,26 @@ class _ToggleChip extends StatelessWidget {
       selected: selected,
       label: label,
       child: Material(
-        color: selected ? AppColor.primaryContainer : AppColor.surfaceContainer,
+        color: selected
+            ? AppColor.primaryColor1.withValues(alpha: 0.22)
+            : AppColor.surfaceContainerLow,
         borderRadius: BorderRadius.circular(24.r),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(24.r),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24.r),
+              border: Border.all(
+                color: AppColor.primaryColor1.withValues(
+                  alpha: selected ? 0.65 : 0.25,
+                ),
+              ),
+            ),
             padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
                   selected ? Icons.check_circle : Icons.circle_outlined,
@@ -254,7 +323,14 @@ class _ToggleChip extends StatelessWidget {
                   color: AppColor.primaryColor1,
                 ),
                 SizedBox(width: 6.w),
-                Text(label, style: AppStyle.medium14),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: AppStyle.medium14,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ],
             ),
           ),
@@ -347,22 +423,48 @@ class _AdhkarEntryCardState extends State<AdhkarEntryCard> {
     return Container(
       padding: EdgeInsets.all(18.w),
       decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColor.surfaceContainerHigh, AppColor.surfaceContainer],
         ),
+        borderRadius: BorderRadius.circular(20.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.28),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
+              Container(
+                constraints: BoxConstraints(minWidth: 38.w, minHeight: 38.w),
+                alignment: Alignment.center,
+                padding: EdgeInsets.symmetric(horizontal: 8.w),
+                decoration: BoxDecoration(
+                  color: AppColor.primaryColor1,
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Text(
+                  '${entry.number}',
+                  style: AppStyle.semiBold14.copyWith(
+                    color: AppColor.onPrimary,
+                  ),
+                ),
+              ),
+              SizedBox(width: 10.w),
               Expanded(
                 child: Text(
-                  '${widget.chapterTitle} · '
-                  '${'adhkar_hisn_number'.tr(namedArgs: {'number': '${entry.number}'})}',
-                  style: AppStyle.regular12.copyWith(
+                  widget.chapterTitle,
+                  style: AppStyle.semiBold14.copyWith(
                     color: AppColor.secondaryColor,
                   ),
                 ),
@@ -398,6 +500,13 @@ class _AdhkarEntryCardState extends State<AdhkarEntryCard> {
                 ),
               ),
             ],
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: 12.h),
+            child: Divider(
+              height: 1,
+              color: AppColor.primaryColor1.withValues(alpha: 0.22),
+            ),
           ),
           if (entry.variations.length > 1) ...[
             Wrap(
@@ -567,16 +676,48 @@ class _CounterRow extends StatelessWidget {
                 onTap: done ? null : onTap,
                 borderRadius: BorderRadius.circular(14.r),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 56),
+                  constraints: const BoxConstraints(minHeight: 64),
                   alignment: Alignment.center,
                   padding: EdgeInsets.symmetric(horizontal: 16.w),
-                  child: Text(
-                    done
-                        ? '${'adhkar_counter_done'.tr()} ${counter.count}/${counter.target}'
-                        : '${'adhkar_counter'.tr()}  ${counter.count}/${counter.target}',
-                    style: AppStyle.semiBold16.copyWith(
-                      color: AppColor.primaryColor1,
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            done
+                                ? Icons.check_circle
+                                : Icons.touch_app_outlined,
+                            size: 19.sp,
+                            color: AppColor.primaryColor1,
+                          ),
+                          SizedBox(width: 8.w),
+                          Text(
+                            done
+                                ? '${'adhkar_counter_done'.tr()} ${counter.count}/${counter.target}'
+                                : '${'adhkar_counter'.tr()}  ${counter.count}/${counter.target}',
+                            style: AppStyle.semiBold16.copyWith(
+                              color: AppColor.primaryColor1,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 8.h),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999.r),
+                        child: LinearProgressIndicator(
+                          value: counter.target == 0
+                              ? 0
+                              : (counter.count / counter.target).clamp(0, 1),
+                          minHeight: 6.h,
+                          backgroundColor: AppColor.surfaceDim,
+                          valueColor: AlwaysStoppedAnimation(
+                            AppColor.primaryColor1,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

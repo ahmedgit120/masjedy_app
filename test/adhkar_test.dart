@@ -138,6 +138,17 @@ void main() {
       expect(searchAdhkar(dataset, 'zzzz-no-match'), isEmpty);
     });
 
+    test('category search AR/EN surfaces the category itself', () {
+      expect(searchAdhkarCategories(dataset, 'السفر').single.id, 'travel');
+      expect(searchAdhkarCategories(dataset, 'travel').single.id, 'travel');
+      expect(
+        searchAdhkarCategories(dataset, 'الحفظ').single.id,
+        'protection-and-refuge',
+      );
+      expect(searchAdhkarCategories(dataset, '   '), isEmpty);
+      expect(searchAdhkarCategories(dataset, 'zzzz-no-match'), isEmpty);
+    });
+
     test('normalization unifies alef/ya/ta-marbuta', () {
       expect(normalizeAdhkarSearch('إِلَيْهِ'), 'اليه');
       expect(normalizeAdhkarSearch('مدرسة'), 'مدرسه');
