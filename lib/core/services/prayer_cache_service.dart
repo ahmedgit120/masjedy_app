@@ -12,7 +12,7 @@ import 'data_epoch.dart';
 ///
 /// A cached entry is valid only when ALL of these match the CURRENT
 /// request (not stale preference values, which was the old bug):
-/// calendar day in the location timezone, coordinates within 25 km,
+/// calendar day in the location timezone, coordinates within 5 km,
 /// timezone, method id, and the full settings fragment
 /// (method override + madhab + high-latitude rule + adjustments).
 /// Corrupt entries are deleted and ignored — never crash, never 00:00.
@@ -23,7 +23,15 @@ class PrayerCacheService {
   static const String savedAtKey = 'cached_prayer_times_saved_at';
   static const String _cacheKey = cacheKey;
   static const String _savedAtKey = savedAtKey;
-  static const double _locationThresholdKm = 25;
+
+  /// 5 km, not 25: at 25 km a GPS fix in a neighbouring town
+  /// (or across a method/timezone boundary the other key fields
+  /// do not catch) silently reused the old place's times, which
+  /// can be minutes off. 5 km still absorbs GPS jitter and
+  /// same-neighbourhood movement; anything further recalculates
+  /// locally in milliseconds, so the tighter radius costs nothing.
+  static const double locationThresholdKm = 5;
+  static const double _locationThresholdKm = locationThresholdKm;
 
   static Future<void> savePrayerTimes(
     AladhanPrayerTimesModel prayerTimes, {

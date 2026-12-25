@@ -12,6 +12,7 @@ import '../calendar/hijri_calendar.dart';
 import '../calendar/share_temp_cleanup.dart';
 import '../utils/location_utils.dart';
 import 'background_reschedule_service.dart';
+import 'home_widget_service.dart';
 import 'data_epoch.dart';
 import 'notification_service.dart';
 import 'prayer_settings_service.dart';
@@ -92,6 +93,7 @@ class DeleteMyDataService {
     Future<bool> Function()? cancelNotifications,
     Future<bool> Function()? cancelBackgroundTasks,
     Future<void> Function()? clearImageCache,
+    Future<void> Function()? clearWidgetPayload,
     // Injectable share-temp roots for tests; null = platform roots.
     Directory? shareTempRoot,
     Directory? shareCacheRoot,
@@ -102,6 +104,7 @@ class DeleteMyDataService {
       cancelNotifications: cancelNotifications,
       cancelBackgroundTasks: cancelBackgroundTasks,
       clearImageCache: clearImageCache,
+      clearWidgetPayload: clearWidgetPayload,
       shareTempRoot: shareTempRoot,
       shareCacheRoot: shareCacheRoot,
     );
@@ -116,6 +119,7 @@ class DeleteMyDataService {
     Future<bool> Function()? cancelNotifications,
     Future<bool> Function()? cancelBackgroundTasks,
     Future<void> Function()? clearImageCache,
+    Future<void> Function()? clearWidgetPayload,
     Directory? shareTempRoot,
     Directory? shareCacheRoot,
   }) async {
@@ -144,6 +148,16 @@ class DeleteMyDataService {
       notificationsOk = false;
     }
     if (notificationsOk) preservedSignatures = null;
+
+    // Widget payload clear is unconditional: cancelAll clears it
+    // on its normal path, but if cancellation threw (or an
+    // injected cancel bypassed NotificationService) the payload
+    // — including the iOS App Group copy prefs.clear() cannot
+    // reach — would keep showing the deleted place's times.
+    // HomeWidgetService.clear is best-effort and never throws.
+    try {
+      await (clearWidgetPayload ?? HomeWidgetService.clear)();
+    } catch (_) {}
 
     // In-memory caches (live cubit state is reset by the UI
     // coordinator, which owns those objects).
