@@ -17,7 +17,7 @@ void main() {
     await setUpScreenshotHarness();
     final tracks = [
       for (final r in pocReciters)
-        for (final s in pocSurahs)
+        for (final s in [1, 2])
           RecitationTrack(
             reciter: r,
             surah: s,
@@ -37,7 +37,7 @@ void main() {
     addTearDown(tester.view.reset);
     final key = GlobalKey();
     await tester.pumpWidget(
-      RepaintBoundary(key: key, child: wrapScreenshot(RecitationsScreen(initialTracks: [for (final r in pocReciters) for (final s in pocSurahs) RecitationTrack(reciter: r, surah: s, url: 'https://example.invalid/$s.mp3', durationMs: s == 1 ? 52000 : 7540000)]))),
+      RepaintBoundary(key: key, child: wrapScreenshot(RecitationsScreen(initialTracks: [for (final r in pocReciters) for (final s in [1, 2]) RecitationTrack(reciter: r, surah: s, url: 'https://example.invalid/$s.mp3', durationMs: s == 1 ? 52000 : 7540000)]))),
     );
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 600)));

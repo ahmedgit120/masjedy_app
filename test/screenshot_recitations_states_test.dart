@@ -14,7 +14,7 @@ import 'screenshot_mosque_harness.dart';
 
 List<RecitationTrack> _tracks() => [
   for (final r in pocReciters)
-    for (final s in pocSurahs)
+    for (final s in [1, 2])
       RecitationTrack(
         reciter: r,
         surah: s,
@@ -62,6 +62,14 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
     }
+    // Settle animations (sheet/search field) so the boundary is
+    // actually painted before capture; otherwise Arabic shots in
+    // a full-suite run came out blank white.
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 10),
+    );
     expect(tester.takeException(), isNull, reason: name);
     await tester.runAsync(() async {
       final boundary =
@@ -174,6 +182,96 @@ void main() {
         initialStates: {_id(0, 1): DownloadState.downloaded},
       ),
       'masjedy-recitations-09-offline-error.png',
+    );
+  });
+
+  testWidgets('11 reciter bottom sheet', (tester) async {
+    final reciters = [
+      ...pocReciters,
+      Reciter(
+        code: 'ibrahim-akhdar/r1',
+        nameAr: 'إبراهيم الأخضر',
+        nameEn: 'إبراهيم الأخضر',
+        riwayahAr: 'حَفْص عَن عَاصِم',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'abubakr-shatri/r1',
+        nameAr: 'شيخ أبو بكر الشاطري',
+        nameEn: 'شيخ أبو بكر الشاطري',
+        riwayahAr: 'حَفْص عَن عَاصِم',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'ahmad-ajmi/r1',
+        nameAr: 'أحمد بن علي العجمي',
+        nameEn: 'أحمد بن علي العجمي',
+        riwayahAr: 'حَفْص عَن عَاصِم',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'ahmad-naina/r1',
+        nameAr: 'أحمد نعينع',
+        nameEn: 'أحمد نعينع',
+        riwayahAr: 'حَفْص عَن عَاصِم',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'idrees-abkar/r1',
+        nameAr: 'إدريس أبكر',
+        nameEn: 'إدريس أبكر',
+        riwayahAr: 'حَفْص عَن عَاصِم',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'yassen-jazairi/r1',
+        nameAr: 'القارئ ياسين',
+        nameEn: 'القارئ ياسين',
+        riwayahAr: 'وَرْش عَن نَافِع',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'laayoun-kouchi/r1',
+        nameAr: 'العيون الكوشي',
+        nameEn: 'العيون الكوشي',
+        riwayahAr: 'وَرْش عَن نَافِع',
+        surahs: [for (var s = 1; s <= 114; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+      Reciter(
+        code: 'ibrahim-jibreen/r1',
+        nameAr: 'إبراهيم الجبرين',
+        nameEn: 'إبراهيم الجبرين',
+        riwayahAr: 'حَفْص عَن عَاصِم',
+        surahs: [for (var s = 1; s <= 107; s++) s],
+        audioBase: 'https://example.invalid/',
+      ),
+    ];
+    await shot(
+      tester,
+      RecitationsScreen(
+        initialReciters: reciters,
+        initialTracks: _tracks(),
+        openReciterSheetOnStart: true,
+      ),
+      'masjedy-recitations-11-reciter-sheet.png',
+    );
+  });
+
+  testWidgets('12 full surah list', (tester) async {
+    await shot(
+      tester,
+      RecitationsScreen(
+        initialReciters: pocReciters,
+        initialTracks: RecitationsRepository().tracksFor(pocReciters.first),
+      ),
+      'masjedy-recitations-12-full-list.png',
     );
   });
 
