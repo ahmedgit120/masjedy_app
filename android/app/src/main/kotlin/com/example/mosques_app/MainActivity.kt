@@ -8,12 +8,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import com.example.mosques_app.widgets.BasePrayerWidgetProvider
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     private val TIME_CHANNEL   = "com.example.mosques_app/time_format"
     private val SYSTEM_CHANNEL = "com.example.mosques_app/system"
     private val WIDGET_CHANNEL = "com.example.mosques_app/home_widget"
