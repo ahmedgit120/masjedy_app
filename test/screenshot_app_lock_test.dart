@@ -150,6 +150,22 @@ void main() {
     );
     expect(find.text('Instagram'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('com.instagram.android'), findsNothing);
+    expect(find.text('com.whatsapp'), findsNothing);
+
+    await shot(
+      tester,
+      screen(),
+      'masjedy-app-lock-05-bottom.png',
+      interact: (tester) async {
+        await tester.scrollUntilVisible(
+          find.textContaining('القفل احتكاك قوي'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+      },
+    );
+    expect(find.textContaining('القفل احتكاك قوي'), findsOneWidget);
 
     await shot(
       tester,

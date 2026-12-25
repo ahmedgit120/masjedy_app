@@ -558,13 +558,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet> {
                               color: AppColor.onSurface,
                             ),
                           ),
-                          subtitle: Text(
-                            app.packageName,
-                            style: AppStyle.regular14.copyWith(
-                              color: AppColor.onSurfaceVariant,
-                              fontSize: 11.sp,
-                            ),
-                          ),
                           onChanged: (value) => setState(() {
                             if (value == true) {
                               _selected.add(app.packageName);
