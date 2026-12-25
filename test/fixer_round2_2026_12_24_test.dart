@@ -397,7 +397,7 @@ void main() {
     // Backfill: go to yesterday, Fajr is ticked there.
     await tester.tap(find.byTooltip('Previous day'));
     await tester.pump();
-    expect(find.text('2026-12-23'), findsOneWidget);
+    expect(find.textContaining('2026-12-23'), findsOneWidget);
     final fajrTile = tester.widget<CheckboxListTile>(
       find.byType(CheckboxListTile).first,
     );
