@@ -233,6 +233,29 @@ class AladhanPrayerTimesModel {
     if (unwrapped.last - unwrapped.first >= 24 * 60) {
       throw const FormatException('Prayer times are not chronological');
     }
+    // Sane per-gap caps: span alone accepted e.g. Maghrib 18:00
+    // with Isha 03:59 the following night (a 9h59 gap, span still
+    // <24h) — a corrupt set that would schedule a wrong adhan.
+    // Caps are set from a latitude/date/method scan of the local
+    // calculation up to 78° (Longyearbyen): observed maxima were
+    // Fajr->Sunrise 6h54, Sunrise->Dhuhr 11h55, Dhuhr->Asr 6h21,
+    // Asr->Maghrib 6h53, Maghrib->Isha 6h37, each cap adds margin
+    // (and room for user minute adjustments in cached sets).
+    // Beyond ~78° a legitimate set may exceed a cap; rejecting it
+    // here is safe — API sets fall back to the local calculation
+    // and cached sets are simply recalculated, never shown wrong.
+    const maxGapMinutes = <int>[
+      7 * 60 + 30, // Fajr -> Sunrise
+      12 * 60 + 30, // Sunrise -> Dhuhr (polar morning)
+      7 * 60, // Dhuhr -> Asr
+      7 * 60 + 30, // Asr -> Maghrib
+      7 * 60, // Maghrib -> Isha
+    ];
+    for (var i = 0; i < maxGapMinutes.length; i++) {
+      if (unwrapped[i + 1] - unwrapped[i] > maxGapMinutes[i]) {
+        throw const FormatException('Prayer times are not chronological');
+      }
+    }
   }
 
   Map<String, dynamic> toJson() => {

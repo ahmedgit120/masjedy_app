@@ -78,7 +78,7 @@ class HomeRepository {
   }
 
   /// A manually picked city must match the cache this closely;
-  /// the general 25 km cache radius would otherwise swallow a
+  /// the general 5 km cache radius would otherwise swallow a
   /// deliberate move to a nearby city and keep showing the old one.
   static const double exactLocationCacheRadiusKm = 1;
 
@@ -200,6 +200,56 @@ class HomeRepository {
       if (diff > 720) diff = 1440 - diff;
       if (diff > maxApiDifferenceMinutes) return null;
     }
+    // Instant-order guard: Asr stays local while its neighbours
+    // come from the API, so at polar latitudes (Asr-Maghrib gap
+    // under the 10-minute bound) an API Maghrib a few minutes
+    // earlier can land BEFORE the local Asr, inverting the day
+    // and losing/misordering the adhan. Anchor every corrected
+    // time to its local counterpart's unwrapped instant (signed
+    // circular difference) and require the corrected sequence to
+    // stay non-decreasing in that frame; any inversion rejects
+    // the whole swap and local times stay.
+    List<int> unwrap(List<String> times) {
+      final out = <int>[mins(times.first)];
+      for (var i = 1; i < times.length; i++) {
+        var v = mins(times[i]);
+        if (v < out.last && out.last - v <= 1 && out.last < 24 * 60) {
+          v = out.last;
+        }
+        while (v < out.last) {
+          v += 24 * 60;
+        }
+        out.add(v);
+      }
+      return out;
+    }
+
+    final localTimes = [
+      local.fajr,
+      local.sunrise,
+      local.dhuhr,
+      local.asr,
+      local.maghrib,
+      local.isha,
+    ];
+    final correctedTimes = [
+      corrected.fajr,
+      corrected.sunrise,
+      corrected.dhuhr,
+      corrected.asr,
+      corrected.maghrib,
+      corrected.isha,
+    ];
+    final localUnwrapped = unwrap(localTimes);
+    var previous = -1 << 30;
+    for (var i = 0; i < localTimes.length; i++) {
+      var signed = mins(correctedTimes[i]) - mins(localTimes[i]);
+      if (signed > 720) signed -= 1440;
+      if (signed < -720) signed += 1440;
+      final instant = localUnwrapped[i] + signed;
+      if (instant < previous) return null;
+      previous = instant;
+    }
     return corrected;
   }
 
@@ -234,7 +284,7 @@ class HomeRepository {
 
     /// True for a manually picked city: cached times are reused only
     /// when they belong to (essentially) that exact place, not merely
-    /// somewhere within the general 25 km cache radius.
+    /// somewhere within the general 5 km cache radius.
     bool requireExactLocation = false,
 
     /// Explicit source of these coordinates: true only for a
@@ -375,7 +425,7 @@ class HomeRepository {
       final option = PrayerMethodMapper.resolve(countryCode, settings);
 
       // 1) Valid cache for today, checked against the current request.
-      // For a manually picked city the 25 km radius is too loose: a
+      // For a manually picked city the 5 km radius is too loose: a
       // nearby-but-different city must recalculate, not reuse.
       // Fallback resolution must not return the cached (non-fallback)
       // model either: that would silently un-flag fallback times and

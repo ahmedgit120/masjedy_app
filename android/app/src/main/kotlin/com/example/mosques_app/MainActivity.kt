@@ -1,6 +1,7 @@
 package com.example.mosques_app
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -43,6 +44,51 @@ class MainActivity : FlutterActivity() {
                         } else {
                             result.success(true)
                         }
+                    }
+                    "canUseFullScreenIntent" -> {
+                        // Android 14+ (API 34) restricts
+                        // USE_FULL_SCREEN_INTENT: only alarm/calling
+                        // apps are auto-granted, others need a manual
+                        // grant. Before 34 the declared permission is
+                        // granted at install.
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            val nm = getSystemService(Context.NOTIFICATION_SERVICE)
+                                as NotificationManager
+                            result.success(nm.canUseFullScreenIntent())
+                        } else {
+                            result.success(true)
+                        }
+                    }
+                    "openFullScreenIntentSettings" -> {
+                        // Deep link to the per-app full-screen-intent
+                        // grant page (API 34+); fall back to the app
+                        // details page if an OEM build lacks it.
+                        try {
+                            if (Build.VERSION.SDK_INT >= 34) {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.parse("package:$packageName")
+                                )
+                                startActivity(intent)
+                            } else {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:$packageName")
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            try {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:$packageName")
+                                    )
+                                )
+                            } catch (_: Exception) { /* ignore */ }
+                        }
+                        result.success(null)
                     }
                     "isIgnoringBatteryOptimizations" -> {
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager

@@ -43,6 +43,16 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
   Set<String> _favorites = {};
   bool? _showTransliteration;
   bool? _showTranslation;
+
+  /// Load-toggle race guards: favorite toggles made before the
+  /// stored set arrives are queued and merged onto it (a late
+  /// load must not overwrite them, nor their save clobber the
+  /// stored favorites); display toggles the user already touched
+  /// are not overwritten by the late preference load.
+  bool _favoritesLoaded = false;
+  final _pendingFavoriteToggles = <String>[];
+  bool _transliterationTouched = false;
+  bool _translationTouched = false;
   final _entryKeys = <String, GlobalKey>{};
 
   bool get _isAr => context.locale.languageCode == 'ar';
@@ -55,20 +65,33 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
     _favorites = {...?widget.initialFavorites};
     if (widget.initialFavorites == null) {
       AdhkarPreferences.loadFavorites().then((ids) {
-        if (mounted) setState(() => _favorites = ids);
+        if (!mounted) return;
+        final merged = {...ids};
+        for (final id in _pendingFavoriteToggles) {
+          if (!merged.remove(id)) merged.add(id);
+        }
+        final hadPending = _pendingFavoriteToggles.isNotEmpty;
+        _pendingFavoriteToggles.clear();
+        setState(() {
+          _favorites = merged;
+          _favoritesLoaded = true;
+        });
+        if (hadPending) AdhkarPreferences.saveFavorites(_favorites);
       });
+    } else {
+      _favoritesLoaded = true;
     }
     AdhkarPreferences.loadBool(AdhkarPreferences.kShowTransliterationKey).then((
       value,
     ) {
-      if (mounted && value != null) {
+      if (mounted && value != null && !_transliterationTouched) {
         setState(() => _showTransliteration = value);
       }
     });
     AdhkarPreferences.loadBool(AdhkarPreferences.kShowTranslationKey).then((
       value,
     ) {
-      if (mounted && value != null) {
+      if (mounted && value != null && !_translationTouched) {
         setState(() => _showTranslation = value);
       }
     });
@@ -91,6 +114,12 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
     setState(() {
       if (!_favorites.remove(entry.id)) _favorites.add(entry.id);
     });
+    if (!_favoritesLoaded) {
+      // Queue only: saving the partial set now would clobber
+      // stored favorites; merged + saved when the load lands.
+      _pendingFavoriteToggles.add(entry.id);
+      return;
+    }
     await AdhkarPreferences.saveFavorites(_favorites);
   }
 
@@ -164,6 +193,7 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
             label: 'adhkar_show_transliteration'.tr(),
             selected: _transliteration,
             onTap: () {
+              _transliterationTouched = true;
               setState(() => _showTransliteration = !_transliteration);
               AdhkarPreferences.saveBool(
                 AdhkarPreferences.kShowTransliterationKey,
@@ -175,6 +205,7 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
             label: 'adhkar_show_translation'.tr(),
             selected: _translation,
             onTap: () {
+              _translationTouched = true;
               setState(() => _showTranslation = !_translation);
               AdhkarPreferences.saveBool(
                 AdhkarPreferences.kShowTranslationKey,

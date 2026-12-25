@@ -24,14 +24,9 @@ void main() {
   final base = DateTime.utc(2026, 12, 24, 2, 30); // Fajr instant
 
   group('payload build/parse', () {
-    test('canonical order, max 3 days, language/timezone carried', () {
+    test('canonical order, max 30 days, language/timezone carried', () {
       final payload = HomeWidgetService.buildPayload(
-        [
-          day(base),
-          day(base.add(const Duration(days: 1))),
-          day(base.add(const Duration(days: 2))),
-          day(base.add(const Duration(days: 3))),
-        ],
+        [for (var i = 0; i < 35; i++) day(base.add(Duration(days: i)))],
         languageCode: 'ar',
         ianaTimezone: 'Africa/Cairo',
         updatedAt: base,
@@ -40,7 +35,7 @@ void main() {
       expect(payload['language'], 'ar');
       expect(payload['timezone'], 'Africa/Cairo');
       final days = payload['days'] as List;
-      expect(days, hasLength(3));
+      expect(days, hasLength(30));
       final names = [
         for (final p in (days.first as Map)['prayers'] as List)
           (p as Map)['name'],
@@ -48,6 +43,8 @@ void main() {
       expect(names, ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']);
       // Round-trips through the parser native code mirrors.
       expect(HomeWidgetService.parsePayload(jsonEncode(payload)), isNotNull);
+      // 30-day payload stays small enough for prefs/App Group.
+      expect(jsonEncode(payload).length, lessThan(16 * 1024));
     });
 
     test('incomplete/empty days never blank a working widget', () {
