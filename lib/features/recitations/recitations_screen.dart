@@ -271,13 +271,29 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SeasonalCard(
+                  highlighted: true,
                   child: InkWell(
                     onTap: _pickReciter,
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.record_voice_over,
-                          color: AppColor.primaryColor1,
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColor.primaryColor1.withValues(
+                              alpha: 0.14,
+                            ),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColor.primaryColor1.withValues(
+                                alpha: 0.45,
+                              ),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.record_voice_over,
+                            color: AppColor.primaryColor1,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -291,7 +307,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                               Text(
                                 '${_reciter.riwayah(_ar)} · ${_reciter.styleLabel(_ar)} · '
                                 '${_ar ? '${_reciter.surahs.length} سورة' : '${_reciter.surahs.length} surahs'}'
-                                '${_reciter.isComplete ? (_ar ? ' · مصحف كامل' : ' · complete') : ''}',
+                                '${_reciter.isComplete ? (_ar ? ' · كامل' : ' · complete') : ''}',
                                 style: AppStyle.regular14,
                               ),
                             ],
@@ -304,7 +320,23 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         else
-                          const Icon(Icons.expand_more),
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: AppColor.surfaceContainerHigh,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColor.outlineVariant.withValues(
+                                  alpha: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.expand_more,
+                              color: AppColor.primaryColor1,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -387,40 +419,172 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
   Widget _trackCard(RecitationTrack t) {
     final state = _downloads.states[t.id] ?? DownloadState.notDownloaded;
     final p = _downloads.progress[t.id];
+    final downloaded = state == DownloadState.downloaded;
+    final status = switch (state) {
+      DownloadState.downloaded =>
+        _ar ? 'دون إنترنت' : 'Offline',
+      DownloadState.downloading =>
+        '${_ar ? 'جارٍ التنزيل' : 'Downloading'} ${p == null ? '' : '${(p * 100).round()}%'}',
+      DownloadState.paused => _ar ? 'موقوف مؤقتًا' : 'Paused',
+      DownloadState.failed => _ar ? 'فشل التنزيل' : 'Download failed',
+      DownloadState.notDownloaded =>
+        _ar ? 'بث أو تنزيل' : 'Stream / download',
+    };
+    final statusIcon = switch (state) {
+      DownloadState.downloaded => Icons.offline_pin_outlined,
+      DownloadState.downloading => Icons.downloading_outlined,
+      DownloadState.paused => Icons.pause_circle_outline,
+      DownloadState.failed => Icons.error_outline,
+      DownloadState.notDownloaded => Icons.podcasts_outlined,
+    };
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SeasonalCard(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: [
+              AppColor.surfaceContainerHigh,
+              AppColor.surfaceContainerLow,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: downloaded
+                ? AppColor.primaryColor1.withValues(alpha: 0.55)
+                : AppColor.outlineVariant.withValues(alpha: 0.35),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.16),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Expanded(
+                // Surah number medallion.
+                Container(
+                  width: 46,
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColor.primaryColor1.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.5),
+                    ),
+                  ),
                   child: Text(
-                    '${t.surah}. ${_ar ? t.surahNameAr : t.surahNameEn}',
-                    style: AppStyle.semiBold16,
+                    '${t.surah}',
+                    style: AppStyle.semiBold16.copyWith(
+                      color: AppColor.primaryColor1,
+                    ),
                   ),
                 ),
-                if (t.durationMs > 0)
-                  Text(
-                    _fmt(Duration(milliseconds: t.durationMs)),
-                    style: AppStyle.regular14,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _ar ? t.surahNameAr : t.surahNameEn,
+                        style: AppStyle.semiBold16,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            statusIcon,
+                            size: 15,
+                            color: state == DownloadState.failed
+                                ? AppColor.errorColor
+                                : AppColor.primaryColor1,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              status,
+                              style: AppStyle.regular14.copyWith(
+                                color: state == DownloadState.failed
+                                    ? AppColor.errorColor
+                                    : AppColor.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (t.durationMs > 0) ...[
+                            Text(
+                              '  ·  ${_fmt(Duration(milliseconds: t.durationMs))}',
+                              style: AppStyle.regular14.copyWith(
+                                color: AppColor.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
+                ),
+                const SizedBox(width: 8),
+                if (state == DownloadState.downloading)
+                  _circleAction(
+                    icon: Icons.pause,
+                    tooltip: _ar ? 'إيقاف التنزيل' : 'Pause download',
+                    onPressed: () => _downloads.pause(t),
+                  )
+                else if (!downloaded)
+                  _circleAction(
+                    icon: Icons.download_outlined,
+                    tooltip: _ar ? 'تنزيل' : 'Download',
+                    onPressed: () => _download(t),
+                  ),
+                if (downloaded || state == DownloadState.paused)
+                  _circleAction(
+                    icon: Icons.delete_outline,
+                    tooltip: _ar ? 'حذف' : 'Delete',
+                    onPressed: () async {
+                      await _downloads.delete(t);
+                      await _refreshDownloads();
+                    },
+                  ),
+                const SizedBox(width: 8),
+                // Primary play button: filled gold disc.
+                Tooltip(
+                  message: _ar ? 'تشغيل' : 'Play',
+                  child: Material(
+                    color: AppColor.primaryColor1,
+                    shape: const CircleBorder(),
+                    elevation: 3,
+                    shadowColor: AppColor.primaryColor1.withValues(alpha: 0.5),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _play(t),
+                      child: SizedBox(
+                        width: 46,
+                        height: 46,
+                        child: Icon(
+                          Icons.play_arrow,
+                          color: AppColor.onPrimary,
+                          size: 26,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
-            Text(switch (state) {
-              DownloadState.downloaded =>
-                _ar ? 'منزلة · تعمل دون إنترنت' : 'Downloaded · offline',
-              DownloadState.downloading =>
-                '${_ar ? 'جارٍ التنزيل' : 'Downloading'} ${p == null ? '' : '${(p * 100).round()}%'}',
-              DownloadState.paused => _ar ? 'موقوف مؤقتًا' : 'Paused',
-              DownloadState.failed => _ar ? 'فشل التنزيل' : 'Download failed',
-              DownloadState.notDownloaded =>
-                _ar ? 'بث مباشر أو تنزيل' : 'Stream or download',
-            }, style: AppStyle.regular14),
             if (state == DownloadState.downloading)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.only(top: 12),
                 child: LinearProgressIndicator(
                   value: p?.clamp(0.0, 1.0),
                   minHeight: 6,
@@ -432,39 +596,34 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                   backgroundColor: AppColor.surfaceContainerHighest,
                 ),
               ),
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.play_arrow),
-                  color: AppColor.primaryColor1,
-                  tooltip: _ar ? 'تشغيل' : 'Play',
-                  onPressed: () => _play(t),
-                ),
-                if (state == DownloadState.downloading)
-                  IconButton(
-                    icon: const Icon(Icons.pause),
-                    tooltip: _ar ? 'إيقاف التنزيل' : 'Pause download',
-                    onPressed: () => _downloads.pause(t),
-                  )
-                else if (state != DownloadState.downloaded)
-                  IconButton(
-                    icon: const Icon(Icons.download_outlined),
-                    tooltip: _ar ? 'تنزيل' : 'Download',
-                    onPressed: () => _download(t),
-                  ),
-                if (state == DownloadState.downloaded ||
-                    state == DownloadState.paused)
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: _ar ? 'حذف' : 'Delete',
-                    onPressed: () async {
-                      await _downloads.delete(t);
-                      await _refreshDownloads();
-                    },
-                  ),
-              ],
-            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _circleAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColor.surfaceContainerHighest.withValues(alpha: 0.55),
+        shape: CircleBorder(
+          side: BorderSide(
+            color: AppColor.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 20, color: AppColor.onSurfaceVariant),
+          ),
         ),
       ),
     );
@@ -651,26 +810,62 @@ class _ReciterSheetState extends State<_ReciterSheet> {
           Expanded(
             child: ListView.builder(
               controller: scroll,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
               itemCount: _visible.length,
               itemBuilder: (_, i) {
                 final r = _visible[i];
                 final selected = r == widget.selected;
-                return ListTile(
-                  leading: Icon(
-                    Icons.record_voice_over,
-                    color: selected ? AppColor.primaryColor1 : null,
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColor.primaryColor1.withValues(alpha: 0.12)
+                          : AppColor.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: selected
+                            ? AppColor.primaryColor1.withValues(alpha: 0.6)
+                            : AppColor.outlineVariant.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      leading: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppColor.primaryColor1.withValues(
+                            alpha: selected ? 0.2 : 0.1,
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.record_voice_over,
+                          size: 20,
+                          color: selected
+                              ? AppColor.primaryColor1
+                              : AppColor.onSurfaceVariant,
+                        ),
+                      ),
+                      title: Text(r.name(ar), style: AppStyle.semiBold16),
+                      subtitle: Text(
+                        '${r.riwayah(ar)} · ${r.styleLabel(ar)} · '
+                        '${ar ? '${r.surahs.length} سورة' : '${r.surahs.length} surahs'}'
+                        '${r.isComplete ? (ar ? ' · كامل' : ' · complete') : ''}',
+                        style: AppStyle.regular14,
+                      ),
+                      trailing: selected
+                          ? Icon(
+                              Icons.check_circle,
+                              color: AppColor.primaryColor1,
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(context, r),
+                    ),
                   ),
-                  title: Text(r.name(ar), style: AppStyle.semiBold16),
-                  subtitle: Text(
-                    '${r.riwayah(ar)} · ${r.styleLabel(ar)} · '
-                    '${ar ? '${r.surahs.length} سورة' : '${r.surahs.length} surahs'}'
-                    '${r.isComplete ? (ar ? ' · مصحف كامل' : ' · complete') : ''}',
-                    style: AppStyle.regular14,
-                  ),
-                  trailing: selected
-                      ? Icon(Icons.check_circle, color: AppColor.primaryColor1)
-                      : null,
-                  onTap: () => Navigator.pop(context, r),
                 );
               },
             ),
