@@ -241,6 +241,8 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _QiblaRow(),
             _DividerLine(),
+            _TasbihRow(),
+            _DividerLine(),
             _SeasonalRow(),
             _DividerLine(),
             _WorshipRow(),
@@ -1001,6 +1003,24 @@ class _QiblaRow extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context, rootNavigator: true).pushNamed(Routes.qibla),
+    );
+  }
+}
+
+/// Digital tasbih entry.
+class _TasbihRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.radio_button_checked_outlined,
+      title: 'tasbih'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.tasbih),
     );
   }
 }

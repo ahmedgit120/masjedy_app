@@ -25,4 +25,5 @@ class Routes {
   static const String mushaf = '/mushafScreen';
   static const String recitations = '/recitationsScreen';
   static const String qibla = '/qiblaScreen';
+  static const String tasbih = '/tasbihScreen';
 }
