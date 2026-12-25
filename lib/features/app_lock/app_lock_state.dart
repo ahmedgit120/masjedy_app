@@ -6,6 +6,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// default; the user can change it.
 const List<int> kAppLockDurations = [5, 10, 15, 20, 30, 45, 60];
 
+/// Lock-screen designs the user can choose between. The ids are
+/// persisted and sent to both native engines, so never rename one.
+const List<String> kAppLockThemes = [
+  'classic',
+  'lines',
+  'horizon',
+  'dua',
+  'tasbih',
+  'today',
+  'mihrab',
+  'midnight',
+  'andalus',
+];
+
 /// Prayers a lock window can start at (sunrise is not a prayer).
 const List<String> kAppLockPrayers = [
   'fajr',
@@ -37,15 +51,23 @@ class AppLockWindow {
 
 /// Builds lock windows from prayer instants, keeping only the
 /// prayers the user included, sorted by start. Pure and testable.
+///
+/// Overlapping windows are capped at the next window's start
+/// (QA-C14): with a 60-minute duration Maghrib's window would
+/// otherwise run into Isha's, and both native engines break on
+/// overlap (iOS clears the shield at Maghrib's interval end while
+/// Isha is still active; Android has one alarm slot). Capping
+/// keeps per-prayer semantics: Maghrib locks until Isha, then
+/// Isha's own window locks for the full duration, and a
+/// prayed/emergency bypass for Maghrib does not silently carry
+/// into Isha.
 List<AppLockWindow> buildAppLockWindows({
   required Map<String, DateTime> prayerInstants,
   required Set<String> includedPrayers,
   required int durationMinutes,
 }) {
   final duration = Duration(
-    minutes: kAppLockDurations.contains(durationMinutes)
-        ? durationMinutes
-        : 15,
+    minutes: kAppLockDurations.contains(durationMinutes) ? durationMinutes : 15,
   );
   final windows = <AppLockWindow>[];
   for (final prayer in kAppLockPrayers) {
@@ -56,9 +78,49 @@ List<AppLockWindow> buildAppLockWindows({
       AppLockWindow(prayer: prayer, start: start, end: start.add(duration)),
     );
   }
-  windows.sort((a, b) => a.start.compareTo(b.start));
-  return windows;
+  return capAppLockWindows(windows);
 }
+
+/// Sorts [windows] by start and caps each window's end at the
+/// next window's start, dropping windows that become empty
+/// (same-minute prayers on polar days: the later prayer wins).
+/// Applied again after combining several days so a post-midnight
+/// Isha cannot overlap the next Fajr. Pure and testable.
+List<AppLockWindow> capAppLockWindows(List<AppLockWindow> windows) {
+  final sorted = [...windows]..sort((a, b) => a.start.compareTo(b.start));
+  final capped = <AppLockWindow>[];
+  for (var i = 0; i < sorted.length; i++) {
+    final window = sorted[i];
+    var end = window.end;
+    if (i + 1 < sorted.length && end.isAfter(sorted[i + 1].start)) {
+      end = sorted[i + 1].start;
+    }
+    if (!end.isAfter(window.start)) continue;
+    capped.add(
+      AppLockWindow(prayer: window.prayer, start: window.start, end: end),
+    );
+  }
+  return capped;
+}
+
+/// Why enabling/testing the lock would silently do nothing
+/// (QA-C17). The settings screen surfaces these instead of
+/// letting the user believe they are protected.
+enum AppLockConfigIssue { noAppsSelected, noPrayersIncluded, noPermission }
+
+/// Pure readiness check shared by the enable toggle and the
+/// test-lock button. [selectedCount] is the Android selection
+/// size or the iOS token count; [platformReady] is
+/// `AppLockStatus.ready`.
+List<AppLockConfigIssue> appLockConfigIssues({
+  required int selectedCount,
+  required Set<String> includedPrayers,
+  required bool platformReady,
+}) => [
+  if (selectedCount <= 0) AppLockConfigIssue.noAppsSelected,
+  if (includedPrayers.isEmpty) AppLockConfigIssue.noPrayersIncluded,
+  if (!platformReady) AppLockConfigIssue.noPermission,
+];
 
 /// Immutable app-lock settings, persisted on-device only.
 /// Delete-my-data clears SharedPreferences wholesale, so this goes
@@ -68,14 +130,9 @@ class AppLockSettings {
   const AppLockSettings({
     this.enabled = false,
     this.durationMinutes = 15,
-    this.includedPrayers = const {
-      'fajr',
-      'dhuhr',
-      'asr',
-      'maghrib',
-      'isha',
-    },
+    this.includedPrayers = const {'fajr', 'dhuhr', 'asr', 'maghrib', 'isha'},
     this.selectedPackages = const {},
+    this.theme = 'classic',
   });
 
   final bool enabled;
@@ -87,16 +144,21 @@ class AppLockSettings {
   /// what stays.
   final Set<String> selectedPackages;
 
+  /// One of [kAppLockThemes].
+  final String theme;
+
   AppLockSettings copyWith({
     bool? enabled,
     int? durationMinutes,
     Set<String>? includedPrayers,
     Set<String>? selectedPackages,
+    String? theme,
   }) => AppLockSettings(
     enabled: enabled ?? this.enabled,
     durationMinutes: durationMinutes ?? this.durationMinutes,
     includedPrayers: includedPrayers ?? this.includedPrayers,
     selectedPackages: selectedPackages ?? this.selectedPackages,
+    theme: theme ?? this.theme,
   );
 
   Map<String, Object?> toJson() => {
@@ -104,6 +166,7 @@ class AppLockSettings {
     'durationMinutes': durationMinutes,
     'includedPrayers': includedPrayers.toList(),
     'selectedPackages': selectedPackages.toList(),
+    'theme': theme,
   };
 
   static AppLockSettings fromJson(Map<String, dynamic> json) {
@@ -127,6 +190,9 @@ class AppLockSettings {
         'isha',
       }).intersection(kAppLockPrayers.toSet()),
       selectedPackages: stringSet(json['selectedPackages'], const {}),
+      theme: kAppLockThemes.contains(json['theme'])
+          ? json['theme'] as String
+          : 'classic',
     );
   }
 }
@@ -152,5 +218,72 @@ class AppLockStore {
   static Future<void> save(AppLockSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(prefsKey, jsonEncode(settings.toJson()));
+  }
+}
+
+/// "Remind me later" opens the chosen apps for this long, then
+/// the lock comes back and the same lock screen repeats
+/// (Ahmed, 2026-12-26: the flow was longer than it needs to be).
+const int kAppLockRemindLaterMinutes = 5;
+
+enum AppLockFlowAction { prayed, remindLater, emergency }
+
+/// The whole simplified lock flow in one decision — no extra
+/// "on time / late / success" steps:
+///
+/// - prayed: lock lifts for the rest of the window and Masjedy
+///   opens; the user then opens whichever app they want
+///   themselves (we never auto-open the locked app for them).
+/// - remindLater: apps open for [kAppLockRemindLaterMinutes]
+///   minutes, then the lock returns and the same screen repeats
+///   (each remind-later earns another 5 minutes).
+/// - emergency: lock lifts for the rest of the window, in place.
+class AppLockFlowDecision {
+  const AppLockFlowDecision({
+    required this.unlockUntil,
+    required this.opensMasjedy,
+    required this.relocksAt,
+  });
+
+  /// Chosen apps stay usable until this instant.
+  final DateTime unlockUntil;
+
+  /// True only for prayed: land in Masjedy, not back inside the
+  /// app that was locked.
+  final bool opensMasjedy;
+
+  /// When the lock screen comes back, or null when it does not
+  /// (prayed / emergency / remind-later past the window end).
+  final DateTime? relocksAt;
+}
+
+AppLockFlowDecision resolveAppLockFlow({
+  required AppLockFlowAction action,
+  required DateTime now,
+  required DateTime windowEnd,
+}) {
+  switch (action) {
+    case AppLockFlowAction.prayed:
+      return AppLockFlowDecision(
+        unlockUntil: windowEnd,
+        opensMasjedy: true,
+        relocksAt: null,
+      );
+    case AppLockFlowAction.emergency:
+      return AppLockFlowDecision(
+        unlockUntil: windowEnd,
+        opensMasjedy: false,
+        relocksAt: null,
+      );
+    case AppLockFlowAction.remindLater:
+      final until = now.add(
+        const Duration(minutes: kAppLockRemindLaterMinutes),
+      );
+      final capped = until.isBefore(windowEnd) ? until : windowEnd;
+      return AppLockFlowDecision(
+        unlockUntil: capped,
+        opensMasjedy: false,
+        relocksAt: capped.isBefore(windowEnd) ? capped : null,
+      );
   }
 }

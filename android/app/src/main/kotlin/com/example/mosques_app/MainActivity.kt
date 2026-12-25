@@ -174,7 +174,26 @@ class MainActivity : AudioServiceActivity() {
                         val windows =
                             call.argument<List<Map<String, Any>>>("windows")
                                 ?: emptyList()
-                        AppLockManager.sync(this, enabled, packages, windows)
+                        val theme =
+                            call.argument<String>("theme") ?: "classic"
+                        @Suppress("UNCHECKED_CAST")
+                        val prayerTimes =
+                            call.argument<Map<String, String>>("prayerTimes")
+                                ?: emptyMap()
+                        val includedPrayers =
+                            call.argument<List<String>>("includedPrayers")
+                                ?: emptyList()
+                        val durationMinutes =
+                            call.argument<Number>("durationMinutes")
+                                ?.toInt() ?: 15
+                        val windowsProvided =
+                            call.argument<Boolean>("windowsProvided") ?: true
+                        AppLockManager.sync(
+                            this, enabled, packages, windows,
+                            theme, prayerTimes,
+                            includedPrayers, durationMinutes,
+                            windowsProvided,
+                        )
                         result.success(null)
                     }
                     "startTestLock" -> {
@@ -187,6 +206,23 @@ class MainActivity : AudioServiceActivity() {
                         AppLockManager.stopLock(this)
                         result.success(null)
                     }
+                    "clearAll" -> {
+                        // Delete-my-data (QA-C2): wipe native lock
+                        // prefs, cancel both alarms, stop overlay.
+                        AppLockManager.clearAll(this)
+                        result.success(true)
+                    }
+                    // Simplified flow parity with iOS (the Android
+                    // overlay normally carries these buttons).
+                    "prayed", "emergencyOpen" -> {
+                        AppLockManager.bypass(this)
+                        result.success(null)
+                    }
+                    "remindLater" -> {
+                        AppLockManager.snooze(this)
+                        result.success(null)
+                    }
+                    "pendingLockScreen" -> result.success(null)
                     else -> result.notImplemented()
                 }
             }

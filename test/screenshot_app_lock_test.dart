@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mosques_app/features/app_lock/app_lock_screen.dart';
 import 'package:mosques_app/features/app_lock/app_lock_service.dart';
 import 'package:mosques_app/features/app_lock/app_lock_state.dart';
+import 'package:mosques_app/features/app_lock/app_lock_theme_preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screenshot_mosque_harness.dart';
@@ -92,12 +93,6 @@ void main() {
         ),
       ),
     );
-    for (var i = 0; i < 5; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 600)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-    }
     await tester.pumpAndSettle(
       const Duration(milliseconds: 100),
       EnginePhase.sendSemanticsUpdate,
@@ -132,7 +127,7 @@ void main() {
 
   testWidgets('app lock main, picker, ios, english', (tester) async {
     await shot(tester, screen(), 'masjedy-app-lock-01-main.png');
-    expect(find.text('قفل المشتتات وقت الصلاة'), findsOneWidget);
+    expect(find.text('قفل التطبيقات وقت الصلاة'), findsOneWidget);
     expect(find.text('15 دقيقة'), findsOneWidget);
 
     await shot(
@@ -183,10 +178,41 @@ void main() {
     await shot(
       tester,
       screen(),
+      'masjedy-app-lock-08-theme-picker.png',
+      interact: (tester) async {
+        await tester.scrollUntilVisible(
+          find.text('شكل شاشة القفل'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+      },
+    );
+    expect(find.text('شكل شاشة القفل'), findsOneWidget);
+    // Ahmed 2026-12-26: the red-box hint text is gone.
+    expect(find.textContaining('اختار الشكل اللي يعجبك'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('app-lock-theme-classic')),
+      findsOneWidget,
+    );
+
+    var index = 9;
+    for (final theme in kAppLockThemes) {
+      await shot(
+        tester,
+        AppLockThemePreview(theme: theme),
+        'masjedy-app-lock-${index.toString().padLeft(2, '0')}-theme-$theme.png',
+      );
+      index++;
+    }
+    expect(find.textContaining('العصر'), findsWidgets);
+
+    await shot(
+      tester,
+      screen(),
       'masjedy-app-lock-04-english.png',
       locale: const Locale('en'),
     );
-    expect(find.text('Lock distractions at prayer time'), findsOneWidget);
+    expect(find.text('Lock apps at prayer time'), findsOneWidget);
     expect(find.text('15 min'), findsOneWidget);
   });
 }

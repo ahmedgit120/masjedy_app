@@ -10,6 +10,8 @@ import 'core/routing/routes.dart';
 import 'core/theme/app_theme.dart';
 import 'features/more/viewmodels/theme_cubit.dart';
 import 'features/more/viewmodels/theme_state.dart';
+import 'features/app_lock/app_lock_flow_screen.dart';
+import 'features/app_lock/app_lock_service.dart';
 
 class MyApp extends StatelessWidget {
   final AppRouter appRouter;
@@ -58,6 +60,9 @@ class _AppContent extends StatelessWidget {
             splitScreenMode: true,
             builder: (context, child) {
               return MaterialApp(
+                navigatorKey: _AppLockGate.navigatorKey,
+                builder: (context, child) =>
+                    _AppLockGate(child: child ?? const SizedBox.shrink()),
                 debugShowCheckedModeBanner: false,
                 onGenerateRoute: appRouter.generateRoute,
                 initialRoute: initialRoute,
@@ -74,4 +79,91 @@ class _AppContent extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows the in-app lock screen when iOS's shield sent the user
+/// here ("Open Masjedy" on the shield flags a pending screen in
+/// the App Group). Checked on launch and on every resume, so
+/// both iOS 26.5+ (shield opens Masjedy directly) and older iOS
+/// (user opens Masjedy manually after the shield closes the
+/// locked app) land on the same simple screen. Android's
+/// overlay carries its own buttons and never flags this, so the
+/// check is a no-op there. Never blocks app startup: any
+/// failure just leaves the app as it was.
+class _AppLockGate extends StatefulWidget {
+  const _AppLockGate({required this.child});
+
+  final Widget child;
+  static final navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  State<_AppLockGate> createState() => _AppLockGateState();
+}
+
+class _AppLockGateState extends State<_AppLockGate>
+    with WidgetsBindingObserver {
+  bool _showing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    if (_showing) return;
+    final pending = await AppLockService().pendingLockScreen();
+    if (pending == null || !mounted) return;
+    final navigator = _AppLockGate.navigatorKey.currentState;
+    if (navigator == null) return;
+    final seconds = pending['remainingSeconds'];
+    final total = seconds is num ? seconds.toInt() : 0;
+    final remaining =
+        '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
+    // Real window instants + today's real prayer times from the
+    // App Group (QA-C10); absent on older native builds, in
+    // which case the screen shows the static remaining text and
+    // '--:--' rather than invented sample times.
+    DateTime? epoch(Object? value) => value is num && value > 0
+        ? DateTime.fromMillisecondsSinceEpoch((value * 1000).round())
+        : null;
+    final rawTimes = pending['prayerTimes'];
+    final prayerTimes = rawTimes is Map
+        ? rawTimes.map((k, v) => MapEntry(k.toString(), v.toString()))
+        : const <String, String>{};
+    _showing = true;
+    await navigator.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => AppLockFlowScreen(
+          theme: pending['theme'] is String
+              ? pending['theme'] as String
+              : 'classic',
+          prayer: pending['prayer'] is String
+              ? pending['prayer'] as String
+              : 'asr',
+          remaining: remaining,
+          prayerTimes: prayerTimes,
+          windowStart: epoch(pending['windowStartEpoch']),
+          windowEnd: epoch(pending['windowEndEpoch']),
+        ),
+      ),
+    );
+    _showing = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

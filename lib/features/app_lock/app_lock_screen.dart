@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_style.dart';
 import 'app_lock_service.dart';
+import 'app_lock_theme_preview.dart';
 import 'app_lock_state.dart';
 
 /// "Lock distracting apps at prayer time" settings.
@@ -64,8 +65,7 @@ class _AppLockScreenState extends State<AppLockScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Returning from system permission settings: re-check.
-    if (state == AppLifecycleState.resumed &&
-        widget.initialStatus == null) {
+    if (state == AppLifecycleState.resumed && widget.initialStatus == null) {
       _refreshStatus();
     }
   }
@@ -78,9 +78,59 @@ class _AppLockScreenState extends State<AppLockScreen>
   void _update(AppLockSettings settings) {
     setState(() => _settings = settings);
     (widget.onSave ?? AppLockStore.save)(settings);
-    // Native windows are re-synced from prayer times on next load;
-    // push the selection/duration now so a test lock is accurate.
-    _service.syncSchedule(settings: settings, windows: const []);
+    // Settings-only sync (windows: null): native rebuilds its
+    // stored windows from the new duration/included prayers and
+    // re-arms immediately — it must neither disarm silently
+    // (QA-C6, old iOS windows=[] bug) nor keep stale windows
+    // (old Android bug). Prayer-time sync replaces the set.
+    _service.syncSchedule(settings: settings, windows: null);
+  }
+
+  /// QA-C17: enabling or testing with nothing configured used to
+  /// be a silent no-op — the user believed they were protected.
+  /// Surface exactly what is missing.
+  List<AppLockConfigIssue> _configIssues(AppLockSettings settings) =>
+      appLockConfigIssues(
+        selectedCount: _status.isIos
+            ? _status.selectedCount
+            : settings.selectedPackages.length,
+        includedPrayers: settings.includedPrayers,
+        platformReady: _status.ready,
+      );
+
+  void _showIssues(List<AppLockConfigIssue> issues) {
+    final key = switch (issues.first) {
+      AppLockConfigIssue.noAppsSelected => 'app_lock_missing_apps',
+      AppLockConfigIssue.noPrayersIncluded => 'app_lock_missing_prayers',
+      AppLockConfigIssue.noPermission => 'app_lock_missing_permission',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(key.tr()), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  void _onEnableChanged(AppLockSettings settings, bool value) {
+    _update(settings.copyWith(enabled: value));
+    if (!value) return;
+    final issues = _configIssues(settings);
+    if (issues.isNotEmpty) _showIssues(issues);
+  }
+
+  Future<void> _onTestLock(AppLockSettings settings) async {
+    final issues = _configIssues(settings);
+    if (issues.isNotEmpty) {
+      _showIssues(issues);
+      return;
+    }
+    await _service.startTestLock(1);
+    await _refreshStatus();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('app_lock_test_started'.tr()),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _chooseAppsAndroid() async {
@@ -121,13 +171,16 @@ class _AppLockScreenState extends State<AppLockScreen>
     return Scaffold(
       backgroundColor: AppColor.surfaceDim,
       appBar: AppBar(
-        title: Text(
-          'app_lock'.tr(),
-          style: TextStyle(
-            color: AppColor.primaryColor1,
-            fontSize: 20.sp,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'IBMPlexSansArabic',
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'app_lock'.tr(),
+            style: TextStyle(
+              color: AppColor.primaryColor1,
+              fontSize: 20.sp,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'IBMPlexSansArabic',
+            ),
           ),
         ),
         centerTitle: true,
@@ -171,11 +224,13 @@ class _AppLockScreenState extends State<AppLockScreen>
                               ],
                             ),
                           ),
-                          Switch(
-                            value: settings.enabled,
-                            activeThumbColor: AppColor.primaryColor1,
-                            onChanged: (value) => _update(
-                              settings.copyWith(enabled: value),
+                          Semantics(
+                            label: 'app_lock_enable'.tr(),
+                            child: Switch(
+                              value: settings.enabled,
+                              activeThumbColor: AppColor.primaryColor1,
+                              onChanged: (value) =>
+                                  _onEnableChanged(settings, value),
                             ),
                           ),
                         ],
@@ -210,18 +265,95 @@ class _AppLockScreenState extends State<AppLockScreen>
                         for (final prayer in kAppLockPrayers)
                           _chip(
                             label: prayer.tr(),
-                            selected: settings.includedPrayers.contains(
-                              prayer,
-                            ),
+                            selected: settings.includedPrayers.contains(prayer),
                             onTap: () {
                               final next = {...settings.includedPrayers};
                               if (!next.remove(prayer)) next.add(prayer);
-                              _update(
-                                settings.copyWith(includedPrayers: next),
-                              );
+                              _update(settings.copyWith(includedPrayers: next));
                             },
                           ),
                       ],
+                    ),
+                    SizedBox(height: 20.h),
+                    _label('app_lock_theme'.tr()),
+                    SizedBox(height: 10.h),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: kAppLockThemes.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: MediaQuery.sizeOf(context).width > 700
+                            ? 3
+                            : 2,
+                        crossAxisSpacing: 12.w,
+                        mainAxisSpacing: 12.h,
+                        childAspectRatio: 0.58,
+                      ),
+                      itemBuilder: (context, index) {
+                        final theme = kAppLockThemes[index];
+                        final selected = settings.theme == theme;
+                        return Semantics(
+                          button: true,
+                          selected: selected,
+                          label: 'app_lock_theme_$theme'.tr(),
+                          child: InkWell(
+                            key: ValueKey('app-lock-theme-$theme'),
+                            onTap: () =>
+                                _update(settings.copyWith(theme: theme)),
+                            borderRadius: BorderRadius.circular(16.r),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16.r),
+                                border: Border.all(
+                                  color: selected
+                                      ? AppColor.primaryColor1
+                                      : AppColor.outlineVariant,
+                                  width: selected ? 2.5 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: AppLockThemePreview(
+                                      theme: theme,
+                                      compact: true,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 10.w,
+                                      vertical: 9.h,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'app_lock_theme_$theme'.tr(),
+                                            style: AppStyle.medium16.copyWith(
+                                              color: AppColor.onSurface,
+                                              fontSize: 14.sp,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          selected
+                                              ? Icons.check_circle
+                                              : Icons.circle_outlined,
+                                          color: selected
+                                              ? AppColor.primaryColor1
+                                              : AppColor.onSurfaceVariant,
+                                          size: 20.sp,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     SizedBox(height: 20.h),
                     _label('app_lock_apps'.tr()),
@@ -312,7 +444,7 @@ class _AppLockScreenState extends State<AppLockScreen>
                       ),
                     SizedBox(height: 24.h),
                     OutlinedButton.icon(
-                      onPressed: () => _service.startTestLock(1),
+                      onPressed: () => _onTestLock(settings),
                       icon: const Icon(Icons.play_circle_outline),
                       label: Text('app_lock_test'.tr()),
                       style: OutlinedButton.styleFrom(
@@ -324,6 +456,17 @@ class _AppLockScreenState extends State<AppLockScreen>
                         ),
                       ),
                     ),
+                    if (_status.lastError != null) ...[
+                      SizedBox(height: 16.h),
+                      Text(
+                        'app_lock_error_${_status.lastError}'.tr(),
+                        textAlign: TextAlign.center,
+                        style: AppStyle.regular14.copyWith(
+                          color: AppColor.errorColor,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
                     SizedBox(height: 16.h),
                     Text(
                       'app_lock_note'.tr(),
@@ -355,9 +498,7 @@ class _AppLockScreenState extends State<AppLockScreen>
     decoration: BoxDecoration(
       color: AppColor.surfaceContainer,
       borderRadius: BorderRadius.circular(16.r),
-      border: Border.all(
-        color: AppColor.primaryColor1.withValues(alpha: 0.25),
-      ),
+      border: Border.all(color: AppColor.primaryColor1.withValues(alpha: 0.25)),
     ),
     child: child,
   );
@@ -376,29 +517,32 @@ class _AppLockScreenState extends State<AppLockScreen>
     required String label,
     required bool selected,
     required VoidCallback onTap,
-  }) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(24.r),
-    child: Container(
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-      decoration: BoxDecoration(
-        color: selected
-            ? AppColor.primaryColor1
-            : AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(24.r),
-        border: Border.all(
-          color: AppColor.primaryColor1.withValues(
-            alpha: selected ? 1 : 0.35,
+  }) => Semantics(
+    button: true,
+    selected: selected,
+    label: label,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24.r),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+        decoration: BoxDecoration(
+          color: selected ? AppColor.primaryColor1 : AppColor.surfaceContainer,
+          borderRadius: BorderRadius.circular(24.r),
+          border: Border.all(
+            color: AppColor.primaryColor1.withValues(
+              alpha: selected ? 1 : 0.35,
+            ),
           ),
         ),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: selected ? AppColor.onPrimary : AppColor.onSurface,
-          fontSize: 14.sp,
-          fontWeight: FontWeight.w600,
-          fontFamily: 'IBMPlexSansArabic',
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColor.onPrimary : AppColor.onSurface,
+            fontSize: 14.sp,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'IBMPlexSansArabic',
+          ),
         ),
       ),
     ),
@@ -412,10 +556,15 @@ class _AppLockScreenState extends State<AppLockScreen>
   }) => _card(
     child: Row(
       children: [
-        Icon(
-          granted ? Icons.check_circle : Icons.error_outline,
-          color: granted ? AppColor.primaryColor1 : AppColor.errorColor,
-          size: 26.sp,
+        Semantics(
+          label: granted
+              ? 'app_lock_permission_granted'.tr()
+              : 'app_lock_permission_missing'.tr(),
+          child: Icon(
+            granted ? Icons.check_circle : Icons.error_outline,
+            color: granted ? AppColor.primaryColor1 : AppColor.errorColor,
+            size: 26.sp,
+          ),
         ),
         SizedBox(width: 12.w),
         Expanded(
@@ -424,9 +573,7 @@ class _AppLockScreenState extends State<AppLockScreen>
             children: [
               Text(
                 title,
-                style: AppStyle.medium16.copyWith(
-                  color: AppColor.onSurface,
-                ),
+                style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
               ),
               SizedBox(height: 3.h),
               Text(
@@ -440,10 +587,7 @@ class _AppLockScreenState extends State<AppLockScreen>
           ),
         ),
         if (!granted)
-          TextButton(
-            onPressed: onTap,
-            child: Text('app_lock_grant'.tr()),
-          ),
+          TextButton(onPressed: onTap, child: Text('app_lock_grant'.tr())),
       ],
     ),
   );

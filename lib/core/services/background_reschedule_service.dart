@@ -15,6 +15,7 @@ import 'app_logger.dart';
 import 'initialization_guard.dart';
 import 'notification_service.dart';
 import 'prayer_cache_service.dart';
+import '../../features/app_lock/app_lock_service.dart';
 import '../../features/home/model/home_model.dart';
 import '../../features/home/model/prayer_method_mapper.dart';
 import 'prayer_notification_config.dart';
@@ -534,6 +535,9 @@ class BackgroundRescheduleService {
         if (superseded() || !await modeUnchanged()) return false;
         await (cancelNotifications ??
             NotificationService.instance.cancelAllPrayerNotifications)();
+        // Same reasoning for the app lock: do not keep locking at
+        // the cached place's times after permission revocation.
+        await AppLockService.syncFromPrayerDays(const []);
         return false;
       }
 
@@ -718,6 +722,7 @@ class BackgroundRescheduleService {
           cancelNotifications: cancelNotifications,
           shouldCancel: () => !superseded(),
         );
+        await AppLockService.syncFromPrayerDays(const []);
         return false;
       }
 
@@ -737,6 +742,17 @@ class BackgroundRescheduleService {
       // after its own reload, before scheduling and before the
       // signature write): a task running during delete-my-data
       // must not reschedule or rewrite signatures after the wipe.
+      if (!await backgroundGateAllows(prefs)) return false;
+      if (superseded() || !await modeUnchanged()) return false;
+      // App-lock re-arm (QA-C8): maintenance rolls the lock
+      // horizon forward with the same computed days, so locking
+      // does not die the day after the app was last opened.
+      // Best-effort inside syncFromPrayerDays (never throws); on
+      // Android's background isolate the app_lock channel is not
+      // registered and this no-ops — the multi-day stored
+      // horizon from the last foreground sync is the guarantee
+      // there. Gate/mode re-checked after, before scheduling.
+      await AppLockService.syncFromPrayerDays(prayerDays);
       if (!await backgroundGateAllows(prefs)) return false;
       if (superseded() || !await modeUnchanged()) return false;
       if (scheduleNotifications != null) {

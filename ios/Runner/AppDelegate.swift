@@ -19,6 +19,13 @@ import workmanager_apple
     // after a user force-quit until the app is opened again.
     WorkmanagerPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
+      // QA-C8: background maintenance re-syncs the app lock from
+      // its Dart isolate, so the app_lock channel must exist
+      // there too — otherwise the sync silently no-ops and the
+      // lock horizon dies when the app stays closed.
+      if let registrar = registry.registrar(forPlugin: "MasjedyAppLock") {
+        AppDelegate.registerAppLockChannel(with: registrar)
+      }
     }
     WorkmanagerPlugin.registerPeriodicTask(
       withIdentifier: "prayerNotificationDailySync",
@@ -40,62 +47,7 @@ import workmanager_apple
     // timeline entries at each prayer instant cover rollover.
     // Prayer-time app locking (Screen Time): see AppLockManager.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MasjedyAppLock") {
-      let channel = FlutterMethodChannel(
-        name: "com.example.mosques_app/app_lock",
-        binaryMessenger: registrar.messenger()
-      )
-      channel.setMethodCallHandler { call, result in
-        switch call.method {
-        case "status":
-          result([
-            "platform": "ios",
-            "usageAccess": false,
-            "overlay": false,
-            "screenTimeAuthorized": AppLockManager.isAuthorized,
-            "selectedCount": AppLockManager.selectedCount,
-            "lockActive": AppLockManager.lockActive,
-          ])
-        case "requestScreenTimeAuthorization":
-          AppLockManager.requestAuthorization { granted in
-            result(granted)
-          }
-        case "presentAppPicker":
-          AppLockManager.presentPicker { count in
-            result(count)
-          }
-        case "syncSchedule":
-          let args = call.arguments as? [String: Any] ?? [:]
-          let enabled = args["enabled"] as? Bool ?? false
-          let rawWindows = args["windows"] as? [[String: Any]] ?? []
-          let windows: [(prayer: String, start: Date, end: Date)] =
-            rawWindows.compactMap { window in
-              guard let startMs = window["startMs"] as? NSNumber,
-                    let endMs = window["endMs"] as? NSNumber
-              else { return nil }
-              return (
-                prayer: window["prayer"] as? String ?? "",
-                start: Date(
-                  timeIntervalSince1970: startMs.doubleValue / 1000
-                ),
-                end: Date(
-                  timeIntervalSince1970: endMs.doubleValue / 1000
-                )
-              )
-            }
-          AppLockManager.syncSchedule(enabled: enabled, windows: windows)
-          result(nil)
-        case "startTestLock":
-          let args = call.arguments as? [String: Any] ?? [:]
-          let minutes = (args["minutes"] as? NSNumber)?.intValue ?? 1
-          AppLockManager.startTestLock(minutes: minutes)
-          result(nil)
-        case "stopLock":
-          AppLockManager.clearShield()
-          result(nil)
-        default:
-          result(FlutterMethodNotImplemented)
-        }
-      }
+      AppDelegate.registerAppLockChannel(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MasjedyHomeWidget") {
       let channel = FlutterMethodChannel(
@@ -123,6 +75,89 @@ import workmanager_apple
         default:
           result(FlutterMethodNotImplemented)
         }
+      }
+    }
+  }
+  /// Registers the app_lock MethodChannel on an engine (main or
+  /// Workmanager background). See AppLockManager for the engine.
+  static func registerAppLockChannel(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.example.mosques_app/app_lock",
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+    case "status":
+      result([
+        "platform": "ios",
+        "usageAccess": false,
+        "overlay": false,
+        "screenTimeAuthorized": AppLockManager.isAuthorized,
+        "selectedCount": AppLockManager.selectedCount,
+        "lockActive": AppLockManager.lockActive,
+        "lastError": AppLockManager.lastError as Any,
+      ])
+    case "requestScreenTimeAuthorization":
+      AppLockManager.requestAuthorization { granted in
+        result(granted)
+      }
+    case "presentAppPicker":
+      AppLockManager.presentPicker { count in
+        result(count)
+      }
+    case "syncSchedule":
+      let args = call.arguments as? [String: Any] ?? [:]
+      let enabled = args["enabled"] as? Bool ?? false
+      let rawWindows = args["windows"] as? [[String: Any]] ?? []
+      let windows: [(prayer: String, start: Date, end: Date)] =
+        rawWindows.compactMap { window in
+          guard let startMs = window["startMs"] as? NSNumber,
+                let endMs = window["endMs"] as? NSNumber
+          else { return nil }
+          return (
+            prayer: window["prayer"] as? String ?? "",
+            start: Date(
+              timeIntervalSince1970: startMs.doubleValue / 1000
+            ),
+            end: Date(
+              timeIntervalSince1970: endMs.doubleValue / 1000
+            )
+          )
+        }
+      AppLockManager.syncSchedule(
+        enabled: enabled,
+        windows: windows,
+        theme: args["theme"] as? String ?? "classic",
+        prayerTimes: args["prayerTimes"] as? [String: String] ?? [:],
+        includedPrayers: args["includedPrayers"] as? [String] ?? [],
+        durationMinutes:
+          (args["durationMinutes"] as? NSNumber)?.intValue ?? 15,
+        windowsProvided: args["windowsProvided"] as? Bool ?? true
+      )
+      result(nil)
+    case "startTestLock":
+      let args = call.arguments as? [String: Any] ?? [:]
+      let minutes = (args["minutes"] as? NSNumber)?.intValue ?? 1
+      AppLockManager.startTestLock(minutes: minutes)
+      result(nil)
+    case "stopLock":
+      AppLockManager.clearShield()
+      result(nil)
+    case "clearAll":
+      // Delete-my-data (QA-C2): schedules + shield + every
+      // App Group app-lock key including the selection.
+      AppLockManager.clearAll()
+      result(true)
+    case "pendingLockScreen":
+      result(AppLockManager.pendingLockScreen())
+    case "prayed", "emergencyOpen":
+      AppLockManager.liftForWindow()
+      result(nil)
+    case "remindLater":
+      AppLockManager.remindLater()
+      result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
       }
     }
   }

@@ -6,6 +6,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/app_lock/app_lock_service.dart';
 import '../../features/favorite/repo/favorite_repo.dart';
 import '../calendar/calendar_location_context.dart';
 import '../calendar/hijri_calendar.dart';
@@ -29,6 +30,12 @@ class DeleteMyDataResult {
   final bool imageCacheCleared;
   final bool preferencesCleared;
 
+  /// Native app-lock stores cleared (QA-C2): Android prefs +
+  /// alarms + overlay service; iOS App Group selection/shield/
+  /// schedules. False means apps may still lock after the wipe —
+  /// reported as a partial failure, never hidden.
+  final bool appLockCleared;
+
   const DeleteMyDataResult({
     required this.backgroundTasksCancelled,
     required this.notificationsCancelled,
@@ -36,6 +43,7 @@ class DeleteMyDataResult {
     required this.favoritesCleared,
     required this.imageCacheCleared,
     required this.preferencesCleared,
+    this.appLockCleared = true,
   });
 
   bool get isComplete =>
@@ -44,7 +52,8 @@ class DeleteMyDataResult {
       shareTempCleaned &&
       favoritesCleared &&
       imageCacheCleared &&
-      preferencesCleared;
+      preferencesCleared &&
+      appLockCleared;
 
   List<String> get failedSteps => [
     if (!backgroundTasksCancelled) 'backgroundTasks',
@@ -53,6 +62,7 @@ class DeleteMyDataResult {
     if (!favoritesCleared) 'favorites',
     if (!imageCacheCleared) 'imageCache',
     if (!preferencesCleared) 'preferences',
+    if (!appLockCleared) 'appLock',
   ];
 }
 
@@ -73,7 +83,8 @@ class DeleteMyDataResult {
 ///    confirmed cancellation (inside NotificationService); if
 ///    cancellation fails, the signature record is preserved across
 ///    the preferences wipe so a retry can still find those IDs.
-/// 4. Clear share-temp copies, Hive favorites (+ compact), mosque
+/// 4. Clear the native app-lock stores (QA-C2), share-temp copies,
+///    Hive favorites (+ compact), mosque
 ///    photo disk/memory caches, then all preferences.
 class DeleteMyDataService {
   DeleteMyDataService._();
@@ -94,6 +105,7 @@ class DeleteMyDataService {
     Future<bool> Function()? cancelBackgroundTasks,
     Future<void> Function()? clearImageCache,
     Future<void> Function()? clearWidgetPayload,
+    Future<bool> Function()? clearAppLock,
     // Injectable share-temp roots for tests; null = platform roots.
     Directory? shareTempRoot,
     Directory? shareCacheRoot,
@@ -105,6 +117,7 @@ class DeleteMyDataService {
       cancelBackgroundTasks: cancelBackgroundTasks,
       clearImageCache: clearImageCache,
       clearWidgetPayload: clearWidgetPayload,
+      clearAppLock: clearAppLock,
       shareTempRoot: shareTempRoot,
       shareCacheRoot: shareCacheRoot,
     );
@@ -120,6 +133,7 @@ class DeleteMyDataService {
     Future<bool> Function()? cancelBackgroundTasks,
     Future<void> Function()? clearImageCache,
     Future<void> Function()? clearWidgetPayload,
+    Future<bool> Function()? clearAppLock,
     Directory? shareTempRoot,
     Directory? shareCacheRoot,
   }) async {
@@ -159,6 +173,19 @@ class DeleteMyDataService {
       await (clearWidgetPayload ?? HomeWidgetService.clear)();
     } catch (_) {}
 
+    // Native app-lock clear (QA-C2): the Dart prefs wipe cannot
+    // reach the Android lock prefs/alarm or the iOS App Group
+    // selection/shield/schedules, so without this step the wipe
+    // left chosen apps still locking with the selection retained.
+    // Runs before the prefs wipe so a failure is reported while
+    // the settings that describe the lock still exist for retry.
+    var appLockOk = false;
+    try {
+      appLockOk = await (clearAppLock ?? AppLockService().clearAll)();
+    } catch (_) {
+      appLockOk = false;
+    }
+
     // In-memory caches (live cubit state is reset by the UI
     // coordinator, which owns those objects).
     SharedLocationService.instance.reset();
@@ -183,15 +210,21 @@ class DeleteMyDataService {
     }
 
     var favoritesOk = true;
-    try {
-      final box = Hive.isBoxOpen(FavoriteRepo.boxName)
-          ? Hive.box<Map>(FavoriteRepo.boxName)
-          : await Hive.openBox<Map>(FavoriteRepo.boxName);
-      await box.clear();
-      await box.compact();
-    } catch (_) {
-      favoritesOk = false;
-    }
+    // Zone guard like the image cache below: Hive's openBox can
+    // surface errors through zone callbacks that escape a plain
+    // try/catch (observed in tests with Hive uninitialized);
+    // they must mark this step failed, never crash the wipe.
+    await runZonedGuarded(() async {
+      try {
+        final box = Hive.isBoxOpen(FavoriteRepo.boxName)
+            ? Hive.box<Map>(FavoriteRepo.boxName)
+            : await Hive.openBox<Map>(FavoriteRepo.boxName);
+        await box.clear();
+        await box.compact();
+      } catch (_) {
+        favoritesOk = false;
+      }
+    }, (_, _) => favoritesOk = false);
 
     var imageOk = true;
     // Zone guard: DefaultCacheManager's constructor starts async
@@ -236,6 +269,7 @@ class DeleteMyDataService {
       favoritesCleared: favoritesOk,
       imageCacheCleared: imageOk,
       preferencesCleared: prefsOk,
+      appLockCleared: appLockOk,
     );
   }
 }

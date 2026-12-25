@@ -198,23 +198,30 @@ Future<void> setUpScreenshotHarness() async {
 }
 
 Widget wrapScreenshot(Widget child, {Locale locale = const Locale('ar')}) {
-  return EasyLocalization(
-    supportedLocales: const [Locale('en'), Locale('ar')],
-    path: 'assets/translations',
-    fallbackLocale: const Locale('ar'),
-    startLocale: locale,
-    child: Builder(
-      builder: (context) => ScreenUtilInit(
-        designSize: const Size(390, 911),
-        minTextAdapt: true,
-        splitScreenMode: true,
-        builder: (context, _) => MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.darkTheme,
-          locale: context.locale,
-          supportedLocales: context.supportedLocales,
-          localizationsDelegates: context.localizationDelegates,
-          home: child,
+  // UniqueKey forces a fresh EasyLocalization state per wrap:
+  // otherwise startLocale is ignored after the first test in a
+  // file and later tests render in the previous test's locale
+  // (or blank while translations reload).
+  return KeyedSubtree(
+    key: UniqueKey(),
+    child: EasyLocalization(
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('ar'),
+      startLocale: locale,
+      child: Builder(
+        builder: (context) => ScreenUtilInit(
+          designSize: const Size(390, 911),
+          minTextAdapt: true,
+          splitScreenMode: true,
+          builder: (context, _) => MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.darkTheme,
+            locale: context.locale,
+            supportedLocales: context.supportedLocales,
+            localizationsDelegates: context.localizationDelegates,
+            home: child,
+          ),
         ),
       ),
     ),

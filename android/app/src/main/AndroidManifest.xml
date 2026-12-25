@@ -119,13 +119,23 @@
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
             android:exported="false"/>
 
-        <!-- Prayer-time app locking: start/stop alarms + boot
-             re-arm. Protected system broadcasts only. -->
+        <!-- Prayer-time app locking: start/stop alarms + boot /
+             clock / timezone / app-update re-arm (QA-C8: the
+             receiver handled TIME_CHANGED/TIMEZONE_CHANGED in
+             code but the manifest filter only listed
+             BOOT_COMPLETED, so travel/clock changes never
+             re-armed the lock). All are protected system
+             broadcasts, exempt from the API 26+ implicit
+             broadcast restriction; exported=false only blocks
+             other apps from spoofing them. -->
         <receiver
             android:name="com.example.mosques_app.applock.AppLockReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
 
