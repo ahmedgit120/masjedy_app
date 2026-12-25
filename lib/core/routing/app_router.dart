@@ -16,6 +16,8 @@ import 'package:mosques_app/features/seasonal/views/ramadan_screen.dart';
 import 'package:mosques_app/features/seasonal/views/seasonal_screen.dart';
 import 'package:mosques_app/features/worship/views/worship_screen.dart';
 import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
+import 'package:mosques_app/features/recitations/recitations_screen.dart';
+import 'package:mosques_app/features/qibla/qibla_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/adhan_sound_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
@@ -72,6 +74,12 @@ class AppRouter {
       case Routes.mushaf:
         // Bundled verbatim Tanzil text; no arguments, no location.
         return _createRoute(const MushafScreen(), settings);
+      case Routes.recitations:
+        return _createRoute(const RecitationsScreen(), settings);
+      case Routes.qibla:
+        // No arguments: the screen resolves the saved/manual
+        // location or a fresh GPS fix itself.
+        return _createRoute(const QiblaScreen(), settings);
       case Routes.kahf:
         // Bundled verbatim Tanzil text; no arguments, no location.
         return _createRoute(const KahfScreen(), settings);

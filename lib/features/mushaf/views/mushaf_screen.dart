@@ -8,6 +8,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_style.dart';
 import '../../seasonal/views/seasonal_widgets.dart';
+import '../../../core/routing/routes.dart';
 import '../mushaf_repository.dart';
 import 'mushaf_reader_screen.dart';
 
@@ -95,6 +96,13 @@ class _MushafScreenState extends State<MushafScreen> {
           padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 32.h),
           children: [
             _headerCard(),
+            SizedBox(height: 12.h),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context, rootNavigator: true)
+                  .pushNamed(Routes.recitations),
+              icon: const Icon(Icons.headphones_outlined),
+              label: Text(_isAr ? 'التلاوات الصوتية' : 'Audio recitations'),
+            ),
             SizedBox(height: 12.h),
             _searchField(),
             SizedBox(height: 12.h),

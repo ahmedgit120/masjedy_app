@@ -159,15 +159,21 @@ class AdhanSoundSettings {
   /// notification). Never a silent-mode guarantee.
   final bool fajrFullScreen;
 
+  /// Minutes before each prayer the pre-alert fires.
+  /// 0 = pre-alert off. Default 15 preserves prior behaviour.
+  final int preAlertMinutesBefore;
+
   const AdhanSoundSettings({
     this.soundId,
     this.fajrAlarmEnabled = false,
     this.fajrAlarmMinutesBefore = 0,
     this.fajrAlarmSoundId = 'fajr_azan',
     this.fajrFullScreen = true,
+    this.preAlertMinutesBefore = 15,
   });
 
   static const kMinutesChoices = <int>[0, 5, 10, 15, 30];
+  static const kPreAlertChoices = <int>[0, 5, 10, 15, 20, 30, 45, 60];
   static const kMaxMinutesBefore = 60;
 
   AdhanSound? get selectedSound => adhanSoundById(soundId);
@@ -181,6 +187,7 @@ class AdhanSoundSettings {
     int? fajrAlarmMinutesBefore,
     String? fajrAlarmSoundId,
     bool? fajrFullScreen,
+    int? preAlertMinutesBefore,
   }) => AdhanSoundSettings(
     soundId: clearSound ? null : (soundId ?? this.soundId),
     fajrAlarmEnabled: fajrAlarmEnabled ?? this.fajrAlarmEnabled,
@@ -188,6 +195,8 @@ class AdhanSoundSettings {
         fajrAlarmMinutesBefore ?? this.fajrAlarmMinutesBefore,
     fajrAlarmSoundId: fajrAlarmSoundId ?? this.fajrAlarmSoundId,
     fajrFullScreen: fajrFullScreen ?? this.fajrFullScreen,
+    preAlertMinutesBefore: (preAlertMinutesBefore ?? this.preAlertMinutesBefore)
+        .clamp(0, kMaxMinutesBefore),
   );
 
   /// Signature fragment: any change recreates affected
@@ -210,6 +219,7 @@ class AdhanSoundSettings {
   static const _kAlarmMinutes = 'fajr_alarm_minutes_before';
   static const _kAlarmSound = 'fajr_alarm_sound_id';
   static const _kAlarmFullScreen = 'fajr_alarm_full_screen';
+  static const _kPreAlertMinutes = 'pre_alert_minutes_before';
 
   /// All preference keys owned here (delete-my-data wipes all
   /// preferences; listed for tests/documentation).
@@ -219,6 +229,7 @@ class AdhanSoundSettings {
     _kAlarmMinutes,
     _kAlarmSound,
     _kAlarmFullScreen,
+    _kPreAlertMinutes,
   ];
 
   /// Reads from already-loaded [prefs] (background-isolate safe;
@@ -235,6 +246,10 @@ class AdhanSoundSettings {
       fajrAlarmMinutesBefore: minutes.clamp(0, kMaxMinutesBefore),
       fajrAlarmSoundId: adhanSoundById(alarmSoundId)?.id ?? 'fajr_azan',
       fajrFullScreen: prefs.getBool(_kAlarmFullScreen) ?? true,
+      preAlertMinutesBefore: (prefs.getInt(_kPreAlertMinutes) ?? 15).clamp(
+        0,
+        kMaxMinutesBefore,
+      ),
     );
   }
 
@@ -265,5 +280,9 @@ class AdhanSoundSettings {
     );
     await prefs.setString(_kAlarmSound, fajrAlarmSound.id);
     await prefs.setBool(_kAlarmFullScreen, fajrFullScreen);
+    await prefs.setInt(
+      _kPreAlertMinutes,
+      preAlertMinutesBefore.clamp(0, kMaxMinutesBefore),
+    );
   }
 }

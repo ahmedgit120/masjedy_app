@@ -503,8 +503,13 @@ class NotificationService {
             ),
           );
         }
-        if (dayIndex < effective.preAlertDays &&
-            time.subtract(const Duration(minutes: 15)).isAfter(now)) {
+        if (soundSettings.preAlertMinutesBefore > 0 &&
+            dayIndex < effective.preAlertDays &&
+            time
+                .subtract(
+                  Duration(minutes: soundSettings.preAlertMinutesBefore),
+                )
+                .isAfter(now)) {
           preAlerts.add(
             PlannedNotification(
               id: notificationIdForEpochDay(
@@ -516,7 +521,9 @@ class NotificationService {
               dayIndex: dayIndex,
               epochDay: epochDay,
               isPreAlert: true,
-              time: time.subtract(const Duration(minutes: 15)),
+              time: time.subtract(
+                Duration(minutes: soundSettings.preAlertMinutesBefore),
+              ),
             ),
           );
         }
@@ -546,8 +553,8 @@ class NotificationService {
     }
     // Coincident suppression (double-sound fix): when the Fajr
     // alarm fires at the same minute as another notification —
-    // at Fajr itself (minutesBefore == 0) or at the 15-minute
-    // pre-alert (minutesBefore == 15) — the ordinary entry is
+    // at Fajr itself (minutesBefore == 0) or at the pre-alert
+    // (minutesBefore == preAlertMinutesBefore) — the ordinary entry is
     // dropped so two sounds never play over each other. The
     // alarm (alarm stream / full-screen) is the stronger entry
     // and always wins; the suppressed entry's ID simply leaves
@@ -598,10 +605,11 @@ class NotificationService {
   // v3: notification texts follow the user's app language.
   // v4 (Phase 8): selectable adhan sound, Fajr alarm entries,
   // iOS sound file names fixed (extension + bundled files).
+  // v6: user-chosen pre-alert minutes (title carries the value).
   // v5: signature carries only the EFFECTIVE sound (no churn when
   // an irrelevant toggle changes) + coincident Fajr-alarm
   // suppression; one recreation of the horizon, then stable.
-  static const int contentVersion = 5;
+  static const int contentVersion = 6;
 
   static String signatureFor(
     PlannedNotification entry, {
@@ -671,12 +679,13 @@ class NotificationService {
     required bool isPreAlert,
     required String timeLabel,
     required String languageCode,
+    int preAlertMinutesBefore = 15,
   }) {
     final arabicName = kArabicNames[prayerName] ?? prayerName;
     if (languageCode == 'ar') {
       if (isPreAlert) {
         return (
-          title: '🕌 $arabicName بعد 15 دقيقة',
+          title: '🕌 $arabicName بعد $preAlertMinutesBefore دقيقة',
           body: prayerName == 'Sunrise'
               ? 'استعد — الشروق في $timeLabel.'
               : 'استعد — تبدأ صلاة $arabicName في $timeLabel.',
@@ -693,7 +702,7 @@ class NotificationService {
     }
     if (isPreAlert) {
       return (
-        title: '🕌 $prayerName ($arabicName) in 15 minutes',
+        title: '🕌 $prayerName ($arabicName) in $preAlertMinutesBefore minutes',
         body: 'Get ready — $prayerName starts at $timeLabel.',
       );
     }
@@ -1166,7 +1175,9 @@ class NotificationService {
       if (!DataEpoch.isCurrent(epoch)) return; // deleted mid-schedule
       if (!diff.toSchedule.contains(entry.id)) continue;
       final prayerTime = entry.isPreAlert
-          ? entry.time.add(const Duration(minutes: 15))
+          ? entry.time.add(
+              Duration(minutes: soundSettings.preAlertMinutesBefore),
+            )
           : entry.isFajrAlarm
           ? entry.time.add(
               Duration(minutes: soundSettings.fajrAlarmMinutesBefore),
@@ -1183,6 +1194,7 @@ class NotificationService {
               isPreAlert: entry.isPreAlert,
               timeLabel: _fmt(prayerTime),
               languageCode: languageCode,
+              preAlertMinutesBefore: soundSettings.preAlertMinutesBefore,
             );
       try {
         final actualMode = await _zonedSchedule(

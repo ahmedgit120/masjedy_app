@@ -65,8 +65,9 @@ class MoreScreen extends StatelessWidget {
                   _PreferencesGroup(),
                   SizedBox(height: 24.h),
                   _HelpInfoGroup(),
-                  SizedBox(height: 16.h),
-                  SizedBox(height: 32.h),
+                  SizedBox(height: 24.h),
+                  const _DedicationCard(),
+                  SizedBox(height: 24.h),
                   _VersionFooter(),
                 ],
               ),
@@ -237,6 +238,8 @@ class _PreferencesGroup extends StatelessWidget {
             _AdhkarRow(),
             _DividerLine(),
             _MushafRow(),
+            _DividerLine(),
+            _QiblaRow(),
             _DividerLine(),
             _SeasonalRow(),
             _DividerLine(),
@@ -663,6 +666,47 @@ class _HelpInfoGroup extends StatelessWidget {
   }
 }
 
+/// Dedication requested by Ahmed (2026-12-25): placed at the
+/// bottom of the More page, below the help/info group and above
+/// the version footer, per his choice after trying About and
+/// the home screen.
+class _DedicationCard extends StatelessWidget {
+  const _DedicationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('dedication_card'),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 18.h),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.volunteer_activism_outlined,
+            color: AppColor.primaryColor1,
+            size: 26.sp,
+          ),
+          SizedBox(height: 8.h),
+          Text('dedication_title'.tr(), style: AppStyle.bold18),
+          SizedBox(height: 6.h),
+          Text(
+            'dedication_text'.tr(),
+            textAlign: TextAlign.center,
+            style: AppStyle.regular14.copyWith(height: 1.8),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _VersionFooter extends StatefulWidget {
   @override
   State<_VersionFooter> createState() => _VersionFooterState();
@@ -721,7 +765,7 @@ class _AdhanSoundRow extends StatelessWidget {
     final isAr = context.locale.languageCode == 'ar';
     return _SettingsRow(
       icon: Icons.alarm_outlined,
-      title: isAr ? 'صوت الأذان ومنبه الفجر' : 'Adhan sound & Fajr alarm',
+      title: isAr ? 'التنبيه وصوت الأذان' : 'Reminder & adhan sound',
       trailing: Icon(
         Icons.chevron_right,
         color: AppColor.outlineVariant,
@@ -939,6 +983,24 @@ class _MushafRow extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context, rootNavigator: true).pushNamed(Routes.mushaf),
+    );
+  }
+}
+
+/// Qibla compass entry.
+class _QiblaRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.explore_outlined,
+      title: 'qibla'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.qibla),
     );
   }
 }

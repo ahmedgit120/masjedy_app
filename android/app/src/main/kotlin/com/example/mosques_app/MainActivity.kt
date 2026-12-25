@@ -1,6 +1,7 @@
 package com.example.mosques_app
 
 import android.app.AlarmManager
+import android.hardware.GeomagneticField
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -8,12 +9,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import com.example.mosques_app.widgets.BasePrayerWidgetProvider
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     private val TIME_CHANNEL   = "com.example.mosques_app/time_format"
     private val SYSTEM_CHANNEL = "com.example.mosques_app/system"
     private val WIDGET_CHANNEL = "com.example.mosques_app/home_widget"
@@ -89,6 +90,23 @@ class MainActivity : FlutterActivity() {
                             } catch (_: Exception) { /* ignore */ }
                         }
                         result.success(null)
+                    }
+                    "magneticDeclination" -> {
+                        // Android compass headings are magnetic;
+                        // the Qibla bearing is from true north.
+                        // GeomagneticField (WMM) gives the local
+                        // declination to add, east positive.
+                        val lat = (call.argument<Number>("latitude"))?.toDouble()
+                        val lng = (call.argument<Number>("longitude"))?.toDouble()
+                        if (lat == null || lng == null) {
+                            result.error("bad_args", "latitude/longitude required", null)
+                        } else {
+                            val field = GeomagneticField(
+                                lat.toFloat(), lng.toFloat(), 0f,
+                                System.currentTimeMillis()
+                            )
+                            result.success(field.declination.toDouble())
+                        }
                     }
                     "isIgnoringBatteryOptimizations" -> {
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
