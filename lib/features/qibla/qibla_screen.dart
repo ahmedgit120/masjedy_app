@@ -409,28 +409,59 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       padding: EdgeInsets.fromLTRB(24.w, 8.h, 24.w, 32.h),
       child: Column(
         children: [
-          Text(
-            aligned
-                ? 'qibla_aligned'.tr()
-                : delta == null
-                ? 'qibla_turn_hint'.tr()
-                : delta > 0
-                ? 'qibla_turn_right'.tr(
-                    namedArgs: {'degrees': delta.abs().round().toString()},
-                  )
-                : 'qibla_turn_left'.tr(
-                    namedArgs: {'degrees': delta.abs().round().toString()},
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
+            decoration: BoxDecoration(
+              color: aligned
+                  ? AppColor.primaryColor1.withValues(alpha: 0.16)
+                  : AppColor.surfaceContainer,
+              borderRadius: BorderRadius.circular(999.r),
+              border: Border.all(
+                color: aligned
+                    ? AppColor.badgeGold
+                    : AppColor.outlineVariant.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  aligned ? Icons.check_circle : Icons.explore_outlined,
+                  color: AppColor.primaryColor1,
+                  size: 22.sp,
+                ),
+                SizedBox(width: 8.w),
+                Flexible(
+                  child: Text(
+                    aligned
+                        ? 'qibla_aligned'.tr()
+                        : delta == null
+                        ? 'qibla_turn_hint'.tr()
+                        : delta > 0
+                        ? 'qibla_turn_right'.tr(
+                            namedArgs: {
+                              'degrees': delta.abs().round().toString(),
+                            },
+                          )
+                        : 'qibla_turn_left'.tr(
+                            namedArgs: {
+                              'degrees': delta.abs().round().toString(),
+                            },
+                          ),
+                    textAlign: TextAlign.center,
+                    style: AppStyle.bold20.copyWith(
+                      color: aligned ? AppColor.badgeGold : AppColor.onSurface,
+                    ),
                   ),
-            textAlign: TextAlign.center,
-            style: AppStyle.bold20.copyWith(
-              color: aligned ? AppColor.badgeGold : AppColor.onSurface,
+                ),
+              ],
             ),
           ),
           SizedBox(height: 20.h),
           Center(
             child: SizedBox(
-              width: 300.w,
-              height: 300.w,
+              width: 318.w,
+              height: 318.w,
               child: CustomPaint(
                 painter: _QiblaDialPainter(
                   heading: heading ?? 0,
@@ -542,9 +573,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     return Container(
       decoration: BoxDecoration(
         color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(12.r),
+        borderRadius: BorderRadius.circular(20.r),
         border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+          color: AppColor.primaryColor1.withValues(alpha: 0.28),
         ),
       ),
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 6.h),
@@ -557,7 +588,15 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       padding: EdgeInsets.symmetric(vertical: 10.h),
       child: Row(
         children: [
-          Icon(icon, color: AppColor.primaryColor1, size: 20.sp),
+          Container(
+            width: 36.w,
+            height: 36.w,
+            decoration: BoxDecoration(
+              color: AppColor.primaryColor1.withValues(alpha: 0.13),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: AppColor.primaryColor1, size: 19.sp),
+          ),
           SizedBox(width: 12.w),
           Expanded(child: Text(label, style: AppStyle.regular14)),
           Text(
@@ -596,20 +635,51 @@ class _QiblaDialPainter extends CustomPainter {
     final gold = AppColor.primaryColor1;
     final ringColor = aligned ? AppColor.badgeGold : AppColor.outlineVariant;
 
+    // Soft gold halo, stronger once aligned.
+    canvas.drawCircle(
+      center,
+      radius - 1,
+      Paint()
+        ..color = gold.withValues(alpha: aligned ? 0.30 : 0.10)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+    );
+    final faceRect = Rect.fromCircle(center: center, radius: radius - 2);
     canvas.drawCircle(
       center,
       radius - 2,
       Paint()
-        ..color = AppColor.surfaceContainer
-        ..style = PaintingStyle.fill,
+        ..shader = RadialGradient(
+          colors: [
+            AppColor.surfaceContainerHigh,
+            AppColor.surfaceContainer,
+            AppColor.surfaceContainerLow,
+          ],
+          stops: const [0, 0.62, 1],
+        ).createShader(faceRect),
     );
     canvas.drawCircle(
       center,
       radius - 2,
       Paint()
-        ..color = ringColor.withValues(alpha: aligned ? 1 : 0.6)
+        ..color = ringColor.withValues(alpha: aligned ? 1 : 0.75)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = aligned ? 3.5 : 1.5,
+        ..strokeWidth = aligned ? 3.5 : 2,
+    );
+    canvas.drawCircle(
+      center,
+      radius - 14,
+      Paint()
+        ..color = gold.withValues(alpha: 0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    canvas.drawCircle(
+      center,
+      radius * 0.52,
+      Paint()
+        ..color = AppColor.onSurfaceVariant.withValues(alpha: 0.10)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
     );
 
     canvas.save();
@@ -618,13 +688,20 @@ class _QiblaDialPainter extends CustomPainter {
 
     // Ticks every 15°, longer at cardinals.
     final tickPaint = Paint()
-      ..color = AppColor.onSurfaceVariant.withValues(alpha: 0.55)
-      ..strokeWidth = 1.5;
-    for (var deg = 0; deg < 360; deg += 15) {
+      ..color = AppColor.onSurfaceVariant.withValues(alpha: 0.45)
+      ..strokeWidth = 1.2;
+    for (var deg = 0; deg < 360; deg += 5) {
       final major = deg % 90 == 0;
+      final medium = deg % 15 == 0;
       final a = deg * math.pi / 180;
       final outer = radius - 10;
-      final inner = outer - (major ? 16 : 9);
+      final inner =
+          outer -
+          (major
+              ? 17
+              : medium
+              ? 11
+              : 6);
       canvas.drawLine(
         Offset(math.sin(a) * inner, -math.cos(a) * inner),
         Offset(math.sin(a) * outer, -math.cos(a) * outer),
@@ -658,31 +735,124 @@ class _QiblaDialPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Qibla marker: gold needle + Kaaba square at the bearing.
+    const intercardinals = ['NE', 'SE', 'SW', 'NW'];
+    for (var i = 0; i < 4; i++) {
+      final a = (45 + i * 90) * math.pi / 180;
+      final pos = Offset(
+        math.sin(a) * (radius - 42),
+        -math.cos(a) * (radius - 42),
+      );
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(heading * math.pi / 180);
+      _drawText(
+        canvas,
+        intercardinals[i],
+        Offset.zero,
+        TextStyle(
+          color: AppColor.onSurfaceVariant.withValues(alpha: 0.65),
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          fontFamily: 'IBMPlexSansArabic',
+        ),
+      );
+      canvas.restore();
+    }
+
+    // Qibla marker: gold needle + Kaaba at the bearing.
     final b = bearing * math.pi / 180;
     final dir = Offset(math.sin(b), -math.cos(b));
+    final perp = Offset(dir.dy, -dir.dx);
+    // Tapered needle with a soft shadow so it lifts off the dial.
+    final needle = Path()
+      ..moveTo((dir * 14 + perp * 5).dx, (dir * 14 + perp * 5).dy)
+      ..lineTo((dir * (radius - 66)).dx, (dir * (radius - 66)).dy)
+      ..lineTo((dir * 14 - perp * 5).dx, (dir * 14 - perp * 5).dy)
+      ..close();
+    canvas.drawPath(
+      needle.shift(const Offset(0, 2)),
+      Paint()..color = Colors.black.withValues(alpha: 0.35),
+    );
+    canvas.drawPath(needle, Paint()..color = gold);
+    // Short tail opposite the Qibla for balance.
     canvas.drawLine(
-      dir * 18,
-      dir * (radius - 58),
+      -dir * 12,
+      -dir * 34,
       Paint()
-        ..color = gold
-        ..strokeWidth = 4
+        ..color = AppColor.onSurfaceVariant.withValues(alpha: 0.7)
+        ..strokeWidth = 3
         ..strokeCap = StrokeCap.round,
     );
-    final kaabaCenter = dir * (radius - 42);
+
+    // Kaaba: deliberately large and detailed so it reads at a
+    // glance — black kiswa, gold hizam band with pattern, gold
+    // door, gold outline and a halo when aligned. Kept upright
+    // relative to the dial bearing.
+    final kaabaCenter = dir * (radius - 44);
+    if (aligned) {
+      canvas.drawCircle(
+        kaabaCenter,
+        30,
+        Paint()
+          ..color = AppColor.badgeGold.withValues(alpha: 0.35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+      );
+    }
     canvas.save();
     canvas.translate(kaabaCenter.dx, kaabaCenter.dy);
     canvas.rotate(b);
-    final kaabaRect = Rect.fromCenter(
-      center: Offset.zero,
-      width: 22,
-      height: 22,
+    const kw = 34.0;
+    const kh = 34.0;
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset.zero, width: kw, height: kh),
+      const Radius.circular(4),
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(kaabaRect, const Radius.circular(3)),
-      Paint()..color = const Color(0xFF111111),
+      body.shift(const Offset(0, 2)),
+      Paint()..color = Colors.black.withValues(alpha: 0.45),
     );
-    canvas.drawRect(Rect.fromLTWH(-11, -7, 22, 5), Paint()..color = gold);
+    canvas.drawRRect(body, Paint()..color = const Color(0xFF0A0A0A));
+    // Gold hizam band across the upper third.
+    canvas.save();
+    canvas.clipRRect(body);
+    canvas.drawRect(
+      const Rect.fromLTWH(-kw / 2, -kh / 2 + 6, kw, 8),
+      Paint()..color = gold,
+    );
+    // Band pattern: small dark diamonds.
+    final pattern = Paint()..color = const Color(0xFF0A0A0A);
+    for (var x = -12.0; x <= 12; x += 8) {
+      final diamond = Path()
+        ..moveTo(x, -kh / 2 + 7.5)
+        ..lineTo(x + 2.2, -kh / 2 + 10)
+        ..lineTo(x, -kh / 2 + 12.5)
+        ..lineTo(x - 2.2, -kh / 2 + 10)
+        ..close();
+      canvas.drawPath(diamond, pattern);
+    }
+    // Gold door, lower right as on the real Kaaba face.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(4, 2, 9, 15),
+        const Radius.circular(1.5),
+      ),
+      Paint()..color = gold,
+    );
+    canvas.drawLine(
+      const Offset(8.5, 2),
+      const Offset(8.5, 17),
+      Paint()
+        ..color = const Color(0xFF0A0A0A)
+        ..strokeWidth = 1,
+    );
+    canvas.restore();
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..color = gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
     canvas.restore();
 
     canvas.restore();
@@ -690,8 +860,8 @@ class _QiblaDialPainter extends CustomPainter {
     // Fixed top marker: where the phone points.
     final marker = Path()
       ..moveTo(center.dx, 0)
-      ..lineTo(center.dx - 10, 18)
-      ..lineTo(center.dx + 10, 18)
+      ..lineTo(center.dx - 12, 21)
+      ..lineTo(center.dx + 12, 21)
       ..close();
     canvas.drawPath(
       marker,
@@ -699,8 +869,8 @@ class _QiblaDialPainter extends CustomPainter {
     );
 
     // Center hub.
-    canvas.drawCircle(center, 7, Paint()..color = gold);
-    canvas.drawCircle(center, 3, Paint()..color = AppColor.surfaceContainer);
+    canvas.drawCircle(center, 10, Paint()..color = gold);
+    canvas.drawCircle(center, 4.5, Paint()..color = AppColor.surfaceContainer);
 
     if (!hasHeading) {
       _drawText(
