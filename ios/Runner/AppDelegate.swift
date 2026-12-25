@@ -38,6 +38,65 @@ import workmanager_apple
     // background isolate this channel is absent, so a maintenance
     // reschedule updates the widget on next foreground publish;
     // timeline entries at each prayer instant cover rollover.
+    // Prayer-time app locking (Screen Time): see AppLockManager.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MasjedyAppLock") {
+      let channel = FlutterMethodChannel(
+        name: "com.example.mosques_app/app_lock",
+        binaryMessenger: registrar.messenger()
+      )
+      channel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "status":
+          result([
+            "platform": "ios",
+            "usageAccess": false,
+            "overlay": false,
+            "screenTimeAuthorized": AppLockManager.isAuthorized,
+            "selectedCount": AppLockManager.selectedCount,
+            "lockActive": AppLockManager.lockActive,
+          ])
+        case "requestScreenTimeAuthorization":
+          AppLockManager.requestAuthorization { granted in
+            result(granted)
+          }
+        case "presentAppPicker":
+          AppLockManager.presentPicker { count in
+            result(count)
+          }
+        case "syncSchedule":
+          let args = call.arguments as? [String: Any] ?? [:]
+          let enabled = args["enabled"] as? Bool ?? false
+          let rawWindows = args["windows"] as? [[String: Any]] ?? []
+          let windows: [(prayer: String, start: Date, end: Date)] =
+            rawWindows.compactMap { window in
+              guard let startMs = window["startMs"] as? NSNumber,
+                    let endMs = window["endMs"] as? NSNumber
+              else { return nil }
+              return (
+                prayer: window["prayer"] as? String ?? "",
+                start: Date(
+                  timeIntervalSince1970: startMs.doubleValue / 1000
+                ),
+                end: Date(
+                  timeIntervalSince1970: endMs.doubleValue / 1000
+                )
+              )
+            }
+          AppLockManager.syncSchedule(enabled: enabled, windows: windows)
+          result(nil)
+        case "startTestLock":
+          let args = call.arguments as? [String: Any] ?? [:]
+          let minutes = (args["minutes"] as? NSNumber)?.intValue ?? 1
+          AppLockManager.startTestLock(minutes: minutes)
+          result(nil)
+        case "stopLock":
+          AppLockManager.clearShield()
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MasjedyHomeWidget") {
       let channel = FlutterMethodChannel(
         name: "com.example.mosques_app/home_widget",

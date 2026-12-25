@@ -243,6 +243,8 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _TasbihRow(),
             _DividerLine(),
+            _AppLockRow(),
+            _DividerLine(),
             _SeasonalRow(),
             _DividerLine(),
             _WorshipRow(),
@@ -1021,6 +1023,26 @@ class _TasbihRow extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context, rootNavigator: true).pushNamed(Routes.tasbih),
+    );
+  }
+}
+
+/// Prayer-time app locking entry.
+class _AppLockRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.lock_clock_outlined,
+      title: 'app_lock'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamed(Routes.appLock),
     );
   }
 }

@@ -12,12 +12,14 @@ import android.provider.Settings
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import com.example.mosques_app.widgets.BasePrayerWidgetProvider
+import com.example.mosques_app.applock.AppLockManager
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private val TIME_CHANNEL   = "com.example.mosques_app/time_format"
     private val SYSTEM_CHANNEL = "com.example.mosques_app/system"
     private val WIDGET_CHANNEL = "com.example.mosques_app/home_widget"
+    private val APP_LOCK_CHANNEL = "com.example.mosques_app/app_lock"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -127,6 +129,63 @@ class MainActivity : AudioServiceActivity() {
                             } catch (_: Exception) { /* ignore */ }
                             result.success(null)
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Prayer-time app locking engine (see applock/AppLock.kt).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_LOCK_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(mapOf(
+                        "platform" to "android",
+                        "usageAccess" to AppLockManager.hasUsageAccess(this),
+                        "overlay" to AppLockManager.canOverlay(this),
+                        "screenTimeAuthorized" to false,
+                        "selectedCount" to
+                            AppLockManager.selectedPackages(this).size,
+                        "lockActive" to AppLockManager.isLockActive(this),
+                    ))
+                    "listApps" -> result.success(AppLockManager.listApps(this))
+                    "openUsageAccessSettings" -> {
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                            )
+                        } catch (_: Exception) { /* ignore */ }
+                        result.success(null)
+                    }
+                    "openOverlaySettings" -> {
+                        try {
+                            startActivity(Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            ))
+                        } catch (_: Exception) { /* ignore */ }
+                        result.success(null)
+                    }
+                    "syncSchedule" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val packages =
+                            call.argument<List<String>>("selectedPackages")
+                                ?: emptyList()
+                        @Suppress("UNCHECKED_CAST")
+                        val windows =
+                            call.argument<List<Map<String, Any>>>("windows")
+                                ?: emptyList()
+                        AppLockManager.sync(this, enabled, packages, windows)
+                        result.success(null)
+                    }
+                    "startTestLock" -> {
+                        val minutes = call.argument<Number>("minutes")
+                            ?.toInt() ?: 1
+                        AppLockManager.startTestLock(this, minutes)
+                        result.success(null)
+                    }
+                    "stopLock" -> {
+                        AppLockManager.stopLock(this)
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }

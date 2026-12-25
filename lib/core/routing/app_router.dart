@@ -19,6 +19,7 @@ import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
 import 'package:mosques_app/features/recitations/recitations_screen.dart';
 import 'package:mosques_app/features/qibla/qibla_screen.dart';
 import 'package:mosques_app/features/tasbih/tasbih_screen.dart';
+import 'package:mosques_app/features/app_lock/app_lock_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/adhan_sound_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
@@ -83,6 +84,8 @@ class AppRouter {
         return _createRoute(const QiblaScreen(), settings);
       case Routes.tasbih:
         return _createRoute(const TasbihScreen(), settings);
+      case Routes.appLock:
+        return _createRoute(const AppLockScreen(), settings);
       case Routes.kahf:
         // Bundled verbatim Tanzil text; no arguments, no location.
         return _createRoute(const KahfScreen(), settings);
