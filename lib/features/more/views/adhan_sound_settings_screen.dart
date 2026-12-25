@@ -206,7 +206,7 @@ class _AdhanSoundSettingsScreenState extends State<AdhanSoundSettingsScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_t('صوت الأذان ومنبه الفجر', 'Adhan sound & Fajr alarm')),
+        title: Text(_t('التنبيه وصوت الأذان', 'Reminder & adhan sound')),
       ),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
@@ -215,6 +215,38 @@ class _AdhanSoundSettingsScreenState extends State<AdhanSoundSettingsScreen>
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  Text(
+                    _t('التنبيه قبل الصلاة', 'Reminder before prayer'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _t(
+                      'اختر قبل الصلاة بكم دقيقة يصلك التنبيه، أو أوقفه.',
+                      'Choose how many minutes before each prayer you are reminded, or turn it off.',
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in AdhanSoundSettings.kPreAlertChoices)
+                        ChoiceChip(
+                          label: Text(
+                            m == 0
+                                ? _t('إيقاف', 'Off')
+                                : _t('$m دقيقة', '$m min'),
+                          ),
+                          selected: _settings.preAlertMinutesBefore == m,
+                          onSelected: (_) => _update(
+                            _settings.copyWith(preAlertMinutesBefore: m),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 40),
                   Text(
                     _t(
                       'صوت الأذان عند دخول الوقت',

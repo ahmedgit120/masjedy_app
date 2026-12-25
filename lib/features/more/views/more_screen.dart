@@ -65,8 +65,9 @@ class MoreScreen extends StatelessWidget {
                   _PreferencesGroup(),
                   SizedBox(height: 24.h),
                   _HelpInfoGroup(),
+                  SizedBox(height: 24.h),
+                  const _Dedication(),
                   SizedBox(height: 16.h),
-                  SizedBox(height: 32.h),
                   _VersionFooter(),
                 ],
               ),
@@ -665,6 +666,29 @@ class _HelpInfoGroup extends StatelessWidget {
   }
 }
 
+/// Dedication approved by Ahmed (2026-12-25), bottom of More.
+class _Dedication extends StatelessWidget {
+  const _Dedication();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 8.w),
+      child: Text(
+        'من أحمد علاء إلى أمه المغفور لها بإذن الله فاطمة أنور خليل، '
+        'رحمها الله وغفر لها وجعل هذا العمل صدقة جارية في ميزان حسناتها.',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: AppColor.onSurfaceVariant.withValues(alpha: 0.75),
+          fontSize: 12.sp,
+          height: 1.7,
+          fontFamily: 'IBMPlexSansArabic',
+        ),
+      ),
+    );
+  }
+}
+
 class _VersionFooter extends StatefulWidget {
   @override
   State<_VersionFooter> createState() => _VersionFooterState();
@@ -723,7 +747,7 @@ class _AdhanSoundRow extends StatelessWidget {
     final isAr = context.locale.languageCode == 'ar';
     return _SettingsRow(
       icon: Icons.alarm_outlined,
-      title: isAr ? 'صوت الأذان ومنبه الفجر' : 'Adhan sound & Fajr alarm',
+      title: isAr ? 'التنبيه وصوت الأذان' : 'Reminder & adhan sound',
       trailing: Icon(
         Icons.chevron_right,
         color: AppColor.outlineVariant,

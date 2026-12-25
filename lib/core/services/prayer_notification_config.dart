@@ -32,7 +32,7 @@ class PrayerNotificationConfig {
 
 const kPreAlertChannelId = 'prayer_pre_alert_v2';
 const kPreAlertChannelName = 'Prayer Pre-Alert';
-const kPreAlertChannelDesc = 'Notifies 15 minutes before each prayer';
+const kPreAlertChannelDesc = 'Notifies before each prayer';
 
 /// Channels from previous architectures that must be deleted on first run
 /// so Android can recreate them with the correct (new) settings.
