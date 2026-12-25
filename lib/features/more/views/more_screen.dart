@@ -238,6 +238,8 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _MushafRow(),
             _DividerLine(),
+            _QiblaRow(),
+            _DividerLine(),
             _SeasonalRow(),
             _DividerLine(),
             _WorshipRow(),
@@ -939,6 +941,24 @@ class _MushafRow extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context, rootNavigator: true).pushNamed(Routes.mushaf),
+    );
+  }
+}
+
+/// Qibla compass entry.
+class _QiblaRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.explore_outlined,
+      title: 'qibla'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.qibla),
     );
   }
 }

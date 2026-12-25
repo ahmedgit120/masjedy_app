@@ -24,4 +24,5 @@ class Routes {
   static const String worship = '/worshipScreen';
   static const String mushaf = '/mushafScreen';
   static const String recitations = '/recitationsScreen';
+  static const String qibla = '/qiblaScreen';
 }

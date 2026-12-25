@@ -1,6 +1,7 @@
 package com.example.mosques_app
 
 import android.app.AlarmManager
+import android.hardware.GeomagneticField
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -89,6 +90,23 @@ class MainActivity : AudioServiceActivity() {
                             } catch (_: Exception) { /* ignore */ }
                         }
                         result.success(null)
+                    }
+                    "magneticDeclination" -> {
+                        // Android compass headings are magnetic;
+                        // the Qibla bearing is from true north.
+                        // GeomagneticField (WMM) gives the local
+                        // declination to add, east positive.
+                        val lat = (call.argument<Number>("latitude"))?.toDouble()
+                        val lng = (call.argument<Number>("longitude"))?.toDouble()
+                        if (lat == null || lng == null) {
+                            result.error("bad_args", "latitude/longitude required", null)
+                        } else {
+                            val field = GeomagneticField(
+                                lat.toFloat(), lng.toFloat(), 0f,
+                                System.currentTimeMillis()
+                            )
+                            result.success(field.declination.toDouble())
+                        }
                     }
                     "isIgnoringBatteryOptimizations" -> {
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager

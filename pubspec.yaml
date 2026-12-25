@@ -47,6 +47,7 @@ dependencies:
   audio_service: ^0.18.19
   audio_session: ^0.2.4
   crypto: ^3.0.8
+  flutter_compass_plus: ^1.0.3
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4
