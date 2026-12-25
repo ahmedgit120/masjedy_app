@@ -66,8 +66,8 @@ class MoreScreen extends StatelessWidget {
                   SizedBox(height: 24.h),
                   _HelpInfoGroup(),
                   SizedBox(height: 24.h),
-                  const _Dedication(),
-                  SizedBox(height: 16.h),
+                  const _DedicationCard(),
+                  SizedBox(height: 24.h),
                   _VersionFooter(),
                 ],
               ),
@@ -666,24 +666,42 @@ class _HelpInfoGroup extends StatelessWidget {
   }
 }
 
-/// Dedication approved by Ahmed (2026-12-25), bottom of More.
-class _Dedication extends StatelessWidget {
-  const _Dedication();
+/// Dedication requested by Ahmed (2026-12-25): placed at the
+/// bottom of the More page, below the help/info group and above
+/// the version footer, per his choice after trying About and
+/// the home screen.
+class _DedicationCard extends StatelessWidget {
+  const _DedicationCard();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 8.w),
-      child: Text(
-        'من أحمد علاء إلى أمه المغفور لها بإذن الله فاطمة أنور خليل، '
-        'رحمها الله وغفر لها وجعل هذا العمل صدقة جارية في ميزان حسناتها.',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColor.onSurfaceVariant.withValues(alpha: 0.75),
-          fontSize: 12.sp,
-          height: 1.7,
-          fontFamily: 'IBMPlexSansArabic',
+    return Container(
+      key: const Key('dedication_card'),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 18.h),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.35),
         ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.volunteer_activism_outlined,
+            color: AppColor.primaryColor1,
+            size: 26.sp,
+          ),
+          SizedBox(height: 8.h),
+          Text('dedication_title'.tr(), style: AppStyle.bold18),
+          SizedBox(height: 6.h),
+          Text(
+            'dedication_text'.tr(),
+            textAlign: TextAlign.center,
+            style: AppStyle.regular14.copyWith(height: 1.8),
+          ),
+        ],
       ),
     );
   }
