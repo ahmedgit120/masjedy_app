@@ -57,7 +57,7 @@ class HomeWidgetService {
 
   /// Must match Runner.entitlements, the widget extension's
   /// entitlements and the App Group registered for the bundle id.
-  static const String appGroupId = 'group.com.example.mosquesApp';
+  static const String appGroupId = 'group.com.masjedy.app';
 
   /// 30 days = the full Android notification horizon, so the
   /// widget never goes stale while adhan is still scheduled

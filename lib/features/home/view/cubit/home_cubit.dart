@@ -18,6 +18,7 @@ import 'package:mosques_app/core/utils/location_utils.dart';
 import 'package:mosques_app/core/utils/timezone_resolver.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 import 'package:mosques_app/features/home/model/home_repo.dart';
+import 'package:mosques_app/features/app_lock/app_lock_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'home_state.dart';
@@ -538,6 +539,9 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
         epoch: epoch,
       );
       _cacheTimezone(prayerTimes.ianaTimezone, epoch: epoch);
+      // Prayer-time app locking windows follow the same displayed
+      // times; fire-and-forget, never blocks prayer loading.
+      unawaited(AppLockService.syncFromPrayerTimes(prayerTimes));
     }
     _scheduleNextPrayerTransition(prayerTimes);
   }

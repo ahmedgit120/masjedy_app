@@ -314,10 +314,25 @@ void main() {
         'android.intent.action.TIME_SET',
         'android.intent.action.TIMEZONE_CHANGED',
       });
-      // No other receiver also claims the time actions (no double run).
+      // The only other receiver allowed to claim the time actions
+      // is AppLockReceiver (it re-arms prayer lock windows after
+      // boot/time/timezone changes); no other double run.
       for (final block in blocks.where((b) => b != ours)) {
-        expect(block, isNot(contains('TIME_SET')));
-        expect(block, isNot(contains('TIMEZONE_CHANGED')));
+        if (block.contains('applock.AppLockReceiver')) {
+          expect(block, contains('android:exported="false"'));
+          final lockActions = RegExp(
+            r'<action android:name="([^"]+)"/>',
+          ).allMatches(block).map((m) => m.group(1)).toSet();
+          expect(lockActions, {
+            'android.intent.action.BOOT_COMPLETED',
+            'android.intent.action.TIME_SET',
+            'android.intent.action.TIMEZONE_CHANGED',
+            'android.intent.action.MY_PACKAGE_REPLACED',
+          });
+        } else {
+          expect(block, isNot(contains('TIME_SET')));
+          expect(block, isNot(contains('TIMEZONE_CHANGED')));
+        }
       }
     });
   });

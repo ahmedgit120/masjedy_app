@@ -14,9 +14,15 @@
 	     also be enabled for the App ID in the Apple Developer
 	     portal or signed builds will fail provisioning; see
 	     docs/phase9-widgets.md. -->
+	<!-- Prayer-time app locking (Screen Time). Distribution
+	     (TestFlight/App Store) requires Apple's Family Controls
+	     entitlement approval for the app and each extension;
+	     see docs/ios-app-locking.md. -->
+	<key>com.apple.developer.family-controls</key>
+	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.example.mosquesApp</string>
+		<string>group.com.masjedy.app</string>
 	</array>
 </dict>
 </plist>
