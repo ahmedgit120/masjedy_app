@@ -27,7 +27,7 @@ Two widgets, Arabic/English following the app language:
   the next-prayer name can lag at most one update period after a
   prayer passes if the app is never opened.
 - **iOS**: the same channel hands the payload to `AppDelegate`, which
-  writes it into the App Group suite `group.com.example.mosquesApp`
+  writes it into the App Group suite `group.com.masjedy.app`
   and calls `WidgetCenter.reloadAllTimelines()`. The WidgetKit
   extension (`ios/PrayerWidget/MasjedyWidget.swift`) builds timeline
   entries at each prayer instant in the payload, so it rolls over by
@@ -53,7 +53,7 @@ On a Mac, in Xcode:
 
 1. Open `ios/Runner.xcworkspace`. File → New → Target → **Widget
    Extension**, name `PrayerWidget`, bundle id
-   `com.example.mosquesApp.PrayerWidget`, uncheck "Include
+   `com.masjedy.app.PrayerWidget`, uncheck "Include
    Configuration App Intent". Embed in Runner.
 2. Delete the generated Swift file; add
    `ios/PrayerWidget/MasjedyWidget.swift` to the new target. Point
@@ -61,7 +61,7 @@ On a Mac, in Xcode:
    the generated one — it must contain the
    `com.apple.widgetkit-extension` point identifier).
 3. Signing & Capabilities, **both** Runner and PrayerWidget targets:
-   add **App Groups** → `group.com.example.mosquesApp` (this also
+   add **App Groups** → `group.com.masjedy.app` (this also
    registers it for the App ID in the developer portal; without it,
    signed builds fail provisioning because `Runner.entitlements`
    already claims the group). Set the widget target's

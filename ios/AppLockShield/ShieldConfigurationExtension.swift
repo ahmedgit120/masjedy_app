@@ -23,7 +23,7 @@ import UIKit
 /// entitlement and the same App Group as the app, which is how the
 /// chosen theme reaches this extension.
 class ShieldConfigurationExtension: ShieldConfigurationDataSource {
-  private let appGroup = "group.com.example.mosquesApp"
+  private let appGroup = "group.com.masjedy.app"
 
   override func configuration(
     shielding application: Application

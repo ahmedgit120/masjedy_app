@@ -19,7 +19,7 @@ import ManagedSettings
 /// verified on a real iPhone (needs Mac/Xcode + Apple's Family
 /// Controls approval for TestFlight).
 class ShieldActionExtension: ShieldActionDelegate {
-  private let appGroup = "group.com.example.mosquesApp"
+  private let appGroup = "group.com.masjedy.app"
   private let store = ManagedSettingsStore(
     named: ManagedSettingsStore.Name("masjedyAppLock")
   )

@@ -14,7 +14,7 @@ import ManagedSettings
 /// Xcode (see docs/ios-app-locking.md); it needs the Family
 /// Controls entitlement and the same App Group as the app.
 class DeviceActivityMonitorExtension: DeviceActivityMonitor {
-  private let appGroup = "group.com.example.mosquesApp"
+  private let appGroup = "group.com.masjedy.app"
   private let selectionKey = "app_lock_selection_v1"
   private let store = ManagedSettingsStore(
     named: ManagedSettingsStore.Name("masjedyAppLock")

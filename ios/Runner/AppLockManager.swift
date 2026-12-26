@@ -22,7 +22,7 @@ import UIKit
 /// docs/ios-app-locking.md). Until then this compiles and runs in
 /// development builds with a provisioned App ID.
 enum AppLockManager {
-  static let appGroup = "group.com.example.mosquesApp"
+  static let appGroup = "group.com.masjedy.app"
   static let selectionKey = "app_lock_selection_v1"
   static let themeKey = "app_lock_theme_v1"
   static let prayerTimesKey = "app_lock_prayer_times_v1"

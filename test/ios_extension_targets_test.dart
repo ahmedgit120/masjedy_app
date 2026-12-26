@@ -30,7 +30,7 @@ void main() {
         pbxproj,
         contains(
           'PRODUCT_BUNDLE_IDENTIFIER = '
-          'com.example.mosquesApp.$name;',
+          'com.masjedy.app.$name;',
         ),
         reason: name,
       );
@@ -65,6 +65,36 @@ void main() {
       File('ios/PrayerWidget/PrayerWidget.entitlements').readAsStringSync(),
       isNot(contains('family-controls')),
     );
+  });
+
+  test('approved identity com.masjedy.app everywhere, no placeholder', () {
+    // Runner + RunnerTests + 4 extensions, 3 build configs each.
+    expect(
+      'PRODUCT_BUNDLE_IDENTIFIER = com.masjedy.app;'
+          .allMatches(pbxproj)
+          .length,
+      3,
+    );
+    expect(pbxproj, isNot(contains('com.example.mosquesApp')));
+    const group = 'group.com.masjedy.app';
+    for (final path in [
+      'ios/Runner/Runner.entitlements',
+      'ios/AppLockMonitor/AppLockMonitor.entitlements',
+      'ios/AppLockShield/AppLockShield.entitlements',
+      'ios/AppLockShieldAction/AppLockShieldAction.entitlements',
+      'ios/PrayerWidget/PrayerWidget.entitlements',
+      'ios/Runner/AppDelegate.swift',
+      'ios/Runner/AppLockManager.swift',
+      'ios/AppLockMonitor/DeviceActivityMonitorExtension.swift',
+      'ios/AppLockShield/ShieldConfigurationExtension.swift',
+      'ios/AppLockShieldAction/ShieldActionExtension.swift',
+      'ios/PrayerWidget/MasjedyWidget.swift',
+      'lib/core/services/home_widget_service.dart',
+    ]) {
+      final content = File(path).readAsStringSync();
+      expect(content, contains(group), reason: path);
+      expect(content, isNot(contains('group.com.example')), reason: path);
+    }
   });
 
   test('extension principal classes match Info.plist', () {

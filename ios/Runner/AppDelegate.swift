@@ -55,7 +55,7 @@ import workmanager_apple
         binaryMessenger: registrar.messenger()
       )
       channel.setMethodCallHandler { call, result in
-        let defaults = UserDefaults(suiteName: "group.com.example.mosquesApp")
+        let defaults = UserDefaults(suiteName: "group.com.masjedy.app")
         switch call.method {
         case "update":
           if let args = call.arguments as? [String: Any],

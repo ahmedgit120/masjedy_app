@@ -18,7 +18,7 @@ import WidgetKit
 // instead of a stale time. The countdown uses
 // Text(timerInterval:countsDown:) and ticks without reloads.
 
-let appGroupId = "group.com.example.mosquesApp"
+let appGroupId = "group.com.masjedy.app"
 let payloadKey = "widget_payload_v1"
 
 struct WidgetPrayer: Decodable {
