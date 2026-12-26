@@ -46,10 +46,10 @@ void main() {
             reason: '$theme $locale $size',
           );
           // Emergency TEXT on EVERY theme (Ahmed 2026-12-26).
+          // Key-based: EasyLocalization may keep the previous
+          // locale's strings when switching inside one test.
           expect(
-            find.text(
-              locale.languageCode == 'ar' ? 'فتح للطوارئ' : 'Emergency open',
-            ),
+            find.byKey(const ValueKey('app-lock-emergency-text')),
             findsOneWidget,
             reason: 'emergency $theme $locale $size',
           );
