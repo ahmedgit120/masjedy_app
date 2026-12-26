@@ -17,6 +17,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- Prayer-time app locking (user-chosen apps only). The user
+         picks from ALL installed apps what locks and what stays,
+         which is why QUERY_ALL_PACKAGES is declared; the list
+         never leaves the device. PACKAGE_USAGE_STATS and
+         SYSTEM_ALERT_WINDOW are special-access grants the user
+         enables manually in Settings. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
 
     <application
         android:name="${applicationName}"
@@ -108,6 +118,37 @@
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
             android:exported="false"/>
+
+        <!-- Prayer-time app locking: start/stop alarms + boot /
+             clock / timezone / app-update re-arm (QA-C8: the
+             receiver handled TIME_CHANGED/TIMEZONE_CHANGED in
+             code but the manifest filter only listed
+             BOOT_COMPLETED, so travel/clock changes never
+             re-armed the lock). All are protected system
+             broadcasts, exempt from the API 26+ implicit
+             broadcast restriction; exported=false only blocks
+             other apps from spoofing them. -->
+        <receiver
+            android:name="com.example.mosques_app.applock.AppLockReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+
+        <!-- Runs only during a lock window; specialUse subtype
+             explains the prayer-time lock to Play review. -->
+        <service
+            android:name="com.example.mosques_app.applock.AppLockService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Locks user-chosen distracting apps during the prayer window the user configured, showing a lock overlay until the window ends."/>
+        </service>
 
         <!-- Phase 9 home-screen widgets. exported=false matches the
              appwidget contract: only the system/launcher drives
