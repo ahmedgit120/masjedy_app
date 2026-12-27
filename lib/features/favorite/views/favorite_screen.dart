@@ -21,7 +21,7 @@ class FavoriteScreen extends StatelessWidget {
           child: BlocBuilder<FavoriteCubit, FavoriteState>(
             builder: (context, state) {
               if (state is FavoriteLoading || state is FavoriteInitial) {
-                return const Center(
+                return Center(
                   child: CircularProgressIndicator(
                     color: AppColor.primaryColor1,
                   ),
@@ -86,7 +86,9 @@ class FavoriteScreen extends StatelessWidget {
                             return MosqueListCard(
                               key: ValueKey(favorite.id),
                               name: favorite.name,
-                              distanceLabel: favorite.distanceLabel,
+                              distanceLabel: favorite.distanceLabelFor(
+                                arabic: context.locale.languageCode == 'ar',
+                              ),
                               subtitle: favorite.address.isEmpty
                                   ? null
                                   : favorite.address,

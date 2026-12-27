@@ -9,7 +9,19 @@ import 'package:mosques_app/features/more/views/contact_us_screen.dart';
 import 'package:mosques_app/features/more/views/localization_screen.dart';
 import 'package:mosques_app/features/more/views/theme_screen.dart';
 import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
+import 'package:mosques_app/features/adhkar/views/adhkar_screen.dart';
+import 'package:mosques_app/features/seasonal/views/friday_screen.dart';
+import 'package:mosques_app/features/seasonal/views/kahf_screen.dart';
+import 'package:mosques_app/features/seasonal/views/ramadan_screen.dart';
+import 'package:mosques_app/features/seasonal/views/seasonal_screen.dart';
+import 'package:mosques_app/features/worship/views/worship_screen.dart';
+import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
+import 'package:mosques_app/features/recitations/recitations_screen.dart';
+import 'package:mosques_app/features/qibla/qibla_screen.dart';
+import 'package:mosques_app/features/tasbih/tasbih_screen.dart';
+import 'package:mosques_app/features/app_lock/app_lock_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
+import 'package:mosques_app/features/more/views/adhan_sound_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 import 'package:mosques_app/features/more/views/support_center_screen.dart';
 import 'package:mosques_app/features/mosque_details/views/mosque_details_screen.dart';
@@ -44,10 +56,39 @@ class AppRouter {
         return _createRoute(const ChangeLocationScreen(), settings);
       case Routes.prayerSettings:
         return _createRoute(const PrayerSettingsScreen(), settings);
+      case Routes.adhanSoundSettings:
+        return _createRoute(const AdhanSoundSettingsScreen(), settings);
       case Routes.calendar:
         // No arguments: the screen loads the saved location context
         // itself, so coordinates never travel through a route.
         return _createRoute(const CalendarScreen(), settings);
+      case Routes.adhkar:
+        // Bundled offline dataset; no arguments, no location.
+        return _createRoute(const AdhkarScreen(), settings);
+      case Routes.seasonal:
+        return _createRoute(const SeasonalScreen(), settings);
+      case Routes.ramadan:
+        return _createRoute(const RamadanScreen(), settings);
+      case Routes.friday:
+        return _createRoute(const FridayScreen(), settings);
+      case Routes.worship:
+        return _createRoute(const WorshipScreen(), settings);
+      case Routes.mushaf:
+        // Bundled verbatim Tanzil text; no arguments, no location.
+        return _createRoute(const MushafScreen(), settings);
+      case Routes.recitations:
+        return _createRoute(const RecitationsScreen(), settings);
+      case Routes.qibla:
+        // No arguments: the screen resolves the saved/manual
+        // location or a fresh GPS fix itself.
+        return _createRoute(const QiblaScreen(), settings);
+      case Routes.tasbih:
+        return _createRoute(const TasbihScreen(), settings);
+      case Routes.appLock:
+        return _createRoute(const AppLockScreen(), settings);
+      case Routes.kahf:
+        // Bundled verbatim Tanzil text; no arguments, no location.
+        return _createRoute(const KahfScreen(), settings);
       case Routes.mosqueDetails:
         final args = settings.arguments;
         final preview = args is MosqueModel ? args : null;
@@ -61,14 +102,15 @@ class AppRouter {
           settings,
         );
       case Routes.bottomNavScreen:
+      case '/':
+        // '/' arrives from notification taps / deep links /
+        // launcher intents; it must land on the app, not an
+        // error screen (seen on a real Galaxy, 2026-12-26).
         return _createRoute(const BottomNavScreen(), settings);
       default:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => Scaffold(
-            body: Center(child: Text('No route defined for ${settings.name}')),
-          ),
-        );
+        // Unknown routes fall back to the app instead of a
+        // dead-end error screen the user cannot leave.
+        return _createRoute(const BottomNavScreen(), settings);
     }
   }
 

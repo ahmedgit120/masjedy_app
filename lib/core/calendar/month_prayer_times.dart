@@ -74,7 +74,8 @@ class MonthDayTimes {
   final HijriDateValue? hijriLabel;
 
   /// fajr, sunrise, dhuhr, asr, maghrib, isha as HH:mm in the prayer
-  /// location's timezone, rounded up exactly like the home screen.
+  /// location's timezone, rounded exactly like the home screen
+  /// (ceil, except Sunrise floored as the end of Fajr).
   final List<String>? times;
 
   final bool isToday;
@@ -149,9 +150,23 @@ class MonthPrayerTimesService {
         methodName = result.methodName;
         final tzName = result.ianaTimezone;
         final pt = result.prayerTimes;
+        final fajrHhMm = TimezoneResolver.formatHhMm(pt.fajr, tzName);
+        var sunriseHhMm = TimezoneResolver.formatHhMm(
+          pt.sunrise,
+          tzName,
+          floor: true,
+        );
+        // Polar seconds-apart Fajr/Sunrise: never display Sunrise
+        // before Fajr (see home_model.dart).
+        int mins(String t) =>
+            int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+        if (mins(sunriseHhMm) < mins(fajrHhMm) &&
+            mins(fajrHhMm) - mins(sunriseHhMm) <= 1) {
+          sunriseHhMm = fajrHhMm;
+        }
         times = [
-          TimezoneResolver.formatHhMm(pt.fajr, tzName),
-          TimezoneResolver.formatHhMm(pt.sunrise, tzName),
+          fajrHhMm,
+          sunriseHhMm,
           TimezoneResolver.formatHhMm(pt.dhuhr, tzName),
           TimezoneResolver.formatHhMm(pt.asr, tzName),
           TimezoneResolver.formatHhMm(pt.maghrib, tzName),

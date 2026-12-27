@@ -12,7 +12,7 @@ class MosqueSkeletonList extends StatelessWidget {
   Widget build(BuildContext context) {
     return Skeletonizer(
       enabled: true,
-      effect: const ShimmerEffect(
+      effect: ShimmerEffect(
         baseColor: AppColor.surfaceContainerHigh,
         highlightColor: AppColor.surfaceBright,
         duration: Duration(milliseconds: 1200),

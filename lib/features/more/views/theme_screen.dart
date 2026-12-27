@@ -59,22 +59,15 @@ class ThemeScreen extends StatelessWidget {
                           icon: Icons.dark_mode,
                           title: 'dark_mode'.tr(),
                           isSelected: state.isDark,
-                          onTap: () {
-                            if (!state.isDark) {
-                              context.read<ThemeCubit>().toggleTheme();
-                            }
-                          },
+                          onTap: () => context.read<ThemeCubit>().setDark(true),
                         ),
                         _ThemeDivider(),
                         _ThemeOption(
                           icon: Icons.light_mode,
                           title: 'light_mode'.tr(),
                           isSelected: !state.isDark,
-                          onTap: () {
-                            if (state.isDark) {
-                              context.read<ThemeCubit>().toggleTheme();
-                            }
-                          },
+                          onTap: () =>
+                              context.read<ThemeCubit>().setDark(false),
                         ),
                       ],
                     ),

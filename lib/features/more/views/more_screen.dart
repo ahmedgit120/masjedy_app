@@ -17,6 +17,8 @@ import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/theme_cubit.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
 import 'package:mosques_app/features/more/views/widgets/delete_progress_dialog.dart';
+import 'package:mosques_app/core/calendar/hijri_calendar.dart';
+import 'package:mosques_app/features/seasonal/seasonal_logic.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -45,7 +47,7 @@ class MoreScreen extends StatelessWidget {
           scrolledUnderElevation: 0,
         ),
         body: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: RadialGradient(
               center: Alignment(0, -0.3),
               radius: 1.2,
@@ -63,8 +65,9 @@ class MoreScreen extends StatelessWidget {
                   _PreferencesGroup(),
                   SizedBox(height: 24.h),
                   _HelpInfoGroup(),
-                  SizedBox(height: 16.h),
-                  SizedBox(height: 32.h),
+                  SizedBox(height: 24.h),
+                  const _DedicationCard(),
+                  SizedBox(height: 24.h),
                   _VersionFooter(),
                 ],
               ),
@@ -149,14 +152,14 @@ class _SectionCard extends StatelessWidget {
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String title;
-  final Color iconColor;
+  final Color? iconColor;
   final Widget trailing;
   final VoidCallback? onTap;
 
   const _SettingsRow({
     required this.icon,
     required this.title,
-    this.iconColor = AppColor.primaryColor1,
+    this.iconColor,
     required this.trailing,
     this.onTap,
   });
@@ -174,7 +177,11 @@ class _SettingsRow extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
           child: Row(
             children: [
-              Icon(icon, color: iconColor, size: 24.sp),
+              Icon(
+                icon,
+                color: iconColor ?? AppColor.primaryColor1,
+                size: 24.sp,
+              ),
               SizedBox(width: 16.w),
               Expanded(
                 child: Text(
@@ -220,11 +227,27 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _AzanToggleRow(),
             _DividerLine(),
+            _AdhanSoundRow(),
+            _DividerLine(),
             _LocationRow(),
             _DividerLine(),
             _PrayerSettingsRow(),
             _DividerLine(),
             _CalendarRow(),
+            _DividerLine(),
+            _AdhkarRow(),
+            _DividerLine(),
+            _MushafRow(),
+            _DividerLine(),
+            _QiblaRow(),
+            _DividerLine(),
+            _TasbihRow(),
+            _DividerLine(),
+            _AppLockRow(),
+            _DividerLine(),
+            _SeasonalRow(),
+            _DividerLine(),
+            _WorshipRow(),
           ],
         ),
       ],
@@ -486,6 +509,92 @@ class _CalendarRow extends StatelessWidget {
   }
 }
 
+class _AdhkarRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.menu_book_outlined,
+      title: 'adhkar'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.adhkar),
+    );
+  }
+}
+
+/// Phase 3 entry (Ramadan & Friday). Always visible; a badge
+/// appears in Ramadan / on Thu–Fri (seasonal_logic.highlighted).
+class _SeasonalRow extends StatefulWidget {
+  @override
+  State<_SeasonalRow> createState() => _SeasonalRowState();
+}
+
+class _SeasonalRowState extends State<_SeasonalRow> {
+  SeasonalState? _state;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = seasonalStateFor(DateTime.now());
+    HijriOffsetService.load().then((offset) {
+      if (mounted) {
+        setState(
+          () => _state = seasonalStateFor(DateTime.now(), hijriOffset: offset),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _state;
+    final badge = state == null
+        ? null
+        : state.isRamadan
+        ? 'seasonal_badge_ramadan'.tr()
+        : state.kahfHighlighted
+        ? 'seasonal_badge_friday'.tr()
+        : null;
+    return _SettingsRow(
+      icon: Icons.nightlight_round_outlined,
+      title: 'seasonal'.tr(),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (badge != null) ...[
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+              decoration: BoxDecoration(
+                color: AppColor.primaryContainer.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999.r),
+                border: Border.all(
+                  color: AppColor.primaryColor1.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(
+                badge,
+                style: AppStyle.medium12.copyWith(color: AppColor.badgeGold),
+              ),
+            ),
+            SizedBox(width: 6.w),
+          ],
+          Icon(
+            Icons.chevron_right,
+            color: AppColor.outlineVariant,
+            size: 20.sp,
+          ),
+        ],
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.seasonal),
+    );
+  }
+}
+
 class _HelpInfoGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -561,6 +670,47 @@ class _HelpInfoGroup extends StatelessWidget {
   }
 }
 
+/// Dedication requested by Ahmed (2026-12-25): placed at the
+/// bottom of the More page, below the help/info group and above
+/// the version footer, per his choice after trying About and
+/// the home screen.
+class _DedicationCard extends StatelessWidget {
+  const _DedicationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('dedication_card'),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 18.h),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.volunteer_activism_outlined,
+            color: AppColor.primaryColor1,
+            size: 26.sp,
+          ),
+          SizedBox(height: 8.h),
+          Text('dedication_title'.tr(), style: AppStyle.bold18),
+          SizedBox(height: 6.h),
+          Text(
+            'dedication_text'.tr(),
+            textAlign: TextAlign.center,
+            style: AppStyle.regular14.copyWith(height: 1.8),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _VersionFooter extends StatefulWidget {
   @override
   State<_VersionFooter> createState() => _VersionFooterState();
@@ -609,6 +759,26 @@ class _VersionFooterState extends State<_VersionFooter> {
         //   ),
         // ),
       ],
+    );
+  }
+}
+
+class _AdhanSoundRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.alarm_outlined,
+      title: isAr ? 'التنبيه وصوت الأذان' : 'Reminder & adhan sound',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamed(Routes.adhanSoundSettings),
     );
   }
 }
@@ -783,4 +953,96 @@ Future<void> _deleteMyDataFlow(BuildContext context) async {
       ),
     ),
   );
+}
+
+class _WorshipRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ar = context.locale.languageCode == 'ar';
+    return _SettingsRow(
+      icon: Icons.track_changes_outlined,
+      title: ar ? 'تتبع العبادة' : 'Worship tracking',
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.worship),
+    );
+  }
+}
+
+/// Phase 6 entry (full Mushaf reading, offline Tanzil text).
+class _MushafRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.auto_stories_outlined,
+      title: 'mushaf'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.mushaf),
+    );
+  }
+}
+
+/// Qibla compass entry.
+class _QiblaRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.explore_outlined,
+      title: 'qibla'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.qibla),
+    );
+  }
+}
+
+/// Digital tasbih entry.
+class _TasbihRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.radio_button_checked_outlined,
+      title: 'tasbih'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.tasbih),
+    );
+  }
+}
+
+/// Prayer-time app locking entry.
+class _AppLockRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsRow(
+      icon: Icons.lock_clock_outlined,
+      title: 'app_lock'.tr(),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: AppColor.outlineVariant,
+        size: 20.sp,
+      ),
+      onTap: () => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamed(Routes.appLock),
+    );
+  }
 }

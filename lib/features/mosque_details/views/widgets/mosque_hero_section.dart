@@ -125,7 +125,7 @@ class _HeroBackground extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14.sp,
-                    color: AppColor.primaryColor1,
+                    color: const Color(0xFFDFC87C),
                   ),
                 ),
               Text(
@@ -133,32 +133,27 @@ class _HeroBackground extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 22.sp,
                   fontWeight: FontWeight.w700,
-                  color: AppColor.onSurface,
+                  color: Colors.white,
                 ),
               ),
             ],
           ),
         ),
-        // Barely visible, decorative, non-tappable info glyph on
-        // attributed photos (Ahmed's request: present but almost
-        // invisible, no popup). Public-domain/CC0 photos show
-        // nothing at all.
-        if (mosque.image != null && mosque.image!.requiresAttribution)
+        // Photo credit stays hidden per Ahmed's decision:
+        // 98% transparent, non-tappable info icon, no popup.
+        // Attribution data is kept in the model and licenses
+        // remain in Settings -> About.
+        if (mosque.image != null)
           Positioned(
-            bottom: 14.h,
-            left: 14.w,
-            child: AbsorbPointer(
-              // Swallow taps here entirely: nothing happens and the
-              // tap does not fall through to anything underneath.
-              child: SizedBox(
-                width: 40.w,
-                height: 40.w,
-                child: Center(
-                  child: Icon(
-                    Icons.info_outline_rounded,
-                    size: 15.sp,
-                    color: Colors.white.withValues(alpha: 0.02),
-                  ),
+            top: 12.h,
+            left: 12.w,
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.02,
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 18.sp,
+                  color: Colors.white,
                 ),
               ),
             ),
@@ -172,7 +167,7 @@ class _MosquePlaceholderArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,

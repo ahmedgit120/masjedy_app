@@ -39,7 +39,7 @@ class LocationUtils {
   /// [cacheRadiusKm] of ([lat], [lng]) — its anchor. A country with
   /// no anchor, or anchored to a place the user has left, yields ''
   /// (unknown -> global default method), never another country's
-  /// official method. Pure read of already-loaded [prefs] so callers
+  /// method. Pure read of already-loaded [prefs] so callers
   /// can take a coherent snapshot.
   static String verifiedCachedCountry(
     SharedPreferences prefs,
