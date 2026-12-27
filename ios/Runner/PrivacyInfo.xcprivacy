@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<!--
+		Collected data reconciliation (2026-12-26, code-audited):
+		coordinates rounded to 3 decimal places (about 100 m) are
+		sent to Aladhan (prayer-time verification) and to Overpass
+		(OpenStreetMap nearby mosques); the platform reverse
+		geocoder receives the fix to resolve the country. Apple
+		defines Precise Location as latitude/longitude resolution
+		of three or more decimal places, so 3-decimal rounding is
+		declared Precise, not Coarse. No account, no identity
+		linkage, no tracking, no sale. MP3Quran (recitations) and
+		Wikimedia Commons (mosque photos) receive no location;
+		like any HTTPS request they see the device IP address.
+		App Store Connect privacy label must mirror this entry:
+		Precise Location, App Functionality, not linked to the
+		user, not used for tracking. This manifest does not by
+		itself guarantee Apple acceptance; the archive privacy
+		report and first upload remain the proof.
+	-->
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePreciseLocation</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- 1C8F.1: access UserDefaults of an App Group
+				     shared between this app and its extensions
+				     (app-lock state, widget payload). -->
+				<string>1C8F.1</string>
+				<!-- CA92.1: access UserDefaults of this app itself
+				     (settings/preferences, SharedPreferences). -->
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- C617.1: linked plugins read file timestamps,
+				     size or other metadata inside the app
+				     container: package_info_plus 9.0.1 reads
+				     NSFileCreationDate / fileModificationDate
+				     (install/update dates) and share_plus
+				     11.1.0 reads fileSize via attributesOfItem.
+				     Their bundled manifests declare no reasons,
+				     so the app manifest declares it here.
+				     Verified in pubspec.lock and .pub-cache
+				     2026-12-26. -->
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- 35F9.1: flutter_compass_plus 1.0.3 reads
+				     ProcessInfo.systemUptime to measure elapsed
+				     time between compass events in-app. Its
+				     bundled manifest declares no reasons, so
+				     the app manifest declares it here. Verified
+				     in pubspec.lock and .pub-cache 2026-12-26. -->
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

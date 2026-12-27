@@ -9,7 +9,7 @@ class MosqueListCard extends StatefulWidget {
   final String name;
   final String distanceLabel;
   final String? statusLabel;
-  final Color statusColor;
+  final Color? statusColor;
   final String? subtitle;
   final List<String> amenities;
   final String? imageUrl;
@@ -24,7 +24,7 @@ class MosqueListCard extends StatefulWidget {
     required this.name,
     required this.distanceLabel,
     this.statusLabel,
-    this.statusColor = AppColor.onSurfaceVariant,
+    this.statusColor,
     this.subtitle,
     required this.amenities,
     this.onTap,
@@ -80,7 +80,7 @@ class _MosqueListCardState extends State<MosqueListCard> {
                   name: widget.name,
                   distanceLabel: widget.distanceLabel,
                   statusLabel: widget.statusLabel,
-                  statusColor: widget.statusColor,
+                  statusColor: widget.statusColor ?? AppColor.onSurfaceVariant,
                   subtitle: widget.subtitle,
                   amenities: widget.amenities,
                 ),
@@ -111,7 +111,7 @@ class _MosqueIconBox extends StatelessWidget {
         width: 76.w,
         height: 76.w,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [AppColor.primaryContainer, AppColor.surfaceContainer],
@@ -157,7 +157,7 @@ class _MosqueInfo extends StatelessWidget {
   final String name;
   final String distanceLabel;
   final String? statusLabel;
-  final Color statusColor;
+  final Color? statusColor;
   final String? subtitle;
   final List<String> amenities;
 
@@ -165,7 +165,7 @@ class _MosqueInfo extends StatelessWidget {
     required this.name,
     required this.distanceLabel,
     this.statusLabel,
-    this.statusColor = AppColor.onSurfaceVariant,
+    this.statusColor,
     this.subtitle,
     required this.amenities,
   });
@@ -217,7 +217,7 @@ class _MosqueInfo extends StatelessWidget {
         SizedBox(height: 8.h),
         _StatusRow(
           statusLabel: statusLabel,
-          statusColor: statusColor,
+          statusColor: statusColor ?? AppColor.onSurfaceVariant,
           amenities: amenities,
         ),
       ],
@@ -227,12 +227,12 @@ class _MosqueInfo extends StatelessWidget {
 
 class _StatusRow extends StatelessWidget {
   final String? statusLabel;
-  final Color statusColor;
+  final Color? statusColor;
   final List<String> amenities;
 
   const _StatusRow({
     this.statusLabel,
-    this.statusColor = AppColor.onSurfaceVariant,
+    this.statusColor,
     required this.amenities,
   });
 
@@ -240,7 +240,10 @@ class _StatusRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final badges = <Widget>[
       if (statusLabel != null)
-        _Chip(label: statusLabel!.tr(), color: statusColor),
+        _Chip(
+          label: statusLabel!.tr(),
+          color: statusColor ?? AppColor.onSurfaceVariant,
+        ),
     ];
 
     for (final amenity in amenities) {

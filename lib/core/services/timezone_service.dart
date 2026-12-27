@@ -53,7 +53,9 @@ class TimezoneService {
       return;
     } catch (e) {
       if (kDebugMode) {
-        AppLogger.log('[TimezoneService] FlutterTimezone failed — trying offset');
+        AppLogger.log(
+          '[TimezoneService] FlutterTimezone failed — trying offset',
+        );
       }
     }
 

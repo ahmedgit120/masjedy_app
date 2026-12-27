@@ -32,7 +32,7 @@ class PrayerNotificationConfig {
 
 const kPreAlertChannelId = 'prayer_pre_alert_v2';
 const kPreAlertChannelName = 'Prayer Pre-Alert';
-const kPreAlertChannelDesc = 'Notifies 15 minutes before each prayer';
+const kPreAlertChannelDesc = 'Notifies before each prayer';
 
 /// Channels from previous architectures that must be deleted on first run
 /// so Android can recreate them with the correct (new) settings.
@@ -233,3 +233,15 @@ const kArabicNames = <String, String>{
   'Isha': 'العشاء',
   'Test': 'اختبار',
 };
+
+/// Phase 8 Fajr alarm IDs: one per calendar day,
+/// `kFajrAlarmIdBase + epochDay`. Distinct from the epoch-day
+/// prayer scheme (which reaches this range only in ~170 years)
+/// and recognised as managed so delete-my-data and stale-diff
+/// cancellation always clean alarms up.
+const kFajrAlarmIdBase = 2000000;
+
+int fajrAlarmIdForEpochDay(int epochDay) => kFajrAlarmIdBase + epochDay;
+
+bool isFajrAlarmNotificationId(int id) =>
+    id >= kFajrAlarmIdBase && id < kFajrAlarmIdBase + 100000;

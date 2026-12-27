@@ -1,1 +1,7 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # ODbL data-package staging (generated boundary data + decoder
+    # copies); not app code and must not fail app analysis.
+    - dist/**
