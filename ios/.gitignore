@@ -32,3 +32,8 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# Extension/signing base configs must be committed (root
+# .gitignore ignores *.xcconfig; Debug/Release are tracked).
+!Flutter/Extension.xcconfig
+!Flutter/Signing.xcconfig

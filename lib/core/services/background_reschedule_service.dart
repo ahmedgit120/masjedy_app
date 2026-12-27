@@ -11,10 +11,13 @@ import '../utils/location_utils.dart';
 import '../utils/timezone_resolver.dart';
 import 'adhan_prayer_service.dart';
 import 'data_epoch.dart';
+import 'home_widget_service.dart';
 import 'app_logger.dart';
 import 'initialization_guard.dart';
 import 'notification_service.dart';
 import 'prayer_cache_service.dart';
+import '../../features/app_lock/app_lock_service.dart';
+import '../../features/home/model/home_model.dart';
 import '../../features/home/model/prayer_method_mapper.dart';
 import 'prayer_notification_config.dart';
 import 'prayer_settings_service.dart';
@@ -24,9 +27,28 @@ import 'timezone_service.dart';
 void rescheduleCallbackDispatcher() {
   Workmanager().executeTask((taskName, inputData) async {
     final startTime = DateTime.now();
+    // Tombstone capture at run start: every gated step of this
+    // run (and the BGProcessing re-submit below) checks against
+    // this value, so delete-my-data landing mid-run stops the
+    // run and prevents it resurrecting tasks/notifications/lock.
+    DeleteTombstoneCapture? capture;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      capture = await DeleteTombstone.capture(prefs);
+    } catch (_) {}
     try {
       AppLogger.bgTaskStart('BackgroundReschedule', details: taskName);
-      final ok = await BackgroundRescheduleService._rescheduleAll();
+      final ok = await BackgroundRescheduleService._rescheduleAll(
+        tombstoneCapture: capture,
+      );
+      // BGProcessing is one-shot per submission: without this
+      // re-submit the chain dies after the first run until the
+      // app is opened again. Re-submit (6h earliest begin; iOS
+      // still decides actual timing) only while the delete gate
+      // is still open for this run.
+      await BackgroundRescheduleService.resubmitProcessingTask(
+        tombstoneCapture: capture,
+      );
       AppLogger.bgTaskComplete(
         'BackgroundReschedule',
         durationMs: DateTime.now().difference(startTime).inMilliseconds,
@@ -127,7 +149,7 @@ class BackgroundRescheduleService {
   /// - A successful geocode wins.
   /// - After travelling, a failed geocode yields '' (unknown ->
   ///   global default method), NEVER the previous place's country:
-  ///   pinning the old official method to a new country is a silent
+  ///   pinning the old country's method to a new country is a silent
   ///   wrong answer, while '' is retried on the next run.
   /// - Without travel, a failed geocode keeps the cached country,
   ///   which still describes the same place.
@@ -143,22 +165,61 @@ class BackgroundRescheduleService {
     return cachedCountry;
   }
 
-  static Future<void> registerTasks() async {
+  /// [isIOS] injectable for tests. On iOS the one-off task is
+  /// NOT registered: workmanager_apple ignores initialDelay and
+  /// runs it immediately on every launch, racing the foreground
+  /// isolate over notifications/widget/lock/GPS (audit High).
+  /// iOS maintenance is the periodic BGAppRefresh task only;
+  /// the foreground load already schedules the full horizon.
+  /// Android keeps the 1-minute-delayed one-off (and the native
+  /// TimeChangeReceiver enqueues the same unique name itself).
+  static Future<void> registerTasks({bool? isIOS}) async {
+    // Re-onboarding rotation MUST run before the registration
+    // guard: on a fresh start after delete-my-data, main() calls
+    // registerTasks() before onboarding (activation is a no-op
+    // then, but the guard becomes complete), and onboarding
+    // completion calls registerTasks() again in the same session.
+    // If activation sat behind the guard, that second call would
+    // be skipped and the tombstone would stay `deleted:` — every
+    // background sync refused — until the next app restart.
+    // activateIfOnboarded is idempotent (no-op unless onboarding
+    // is done and no `active:` marker exists), so running it on
+    // every call cannot rotate the marker under in-flight work.
+    await DeleteTombstone.activateIfOnboarded();
     if (!InitializationGuard.tryInit('BackgroundRescheduleService')) {
       return;
     }
     try {
-      await Workmanager().registerOneOffTask(
-        oneOffUniqueName,
-        oneOffTaskName,
-        initialDelay: const Duration(minutes: 1),
-        existingWorkPolicy: ExistingWorkPolicy.replace,
-        constraints: Constraints(networkType: NetworkType.notRequired),
-      );
+      if (isIOS ?? Platform.isIOS) {
+        // BGProcessing via the plugin API (exists in pinned
+        // workmanager 0.9.0+3): a real BGProcessingTaskRequest
+        // with a 6-hour earliest begin, instead of the one-off
+        // task workmanager_apple ran immediately on launch. The
+        // dispatcher re-submits it after every run so the chain
+        // survives without an app open. Timing remains iOS's
+        // decision — best-effort, no 6-hour guarantee.
+        await Workmanager().registerProcessingTask(
+          oneOffUniqueName,
+          oneOffTaskName,
+          initialDelay: const Duration(hours: 6),
+          constraints: Constraints(networkType: NetworkType.notRequired),
+        );
+      } else {
+        await Workmanager().registerOneOffTask(
+          oneOffUniqueName,
+          oneOffTaskName,
+          initialDelay: const Duration(minutes: 1),
+          existingWorkPolicy: ExistingWorkPolicy.replace,
+          constraints: Constraints(networkType: NetworkType.notRequired),
+        );
+      }
       await Workmanager().registerPeriodicTask(
         periodicUniqueName,
         periodicTaskName,
         frequency: const Duration(hours: 6),
+        // First run after a full period, not immediately on
+        // launch racing the foreground schedule.
+        initialDelay: const Duration(hours: 6),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
         constraints: Constraints(networkType: NetworkType.notRequired),
       );
@@ -174,6 +235,35 @@ class BackgroundRescheduleService {
         reason: e.toString(),
       );
       rethrow;
+    }
+  }
+
+  /// Re-submits the iOS BGProcessing task after a background
+  /// run (one-shot per submission; see dispatcher). No-op on
+  /// Android and when the delete gate has closed for [capture]
+  /// — a run racing delete-my-data must not resurrect the task
+  /// the wipe just cancelled. Best-effort: failures are logged,
+  /// never fail the maintenance run that just completed.
+  static Future<void> resubmitProcessingTask({
+    bool? isIOS,
+    DeleteTombstoneCapture? tombstoneCapture,
+    Future<void> Function()? registerOverride,
+  }) async {
+    if (!(isIOS ?? Platform.isIOS)) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!await DeleteTombstone.allows(prefs, capture: tombstoneCapture)) {
+        return;
+      }
+      await (registerOverride ??
+          () => Workmanager().registerProcessingTask(
+            oneOffUniqueName,
+            oneOffTaskName,
+            initialDelay: const Duration(hours: 6),
+            constraints: Constraints(networkType: NetworkType.notRequired),
+          ))();
+    } catch (e) {
+      AppLogger.exception('BackgroundReschedule.resubmitProcessing', e);
     }
   }
 
@@ -218,6 +308,7 @@ class BackgroundRescheduleService {
     required bool manual,
     int? epoch,
     bool requireOnboardingDone = false,
+    DeleteTombstoneCapture? tombstoneCapture,
   }) async {
     if (!isValidCoordinate(lat, lng)) return;
     final startEpoch = epoch ?? DataEpoch.current;
@@ -231,9 +322,9 @@ class BackgroundRescheduleService {
       // before each write instead.
       Future<bool> allowed() async {
         if (!DataEpoch.isCurrent(startEpoch)) return false;
-        if (requireOnboardingDone) {
-          await prefs.reload();
-          if (!(prefs.getBool('onboarding_done') ?? false)) return false;
+        if (requireOnboardingDone &&
+            !await DeleteTombstone.allows(prefs, capture: tombstoneCapture)) {
+          return false;
         }
         return DataEpoch.isCurrent(startEpoch);
       }
@@ -333,9 +424,17 @@ class BackgroundRescheduleService {
   /// of resurrecting location, notifications or signatures. (The
   /// background isolate cannot see the foreground [DataEpoch]; this
   /// reloaded flag is its delete signal.)
-  static Future<bool> backgroundGateAllows(SharedPreferences prefs) async {
-    await prefs.reload();
-    if (!(prefs.getBool('onboarding_done') ?? false)) return false;
+  static Future<bool> backgroundGateAllows(
+    SharedPreferences prefs, {
+    DeleteTombstoneCapture? tombstoneCapture,
+  }) async {
+    // Durable delete tombstone + onboarding, re-read after
+    // reload: a run that started before delete-my-data (capture
+    // predates the `deleted:` marker) is refused here even
+    // though onboarding_done is only wiped at the very end.
+    if (!await DeleteTombstone.allows(prefs, capture: tombstoneCapture)) {
+      return false;
+    }
     final lat = prefs.getDouble(prefsLat);
     final lng = prefs.getDouble(prefsLng);
     return lat != null && lng != null && isValidCoordinate(lat, lng);
@@ -451,6 +550,7 @@ class BackgroundRescheduleService {
   );
 
   static Future<bool> _rescheduleAll({
+    DeleteTombstoneCapture? tombstoneCapture,
     LocationPermissionGateway? permissionGateway,
     Future<Position> Function()? positionProvider,
     Future<bool> Function()? cancelNotifications,
@@ -463,13 +563,17 @@ class BackgroundRescheduleService {
         generation != _runGeneration || !DataEpoch.isCurrent(startEpoch);
     try {
       final prefs = await SharedPreferences.getInstance();
+      // Capture the tombstone at run start when the dispatcher
+      // did not (foreground rescheduleNow): all gate checks in
+      // this run compare against this value.
+      final capture = tombstoneCapture ?? await DeleteTombstone.capture(prefs);
       // Gate FIRST, before any plugin/timezone init: without
       // completed onboarding or a saved location (fresh install /
       // after delete-my-data) maintenance must not take a GPS fix,
       // write anything, or even initialize scheduling. Checking
       // here also means the gate itself — not an init failure —
       // is what refuses the run.
-      if (!await backgroundGateAllows(prefs)) {
+      if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
         AppLogger.bgTaskComplete('BackgroundReschedule', durationMs: 0);
         return false;
       }
@@ -521,7 +625,9 @@ class BackgroundRescheduleService {
       // (periodic maintenance and rescheduleNow alike).
       Future<bool> cancelForPermissionDenied() async {
         if (superseded()) return false;
-        if (!await backgroundGateAllows(prefs)) return false;
+        if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
+          return false;
+        }
         if (superseded() || !await modeUnchanged()) return false;
         await prefs.setBool(prefsLocationStale, true);
         // Re-check gate + mode AFTER the stale write, immediately
@@ -529,10 +635,20 @@ class BackgroundRescheduleService {
         // return to GPS) or delete-my-data landing during that
         // write hands horizon ownership to the new path, and this
         // run must not cancel the horizon it just scheduled.
-        if (!await backgroundGateAllows(prefs)) return false;
+        if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
+          return false;
+        }
         if (superseded() || !await modeUnchanged()) return false;
         await (cancelNotifications ??
             NotificationService.instance.cancelAllPrayerNotifications)();
+        // Same reasoning for the app lock: do not keep locking at
+        // the cached place's times after permission revocation.
+        await AppLockService.syncFromPrayerDays(
+          const [],
+          epoch: startEpoch,
+          requireOnboardingGate: true,
+          tombstoneCapture: capture,
+        );
         return false;
       }
 
@@ -603,7 +719,9 @@ class BackgroundRescheduleService {
           // gate after reload before writing anything back. A mode
           // switch or a newer run during the fix also stops this
           // run from overwriting the new mode's place.
-          if (!await backgroundGateAllows(prefs)) return false;
+          if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
+            return false;
+          }
           if (superseded() || !await modeUnchanged()) return false;
           lat = pos.latitude;
           lng = pos.longitude;
@@ -614,6 +732,7 @@ class BackgroundRescheduleService {
             manual: false,
             epoch: startEpoch,
             requireOnboardingDone: true,
+            tombstoneCapture: capture,
           );
         } catch (e) {
           // Permission revoked between the pre-check and the fix
@@ -631,7 +750,9 @@ class BackgroundRescheduleService {
           // the cached location may be used within maxLocationAge.
           if (stale) {
             // Gate re-checked after reload before this write too.
-            if (!await backgroundGateAllows(prefs)) return false;
+            if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
+              return false;
+            }
             await prefs.setBool(prefsLocationStale, true);
             AppLogger.exception('BackgroundReschedule.staleLocation', e);
             return false;
@@ -717,6 +838,12 @@ class BackgroundRescheduleService {
           cancelNotifications: cancelNotifications,
           shouldCancel: () => !superseded(),
         );
+        await AppLockService.syncFromPrayerDays(
+          const [],
+          epoch: startEpoch,
+          requireOnboardingGate: true,
+          tombstoneCapture: capture,
+        );
         return false;
       }
 
@@ -736,7 +863,27 @@ class BackgroundRescheduleService {
       // after its own reload, before scheduling and before the
       // signature write): a task running during delete-my-data
       // must not reschedule or rewrite signatures after the wipe.
-      if (!await backgroundGateAllows(prefs)) return false;
+      if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
+        return false;
+      }
+      if (superseded() || !await modeUnchanged()) return false;
+      // App-lock re-arm (QA-C8): maintenance rolls the lock
+      // horizon forward with the same computed days, so locking
+      // does not die the day after the app was last opened.
+      // Best-effort inside syncFromPrayerDays (never throws); on
+      // Android's background isolate the app_lock channel is not
+      // registered and this no-ops — the multi-day stored
+      // horizon from the last foreground sync is the guarantee
+      // there. Gate/mode re-checked after, before scheduling.
+      await AppLockService.syncFromPrayerDays(
+        prayerDays,
+        epoch: startEpoch,
+        requireOnboardingGate: true,
+        tombstoneCapture: capture,
+      );
+      if (!await backgroundGateAllows(prefs, tombstoneCapture: capture)) {
+        return false;
+      }
       if (superseded() || !await modeUnchanged()) return false;
       if (scheduleNotifications != null) {
         await scheduleNotifications(prayerDays);
@@ -751,12 +898,10 @@ class BackgroundRescheduleService {
         requestPermission: false,
         epoch: startEpoch,
         requireOnboardingGate: true,
+        tombstoneCapture: capture,
       );
       final report = NotificationService.instance.lastScheduleReport;
-      AppLogger.notifSchedule(
-        'AllPrayers',
-        count: report?.desired ?? 0,
-      );
+      AppLogger.notifSchedule('AllPrayers', count: report?.desired ?? 0);
       return report != null && report.failed == 0 && report.desired > 0;
     } catch (e, st) {
       AppLogger.bgTaskFailure(
@@ -766,6 +911,91 @@ class BackgroundRescheduleService {
       );
       return false;
     }
+  }
+
+  /// Reconstructs one day's instants from HH:mm strings anchored on
+  /// [date] in [ianaTimezone], unwrapping sequentially: each entry
+  /// that is not after its predecessor belongs to the following
+  /// night. This is THE unwrap used by the foreground merge, the
+  /// background merge and the home transition timer — the paths
+  /// previously disagreed, and the background one put a
+  /// post-midnight Maghrib (Tromsø June: Maghrib 00:27, Isha
+  /// 00:32) on the previous night, silently losing that adhan.
+  static Map<String, tz.TZDateTime> unwrapDayTimes({
+    required DateTime date,
+    required String ianaTimezone,
+    required String fajr,
+    required String sunrise,
+    required String dhuhr,
+    required String asr,
+    required String maghrib,
+    required String isha,
+  }) {
+    final location = tz.getLocation(ianaTimezone);
+    tz.TZDateTime at(String hhmm, tz.TZDateTime? after) {
+      final parts = hhmm.split(':');
+      var dt = tz.TZDateTime(
+        location,
+        date.year,
+        date.month,
+        date.day,
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+      );
+      // A minute or two earlier is display rounding (floored
+      // Sunrise vs ceiled Fajr), not next-day: clamp to the
+      // predecessor. Strictly earlier by more unwraps; equal
+      // minutes stay (polar days can display two prayers in the
+      // same minute).
+      if (after != null &&
+          dt.isBefore(after) &&
+          after.difference(dt) <= const Duration(minutes: 2)) {
+        return after;
+      }
+      while (after != null && dt.isBefore(after)) {
+        dt = dt.add(const Duration(days: 1));
+      }
+      return dt;
+    }
+
+    final fajrAt = at(fajr, null);
+    final sunriseAt = at(sunrise, fajrAt);
+    final dhuhrAt = at(dhuhr, sunriseAt);
+    final asrAt = at(asr, dhuhrAt);
+    final maghribAt = at(maghrib, asrAt);
+    final ishaAt = at(isha, maghribAt);
+    return {
+      'Fajr': fajrAt,
+      'Sunrise': sunriseAt,
+      'Dhuhr': dhuhrAt,
+      'Asr': asrAt,
+      'Maghrib': maghribAt,
+      'Isha': ishaAt,
+    };
+  }
+
+  /// Today's notification instants when the displayed times came
+  /// from the API swap: the API-verified HH:mm strings, unwrapped
+  /// sequentially — except Asr, which always stays the LOCAL
+  /// calculation (Aladhan's Asr is never swapped in; a stale cache
+  /// written before that rule must not resurrect it either).
+  static Map<String, tz.TZDateTime> mergeApiVerifiedDay({
+    required AladhanPrayerTimesModel cached,
+    required Map<String, tz.TZDateTime> localDay,
+  }) {
+    final merged = unwrapDayTimes(
+      date: cached.date,
+      ianaTimezone: cached.ianaTimezone,
+      fajr: cached.fajr,
+      sunrise: cached.sunrise,
+      dhuhr: cached.dhuhr,
+      asr: cached.asr,
+      maghrib: cached.maghrib,
+      isha: cached.isha,
+    );
+    final localAsr = localDay['Asr'];
+    if (localAsr != null) merged['Asr'] = localAsr;
+    return merged;
   }
 
   static Future<void> _mergeApiVerifiedToday(
@@ -787,31 +1017,10 @@ class BackgroundRescheduleService {
         settingsKey: settings.cacheKeyFragment,
       );
       if (cached == null || cached.source != 'api-verification') return;
-      final location = tz.getLocation(ianaTimezone);
-      tz.TZDateTime at(String hhmm, {bool afterMaghrib = false}) {
-        final parts = hhmm.split(':');
-        var dt = tz.TZDateTime(
-          location,
-          cached.date.year,
-          cached.date.month,
-          cached.date.day,
-          int.parse(parts[0]),
-          int.parse(parts[1]),
-        );
-        if (afterMaghrib && !dt.isAfter(prayerDays.first['Maghrib']!)) {
-          dt = dt.add(const Duration(days: 1));
-        }
-        return dt;
-      }
-
-      prayerDays[0] = {
-        'Fajr': at(cached.fajr),
-        'Sunrise': at(cached.sunrise),
-        'Dhuhr': at(cached.dhuhr),
-        'Asr': at(cached.asr),
-        'Maghrib': at(cached.maghrib),
-        'Isha': at(cached.isha, afterMaghrib: true),
-      };
+      prayerDays[0] = mergeApiVerifiedDay(
+        cached: cached,
+        localDay: prayerDays.first,
+      );
     } catch (e) {
       AppLogger.exception('BackgroundReschedule.mergeApiToday', e);
     }
@@ -875,25 +1084,43 @@ class BackgroundRescheduleService {
           date: calcDate,
           settings: settings,
         );
-        tz.TZDateTime at(DateTime utc) {
+        tz.TZDateTime at(DateTime utc, {bool floor = false}) {
           // Keep the real instant (polar Maghrib/Isha can fall after
-          // midnight on the next calendar day), rounded up to the minute
-          // to match the displayed times.
+          // midnight on the next calendar day), rounded to the minute
+          // exactly as displayed: ceil for prayer starts, floor for
+          // Sunrise (the end of Fajr).
           var local = tz.TZDateTime.from(utc, location);
-          if (local.second > 0 || local.millisecond > 0) {
+          if (!floor &&
+              (local.second > 0 ||
+                  local.millisecond > 0 ||
+                  local.microsecond > 0)) {
             local = local.add(
               Duration(
                 seconds: 60 - local.second,
                 milliseconds: -local.millisecond,
+                microseconds: -local.microsecond,
+              ),
+            );
+          } else if (floor) {
+            local = local.subtract(
+              Duration(
+                seconds: local.second,
+                milliseconds: local.millisecond,
+                microseconds: local.microsecond,
               ),
             );
           }
           return local;
         }
 
+        final fajrAt = at(calc.prayerTimes.fajr);
+        var sunriseAt = at(calc.prayerTimes.sunrise, floor: true);
+        // Seconds-apart polar Fajr/Sunrise: the floored Sunrise
+        // must not notify before the ceiled Fajr.
+        if (sunriseAt.isBefore(fajrAt)) sunriseAt = fajrAt;
         result.add({
-          'Fajr': at(calc.prayerTimes.fajr),
-          'Sunrise': at(calc.prayerTimes.sunrise),
+          'Fajr': fajrAt,
+          'Sunrise': sunriseAt,
           'Dhuhr': at(calc.prayerTimes.dhuhr),
           'Asr': at(calc.prayerTimes.asr),
           'Maghrib': at(calc.prayerTimes.maghrib),

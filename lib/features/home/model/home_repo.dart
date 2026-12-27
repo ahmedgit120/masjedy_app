@@ -30,8 +30,10 @@ import 'prayer_method_mapper.dart';
 ///    [HomeRepository.maxApiDifferenceMinutes] for any prayer —
 ///    silently replaces the displayed times via [apiCorrections],
 ///    updates the cache, and the caller reschedules notifications so
-///    adhan matches what is shown. Anything further off is treated as
-///    a wrong-day/wrong-method response and local times stay.
+///    adhan matches what is shown. Asr is exempt: it is never taken
+///    from the API (see apiCorrectionFor). Anything further off is
+///    treated as a wrong-day/wrong-method response and local times
+///    stay.
 typedef CountryGeocoder = Future<String> Function(double lat, double lng);
 
 typedef PrayerApiFetcher =
@@ -41,7 +43,6 @@ typedef PrayerApiFetcher =
       required String countryCode,
       required String ianaTimezone,
       DateTime? date,
-      double altitude,
       PrayerSettings settings,
     });
 
@@ -77,7 +78,7 @@ class HomeRepository {
   }
 
   /// A manually picked city must match the cache this closely;
-  /// the general 25 km cache radius would otherwise swallow a
+  /// the general 5 km cache radius would otherwise swallow a
   /// deliberate move to a nearby city and keep showing the old one.
   static const double exactLocationCacheRadiusKm = 1;
 
@@ -152,7 +153,12 @@ class HomeRepository {
       fajr: shifted(api.fajr, settings.adjustmentFor('fajr')),
       sunrise: shifted(api.sunrise, settings.adjustmentFor('sunrise')),
       dhuhr: shifted(api.dhuhr, settings.adjustmentFor('dhuhr')),
-      asr: shifted(api.asr, settings.adjustmentFor('asr')),
+      // Asr is NEVER swapped from the API: Aladhan's Asr carries a
+      // declination-epoch error that reaches ~7 min at high
+      // latitude (Reykjavik 2026-01-15: API −7.3 min vs exact),
+      // while the corrected local Asr is exact. The local Asr
+      // already includes method + user adjustments.
+      asr: local.asr,
       maghrib: shifted(api.maghrib, settings.adjustmentFor('maghrib')),
       isha: shifted(api.isha, settings.adjustmentFor('isha')),
       latitude: api.latitude,
@@ -171,7 +177,6 @@ class HomeRepository {
         corrected.fajr == local.fajr &&
         corrected.sunrise == local.sunrise &&
         corrected.dhuhr == local.dhuhr &&
-        corrected.asr == local.asr &&
         corrected.maghrib == local.maghrib &&
         corrected.isha == local.isha;
     if (identical) return null;
@@ -185,7 +190,8 @@ class HomeRepository {
       (local.fajr, corrected.fajr),
       (local.sunrise, corrected.sunrise),
       (local.dhuhr, corrected.dhuhr),
-      (local.asr, corrected.asr),
+      // Asr excluded from the bound too: a far-off API Asr must not
+      // veto an otherwise valid correction of the other prayers.
       (local.maghrib, corrected.maghrib),
       (local.isha, corrected.isha),
     ];
@@ -193,6 +199,56 @@ class HomeRepository {
       var diff = (mins(localTime) - mins(apiTime)).abs();
       if (diff > 720) diff = 1440 - diff;
       if (diff > maxApiDifferenceMinutes) return null;
+    }
+    // Instant-order guard: Asr stays local while its neighbours
+    // come from the API, so at polar latitudes (Asr-Maghrib gap
+    // under the 10-minute bound) an API Maghrib a few minutes
+    // earlier can land BEFORE the local Asr, inverting the day
+    // and losing/misordering the adhan. Anchor every corrected
+    // time to its local counterpart's unwrapped instant (signed
+    // circular difference) and require the corrected sequence to
+    // stay non-decreasing in that frame; any inversion rejects
+    // the whole swap and local times stay.
+    List<int> unwrap(List<String> times) {
+      final out = <int>[mins(times.first)];
+      for (var i = 1; i < times.length; i++) {
+        var v = mins(times[i]);
+        if (v < out.last && out.last - v <= 1 && out.last < 24 * 60) {
+          v = out.last;
+        }
+        while (v < out.last) {
+          v += 24 * 60;
+        }
+        out.add(v);
+      }
+      return out;
+    }
+
+    final localTimes = [
+      local.fajr,
+      local.sunrise,
+      local.dhuhr,
+      local.asr,
+      local.maghrib,
+      local.isha,
+    ];
+    final correctedTimes = [
+      corrected.fajr,
+      corrected.sunrise,
+      corrected.dhuhr,
+      corrected.asr,
+      corrected.maghrib,
+      corrected.isha,
+    ];
+    final localUnwrapped = unwrap(localTimes);
+    var previous = -1 << 30;
+    for (var i = 0; i < localTimes.length; i++) {
+      var signed = mins(correctedTimes[i]) - mins(localTimes[i]);
+      if (signed > 720) signed -= 1440;
+      if (signed < -720) signed += 1440;
+      final instant = localUnwrapped[i] + signed;
+      if (instant < previous) return null;
+      previous = instant;
     }
     return corrected;
   }
@@ -202,10 +258,11 @@ class HomeRepository {
     try {
       final position = await SharedLocationService.instance
           .getCurrentLocation();
+      // GPS altitude is deliberately not read: sea-level
+      // convention, see docs/prayer-accuracy.md.
       return _calculatePrayerTime(
         position.latitude,
         position.longitude,
-        altitude: position.altitude,
         manual: false,
       );
     } catch (e, st) {
@@ -227,7 +284,7 @@ class HomeRepository {
 
     /// True for a manually picked city: cached times are reused only
     /// when they belong to (essentially) that exact place, not merely
-    /// somewhere within the general 25 km cache radius.
+    /// somewhere within the general 5 km cache radius.
     bool requireExactLocation = false,
 
     /// Explicit source of these coordinates: true only for a
@@ -274,7 +331,6 @@ class HomeRepository {
   Future<Either<Failure, AladhanPrayerTimesModel>> _calculatePrayerTime(
     double latitude,
     double longitude, {
-    double? altitude,
     DateTime? date,
     String? countryOverride,
     String? timezoneOverride,
@@ -369,7 +425,7 @@ class HomeRepository {
       final option = PrayerMethodMapper.resolve(countryCode, settings);
 
       // 1) Valid cache for today, checked against the current request.
-      // For a manually picked city the 25 km radius is too loose: a
+      // For a manually picked city the 5 km radius is too loose: a
       // nearby-but-different city must recalculate, not reuse.
       // Fallback resolution must not return the cached (non-fallback)
       // model either: that would silently un-flag fallback times and
@@ -421,7 +477,7 @@ class HomeRepository {
         latitude: latitude,
         longitude: longitude,
         countryCode: countryCode,
-        altitude: altitude ?? 0,
+        altitude: 0,
         date: effectiveDate,
         settingsKey: settings.cacheKeyFragment,
       );
@@ -509,7 +565,6 @@ class HomeRepository {
         final api = await _apiFetcher(
           latitude: local.latitude,
           longitude: local.longitude,
-          altitude: local.altitude,
           countryCode: countryCode,
           ianaTimezone: local.ianaTimezone,
           date: local.date,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -89,6 +90,45 @@ class TimezoneResolver {
   static void ensureTzDataInitialized() {
     if (!tz.timeZoneDatabase.isInitialized) {
       tz_data.initializeTimeZones();
+    }
+  }
+
+  static Future<void>? _warmUpFuture;
+  static bool _isWarmedUp = false;
+
+  /// Whether [warmUp] has finished decoding the finder index in
+  /// this isolate.
+  static bool get isWarmedUp => _isWarmedUp;
+
+  /// Decode the finder boundary index ahead of the first real
+  /// lookup, so that lookup does not pay the one-time decode
+  /// (measured ~19 ms median AOT on a desktop VM, 2026-12-23;
+  /// expect more on a phone) on whatever user-facing path happens
+  /// to resolve first. Idempotent and never throws: concurrent
+  /// and repeat calls share the first call's future.
+  ///
+  /// The decode is synchronous CPU work on THIS isolate — the
+  /// package index is a per-isolate static, so warming a
+  /// background isolate would not warm this one, and
+  /// `finder.ensurePreloaded()` runs its body synchronously
+  /// despite returning a Future. The zero-delay yield below is
+  /// therefore load-bearing: it lets the caller's current frame /
+  /// event-loop turn finish before the decode blocks. Callers
+  /// should still schedule this after the first frame (main.dart
+  /// does), never before runApp. If a real [resolve] races ahead
+  /// of the warmup it decodes synchronously exactly as before —
+  /// no behaviour change, just no benefit for that one lookup.
+  static Future<void> warmUp() => _warmUpFuture ??= _warmUp();
+
+  static Future<void> _warmUp() async {
+    try {
+      await Future<void>.delayed(Duration.zero);
+      await finder.ensurePreloaded();
+      _isWarmedUp = true;
+    } catch (_) {
+      // Category only — never log the raw error. A failed warmup
+      // is not fatal: resolve() falls back as before.
+      AppLogger.log('tz_warmup_failed');
     }
   }
 
@@ -445,12 +485,27 @@ class TimezoneResolver {
   /// Formats a UTC [DateTime] as HH:mm in [ianaTimezone], rounding UP to
   /// the next minute whenever there are leftover seconds, so a displayed
   /// or notified time never precedes the calculated instant.
-  static String formatHhMm(DateTime? utcTime, String ianaTimezone) {
+  ///
+  /// With [floor] the time is rounded DOWN instead. That is the safe
+  /// direction for Sunrise only: sunrise is the END of Fajr, so
+  /// showing/notifying it up to 59 s late (the ceil) would tell the
+  /// user Fajr is still in time after the sun has risen. Every
+  /// prayer start keeps the ceil.
+  static String formatHhMm(
+    DateTime? utcTime,
+    String ianaTimezone, {
+    bool floor = false,
+  }) {
     if (utcTime == null) return '00:00';
     var local = utcToLocationLocal(utcTime, ianaTimezone);
-    if (local.second > 0 || local.millisecond > 0) {
+    if (!floor &&
+        (local.second > 0 || local.millisecond > 0 || local.microsecond > 0)) {
       local = local.add(
-        Duration(seconds: 60 - local.second, milliseconds: -local.millisecond),
+        Duration(
+          seconds: 60 - local.second,
+          milliseconds: -local.millisecond,
+          microseconds: -local.microsecond,
+        ),
       );
     }
     return '${local.hour.toString().padLeft(2, '0')}:'
