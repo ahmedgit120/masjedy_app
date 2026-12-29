@@ -6,7 +6,7 @@
 	     registered for the bundle id in the Apple Developer portal. -->
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.example.mosquesApp</string>
+		<string>group.com.masjedy.app</string>
 	</array>
 </dict>
 </plist>

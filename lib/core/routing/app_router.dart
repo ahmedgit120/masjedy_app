@@ -19,6 +19,7 @@ import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
 import 'package:mosques_app/features/recitations/recitations_screen.dart';
 import 'package:mosques_app/features/qibla/qibla_screen.dart';
 import 'package:mosques_app/features/tasbih/tasbih_screen.dart';
+import 'package:mosques_app/features/app_lock/app_lock_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
 import 'package:mosques_app/features/more/views/adhan_sound_settings_screen.dart';
 import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
@@ -83,6 +84,8 @@ class AppRouter {
         return _createRoute(const QiblaScreen(), settings);
       case Routes.tasbih:
         return _createRoute(const TasbihScreen(), settings);
+      case Routes.appLock:
+        return _createRoute(const AppLockScreen(), settings);
       case Routes.kahf:
         // Bundled verbatim Tanzil text; no arguments, no location.
         return _createRoute(const KahfScreen(), settings);
@@ -99,14 +102,15 @@ class AppRouter {
           settings,
         );
       case Routes.bottomNavScreen:
+      case '/':
+        // '/' arrives from notification taps / deep links /
+        // launcher intents; it must land on the app, not an
+        // error screen (seen on a real Galaxy, 2026-12-26).
         return _createRoute(const BottomNavScreen(), settings);
       default:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => Scaffold(
-            body: Center(child: Text('No route defined for ${settings.name}')),
-          ),
-        );
+        // Unknown routes fall back to the app instead of a
+        // dead-end error screen the user cannot leave.
+        return _createRoute(const BottomNavScreen(), settings);
     }
   }
 

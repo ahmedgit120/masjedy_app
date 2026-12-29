@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -182,8 +183,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               _sectionTitle('adhkar_all_chapters'.tr()),
               _chaptersSliver(dataset),
             ],
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                scrollBottomPadding(context),
+              ),
               sliver: SliverToBoxAdapter(child: AdhkarAttributionFooter()),
             ),
           ],
@@ -345,8 +351,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           // Card contents scale with ScreenUtil (.w/.sp), so the
           // fixed extent must scale with width too or tablets
           // overflow.
-          final extent = (152 * constraints.crossAxisExtent / 390)
-              .clamp(144.0, 340.0);
+          final textScale = MediaQuery.textScalerOf(
+            context,
+          ).scale(1).clamp(1.0, 1.6);
+          final extent =
+              (160 * constraints.crossAxisExtent / 390 * textScale).clamp(
+                152.0,
+                420.0,
+              );
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,

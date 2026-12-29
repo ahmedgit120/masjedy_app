@@ -3,7 +3,7 @@
 <plist version="1.0">
 	<dict>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>Masjidy uses your location while you use the app to calculate prayer times for your current place and find nearby mosques. / يستخدم مسجدي موقعك أثناء استخدام التطبيق لحساب مواعيد الصلاة لمكانك الحالي والعثور على المساجد القريبة.</string>
+		<string>Masjedy uses your location while you use the app to calculate prayer times for your current place and find nearby mosques. / يستخدم مسجدي موقعك أثناء استخدام التطبيق لحساب مواعيد الصلاة لمكانك الحالي والعثور على المساجد القريبة.</string>
 		<key>UIBackgroundModes</key>
 		<array>
 			<string>fetch</string>
@@ -20,7 +20,7 @@
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>
-		<string>Masjidy</string>
+		<string>Masjedy</string>
 		<key>CFBundleExecutable</key>
 		<string>$(EXECUTABLE_NAME)</string>
 		<key>CFBundleIdentifier</key>

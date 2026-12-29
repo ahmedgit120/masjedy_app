@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -151,7 +152,12 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView.builder(
-            padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 32.h),
+            padding: EdgeInsets.fromLTRB(
+              16.w,
+              8.h,
+              16.w,
+              scrollBottomPadding(context),
+            ),
             itemCount: widget.entries.length + 2,
             itemBuilder: (context, index) {
               if (index == 0) return _togglesRow();

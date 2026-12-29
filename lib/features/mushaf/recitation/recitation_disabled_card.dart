@@ -58,34 +58,47 @@ class RecitationDisabledCard extends StatelessWidget {
             SizedBox(height: 8.h),
             Text('recitation_disabled_note'.tr(), style: AppStyle.regular14),
             SizedBox(height: 12.h),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    // Disabled: licensing gate closed (Phase 7).
-                    onPressed: null,
-                    icon: const Icon(Icons.play_arrow),
-                    label: Text(
-                      'recitation_play_surah'.tr(
-                        namedArgs: {'number': '$surah'},
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            // Narrow screens: Play/Download stack full-width so
+            // "Play surah N" is never truncated by the download
+            // button squeezing it.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final play = FilledButton.icon(
+                  // Disabled: licensing gate closed (Phase 7).
+                  onPressed: null,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(
+                    'recitation_play_surah'.tr(namedArgs: {'number': '$surah'}),
+                    textAlign: TextAlign.center,
                   ),
-                ),
-                SizedBox(width: 12.w),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    // Disabled: licensing gate closed (Phase 7).
-                    onPressed: null,
-                    icon: const Icon(Icons.download_outlined),
-                    label: Text(
-                      'recitation_download'.tr(),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                );
+                final download = OutlinedButton.icon(
+                  // Disabled: licensing gate closed (Phase 7).
+                  onPressed: null,
+                  icon: const Icon(Icons.download_outlined),
+                  label: Text(
+                    'recitation_download'.tr(),
+                    textAlign: TextAlign.center,
                   ),
-                ),
-              ],
+                );
+                if (constraints.maxWidth < 340) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      play,
+                      SizedBox(height: 10.h),
+                      download,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: play),
+                    SizedBox(width: 12.w),
+                    Expanded(child: download),
+                  ],
+                );
+              },
             ),
           ],
         ),

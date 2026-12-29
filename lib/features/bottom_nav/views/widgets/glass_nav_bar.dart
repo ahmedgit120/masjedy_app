@@ -20,6 +20,31 @@ class GlassNavBar extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Fixed bar height (logical px, never `.h`-scaled: a scaled
+  /// spacer under a fixed bar is what slid tab content under the
+  /// nav on short screens).
+  static const double barHeight = 72;
+
+  /// Gap between the bar and the system bottom inset.
+  static const double bottomMargin = 12;
+
+  /// Scroll bottom padding tab screens need so their last row
+  /// clears the floating bar entirely, on every screen height.
+  static double clearance(BuildContext context) {
+    // The bar grows past [barHeight] at large system text so the
+    // labels are never clipped; clearance grows with it.
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final grown = barHeight + (scale > 1 ? (scale - 1) * 18 : 0);
+    // Inside the tab Scaffold (extendBody) the body MediaQuery
+    // has viewPadding zeroed but padding.bottom set to the nav's
+    // total height incl. system inset — trust whichever is
+    // larger so the inset is never lost.
+    final fromFormula =
+        grown + bottomMargin + MediaQuery.viewPaddingOf(context).bottom;
+    final fromScaffold = MediaQuery.paddingOf(context).bottom;
+    return (fromFormula > fromScaffold ? fromFormula : fromScaffold) + 16;
+  }
+
   static const _items = [
     NavItem(icon: Icons.home_rounded, label: 'nav_home'),
     NavItem(icon: Icons.search_rounded, label: 'nav_search'),
@@ -34,13 +59,18 @@ class GlassNavBar extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 20.h),
+          padding: EdgeInsets.fromLTRB(
+            16.w,
+            0,
+            16.w,
+            bottomMargin + MediaQuery.viewPaddingOf(context).bottom,
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(28.r),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
               child: Container(
-                height: 68,
+                constraints: const BoxConstraints(minHeight: barHeight),
                 decoration: BoxDecoration(
                   color: AppColor.surfaceContainer.withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(28.r),
@@ -101,7 +131,7 @@ class NavItemWidget extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeInOut,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 decoration: BoxDecoration(
                   color: isActive
                       ? AppColor.primaryColor1.withValues(alpha: 0.15)
@@ -127,7 +157,7 @@ class NavItemWidget extends StatelessWidget {
                       duration: const Duration(milliseconds: 200),
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: isActive
                             ? FontWeight.w600
                             : FontWeight.w400,

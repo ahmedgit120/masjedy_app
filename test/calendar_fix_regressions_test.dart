@@ -581,7 +581,10 @@ void main() {
       expect(box.isEmpty, isTrue);
       expect(DataEpoch.current, greaterThan(epochBefore));
       // Only the signature record survives, for a retry.
-      expect(prefs.getKeys(), {'scheduled_notification_signatures_v1'});
+      expect(prefs.getKeys(), {
+        'scheduled_notification_signatures_v1',
+        'delete_my_data_tombstone_v1',
+      });
     });
 
     test('complete delete leaves no prefs at all', () async {
@@ -599,7 +602,7 @@ void main() {
         shareCacheRoot: Directory.systemTemp,
       );
       expect(result.isComplete, isTrue);
-      expect(prefs.getKeys(), isEmpty);
+      expect(prefs.getKeys(), {'delete_my_data_tombstone_v1'});
     });
 
     test('background gate: no onboarding/location means no run', () async {

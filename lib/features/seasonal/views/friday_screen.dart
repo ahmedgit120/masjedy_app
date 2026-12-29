@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,7 +93,12 @@ class _FridayScreenState extends State<FridayScreen> {
     return SeasonalScaffold(
       title: 'friday_section'.tr(),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 32.h),
+        padding: EdgeInsets.fromLTRB(
+          16.w,
+          12.h,
+          16.w,
+          scrollBottomPadding(context),
+        ),
         children: [
           SeasonalCard(
             highlighted: state.kahfHighlighted,

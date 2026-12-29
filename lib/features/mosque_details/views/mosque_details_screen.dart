@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../core/constants/app_colors.dart';
@@ -84,7 +85,7 @@ class _SuccessView extends StatelessWidget {
               MosqueActionButtons(mosque: mosque),
               SizedBox(height: 16.h),
               MosqueAboutCard(address: mosque.locationLabel),
-              SizedBox(height: 32.h),
+              SizedBox(height: scrollBottomPadding(context)),
             ],
           ),
         ),

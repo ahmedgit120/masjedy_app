@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
@@ -33,7 +34,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
         ),
         body: SingleChildScrollView(
-          padding: EdgeInsets.all(24.w),
+          padding: EdgeInsets.fromLTRB(
+            24.w,
+            24.w,
+            24.w,
+            scrollBottomPadding(context, extra: 24),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -102,6 +108,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
                         'privacy_bullet_location'.tr(),
                         'privacy_bullet_preferences'.tr(),
                         'privacy_bullet_favorites'.tr(),
+                        'privacy_bullet_external_services'.tr(),
+                        'privacy_bullet_app_lock'.tr(),
                       ],
                     ),
                     SizedBox(height: 24.h),
@@ -114,6 +122,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                         'privacy_bullet_prayer_times'.tr(),
                         'privacy_bullet_mosques'.tr(),
                         'privacy_bullet_notifications'.tr(),
+                        'privacy_bullet_app_lock_usage'.tr(),
                       ],
                     ),
                     SizedBox(height: 24.h),

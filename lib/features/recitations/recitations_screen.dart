@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_style.dart';
@@ -386,19 +387,34 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
           ),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                scrollBottomPadding(context),
+              ),
               itemCount: _visible.length,
               itemBuilder: (_, i) => _trackCard(_visible[i]),
             ),
           ),
           if (_handler != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                scrollBottomPadding(context, extra: 16),
+              ),
               child: _playerCard(),
             )
           else if (widget.previewPlayer)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                scrollBottomPadding(context, extra: 16),
+              ),
               child: _playerBody(
                 pos: const Duration(seconds: 18),
                 dur: const Duration(seconds: 52),
@@ -421,14 +437,12 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
     final p = _downloads.progress[t.id];
     final downloaded = state == DownloadState.downloaded;
     final status = switch (state) {
-      DownloadState.downloaded =>
-        _ar ? 'دون إنترنت' : 'Offline',
+      DownloadState.downloaded => _ar ? 'دون إنترنت' : 'Offline',
       DownloadState.downloading =>
         '${_ar ? 'جارٍ التنزيل' : 'Downloading'} ${p == null ? '' : '${(p * 100).round()}%'}',
       DownloadState.paused => _ar ? 'موقوف مؤقتًا' : 'Paused',
       DownloadState.failed => _ar ? 'فشل التنزيل' : 'Download failed',
-      DownloadState.notDownloaded =>
-        _ar ? 'بث أو تنزيل' : 'Stream / download',
+      DownloadState.notDownloaded => _ar ? 'بث أو تنزيل' : 'Stream / download',
     };
     final statusIcon = switch (state) {
       DownloadState.downloaded => Icons.offline_pin_outlined,
@@ -495,11 +509,15 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                       Text(
                         _ar ? t.surahNameAr : t.surahNameEn,
                         style: AppStyle.semiBold16,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: 2,
                       ),
                       const SizedBox(height: 3),
-                      Row(
+                      // Wrap: on narrow screens the duration drops
+                      // whole to the next line instead of squeezing
+                      // the status into word-by-word wrapping.
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
                         children: [
                           Icon(
                             statusIcon,
@@ -508,27 +526,23 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                                 ? AppColor.errorColor
                                 : AppColor.primaryColor1,
                           ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              status,
-                              style: AppStyle.regular14.copyWith(
-                                color: state == DownloadState.failed
-                                    ? AppColor.errorColor
-                                    : AppColor.onSurfaceVariant,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          Text(
+                            status,
+                            softWrap: false,
+                            style: AppStyle.regular14.copyWith(
+                              color: state == DownloadState.failed
+                                  ? AppColor.errorColor
+                                  : AppColor.onSurfaceVariant,
                             ),
                           ),
-                          if (t.durationMs > 0) ...[
+                          if (t.durationMs > 0)
                             Text(
-                              '  ·  ${_fmt(Duration(milliseconds: t.durationMs))}',
+                              '· ${_fmt(Duration(milliseconds: t.durationMs))}',
+                              softWrap: false,
                               style: AppStyle.regular14.copyWith(
                                 color: AppColor.textSecondary,
                               ),
                             ),
-                          ],
                         ],
                       ),
                     ],

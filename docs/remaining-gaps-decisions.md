@@ -40,7 +40,7 @@ No edit made without Ahmed's explicit approval of exact wording.
 - Physical Android/iPhone device tests (notifications, GPS, background,
   adhan sound, TalkBack/VoiceOver).
 - Installable iOS build: paid Apple Developer ($99/yr) or SideStore route;
-  real Bundle ID (currently `com.example.mosquesApp`); iOS widget target
+  real Bundle ID (currently `com.masjedy.app`); iOS widget target
   linking needs Mac/Xcode verification; 5 iOS mp3 binaries absent from
   GitHub (text-snapshot limit).
 - Recitations: written licence confirmation (e.g. MP3Quran) before enabling.

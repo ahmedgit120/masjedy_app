@@ -162,7 +162,7 @@ void main() {
       expect(await ours.exists(), isFalse);
       expect(await oursCache.exists(), isFalse);
       expect(await keep.exists(), isTrue);
-      expect(prefs.getKeys(), isEmpty);
+      expect(prefs.getKeys(), {'delete_my_data_tombstone_v1'});
     });
   });
 

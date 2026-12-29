@@ -245,7 +245,7 @@ void main() {
 
     test('iOS extension source, app group and channel agree', () {
       final swift = read('ios/PrayerWidget/MasjedyWidget.swift');
-      expect(swift, contains('group.com.example.mosquesApp'));
+      expect(swift, contains('group.com.masjedy.app'));
       expect(swift, contains('widget_payload_v1'));
       expect(swift, contains('MasjedyNextPrayer'));
       expect(swift, contains('MasjedyPrayerTimes'));
@@ -257,7 +257,7 @@ void main() {
         'ios/Runner/Runner.entitlements',
         'ios/PrayerWidget/PrayerWidget.entitlements',
       ]) {
-        expect(read(f), contains('group.com.example.mosquesApp'), reason: f);
+        expect(read(f), contains('group.com.masjedy.app'), reason: f);
       }
       expect(
         read('ios/PrayerWidget/Info.plist'),
