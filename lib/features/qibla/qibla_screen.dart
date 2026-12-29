@@ -406,7 +406,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     final cardinal = 'qibla_cardinal_${QiblaLogic.cardinalIndex(bearing)}'.tr();
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(24.w, 8.h, 24.w, 32.h),
+      padding: EdgeInsets.fromLTRB(24.w, 8.h, 24.w, 32),
       child: Column(
         children: [
           Container(

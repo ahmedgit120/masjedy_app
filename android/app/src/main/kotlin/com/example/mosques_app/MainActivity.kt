@@ -146,6 +146,10 @@ class MainActivity : AudioServiceActivity() {
                         "selectedCount" to
                             AppLockManager.selectedPackages(this).size,
                         "lockActive" to AppLockManager.isLockActive(this),
+                        "supported" to true,
+                        "exactAlarm" to AppLockManager.canExactAlarm(this),
+                        "testActive" to AppLockManager.isTestActive(this),
+                        "lastError" to AppLockManager.lastError(this),
                     ))
                     "listApps" -> result.success(AppLockManager.listApps(this))
                     "openUsageAccessSettings" -> {
@@ -188,11 +192,24 @@ class MainActivity : AudioServiceActivity() {
                                 ?.toInt() ?: 15
                         val windowsProvided =
                             call.argument<Boolean>("windowsProvided") ?: true
+                        val includedPrayersProvided =
+                            call.argument<Boolean>(
+                                "includedPrayersProvided"
+                            ) ?: true
+                        val prayerTimesProvided =
+                            call.argument<Boolean>(
+                                "prayerTimesProvided"
+                            ) ?: prayerTimes.isNotEmpty()
                         AppLockManager.sync(
                             this, enabled, packages, windows,
                             theme, prayerTimes,
                             includedPrayers, durationMinutes,
                             windowsProvided,
+                            includedPrayersProvided,
+                            prayerTimesProvided,
+                            // App language for the shield (AR/EN
+                            // parity with the rich screen).
+                            call.argument<String>("language"),
                         )
                         result.success(null)
                     }
@@ -209,20 +226,28 @@ class MainActivity : AudioServiceActivity() {
                     "clearAll" -> {
                         // Delete-my-data (QA-C2): wipe native lock
                         // prefs, cancel both alarms, stop overlay.
-                        AppLockManager.clearAll(this)
-                        result.success(true)
+                        result.success(AppLockManager.clearAll(this))
                     }
                     // Simplified flow parity with iOS (the Android
                     // overlay normally carries these buttons).
-                    "prayed", "emergencyOpen" -> {
-                        AppLockManager.bypass(this)
+                    "prayed" -> {
+                        AppLockManager.bypass(this, "prayed")
+                        result.success(null)
+                    }
+                    "emergencyOpen" -> {
+                        AppLockManager.bypass(this, "emergency")
                         result.success(null)
                     }
                     "remindLater" -> {
                         AppLockManager.snooze(this)
                         result.success(null)
                     }
-                    "pendingLockScreen" -> result.success(null)
+                    "pendingLockScreen" ->
+                        result.success(AppLockManager.consumePendingFlow(this))
+                    "returnToPreviousApp" -> {
+                        moveTaskToBack(true)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }

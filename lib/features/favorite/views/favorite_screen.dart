@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/routing/routes.dart';
 import 'package:mosques_app/core/widgets/mosque_list_card.dart';
+import 'package:mosques_app/features/bottom_nav/views/widgets/glass_nav_bar.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_states.dart';
 
@@ -16,6 +17,7 @@ class FavoriteScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColor.surfaceDim,
       body: SafeArea(
+        bottom: false,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 20.w),
           child: BlocBuilder<FavoriteCubit, FavoriteState>(
@@ -78,7 +80,9 @@ class FavoriteScreen extends StatelessWidget {
                     else
                       Expanded(
                         child: ListView.separated(
-                          padding: EdgeInsets.only(bottom: 100.h),
+                          padding: EdgeInsets.only(
+                            bottom: GlassNavBar.clearance(context),
+                          ),
                           itemCount: state.favorites.length,
                           separatorBuilder: (_, _) => SizedBox(height: 12.h),
                           itemBuilder: (context, index) {

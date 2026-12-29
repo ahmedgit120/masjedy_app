@@ -81,6 +81,35 @@ class LocationUtils {
 
   static double _deg2rad(double deg) => deg * (pi / 180);
 
+  /// Anchor precision: 4 decimal places (~11 m), the same policy
+  /// as BackgroundRescheduleService.roundCoordinate for
+  /// last_known_lat/lng. The anchor only feeds 1 km / 50 km
+  /// distance checks, so a raw GPS fix (metre-level, many
+  /// decimals) must never be persisted here — it was the one
+  /// stored location that kept full precision indefinitely.
+  static double roundAnchorCoordinate(double value) =>
+      (value * 10000).roundToDouble() / 10000;
+
+  /// Rewrites a legacy full-precision anchor at rounded
+  /// precision. Epoch/gate checked before each write, like
+  /// every other prefs write in this class.
+  static Future<void> _migrateAnchorPrecision(
+    SharedPreferences prefs,
+    int epoch,
+    bool requireOnboardingDone,
+  ) async {
+    for (final key in const [_latKey, _lngKey]) {
+      final value = prefs.getDouble(key);
+      if (value == null || !value.isFinite) continue;
+      final rounded = roundAnchorCoordinate(value);
+      if (rounded == value) continue;
+      if (!await _writeAllowed(prefs, epoch, requireOnboardingDone)) {
+        return;
+      }
+      await prefs.setDouble(key, rounded);
+    }
+  }
+
   /// Moving further than this from the saved place means the cached
   /// country can no longer be trusted and is cleared pre-save.
   static const double countryReResolveDistanceKm = 10;
@@ -182,6 +211,7 @@ class LocationUtils {
     final now = (clock ?? DateTime.now)();
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    await _migrateAnchorPrecision(prefs, startEpoch, requireOnboardingDone);
     final verified = verifiedCachedCountry(prefs, lat, lng);
     final anchorLat = prefs.getDouble(_latKey);
     final anchorLng = prefs.getDouble(_lngKey);
@@ -229,11 +259,11 @@ class LocationUtils {
         if (!await _writeAllowed(prefs, startEpoch, requireOnboardingDone)) {
           return '';
         }
-        await prefs.setDouble(_latKey, lat);
+        await prefs.setDouble(_latKey, roundAnchorCoordinate(lat));
         if (!await _writeAllowed(prefs, startEpoch, requireOnboardingDone)) {
           return '';
         }
-        await prefs.setDouble(_lngKey, lng);
+        await prefs.setDouble(_lngKey, roundAnchorCoordinate(lng));
         _negativeCache.remove(key);
         return upper;
       }
@@ -265,9 +295,9 @@ class LocationUtils {
     if (!await _writeAllowed(prefs, startEpoch, false)) return;
     await prefs.setString(_countryKey, countryCode.toUpperCase());
     if (!await _writeAllowed(prefs, startEpoch, false)) return;
-    await prefs.setDouble(_latKey, lat);
+    await prefs.setDouble(_latKey, roundAnchorCoordinate(lat));
     if (!await _writeAllowed(prefs, startEpoch, false)) return;
-    await prefs.setDouble(_lngKey, lng);
+    await prefs.setDouble(_lngKey, roundAnchorCoordinate(lng));
   }
 
   /// Returns the ISO country code, or '' when it cannot be determined.
@@ -313,11 +343,11 @@ class LocationUtils {
           if (!await _writeAllowed(prefs, startEpoch, requireOnboardingDone)) {
             return '';
           }
-          await prefs.setDouble(_latKey, lat);
+          await prefs.setDouble(_latKey, roundAnchorCoordinate(lat));
           if (!await _writeAllowed(prefs, startEpoch, requireOnboardingDone)) {
             return '';
           }
-          await prefs.setDouble(_lngKey, lng);
+          await prefs.setDouble(_lngKey, roundAnchorCoordinate(lng));
           return upper;
         }
       }

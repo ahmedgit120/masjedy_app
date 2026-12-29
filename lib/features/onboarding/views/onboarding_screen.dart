@@ -54,170 +54,198 @@ class _Body extends StatelessWidget {
           backgroundColor: AppColor.surfaceDim,
           resizeToAvoidBottomInset: false,
           body: SafeArea(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24.w),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(height: 16.h),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24.w),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(height: 16.h),
 
-                  // ── Language toggle ──────────────────────────────────────────
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: const _LanguageToggle(),
-                  ),
-                  SizedBox(height: 16.h),
+                        // ── Language toggle ──────────────────────────────────────────
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: const _LanguageToggle(),
+                        ),
+                        SizedBox(
+                          height: (constraints.maxHeight * 0.07).clamp(
+                            16.0,
+                            72.0,
+                          ),
+                        ),
 
-                  // ── Logo ────────────────────────────────────────────────────
-                  Center(
-                    child: Image.asset('assets/images/slogo.png', height: 72.h),
-                  ),
-                  SizedBox(height: 20.h),
+                        // ── Logo ────────────────────────────────────────────────────
+                        Center(
+                          child: Image.asset(
+                            'assets/images/slogo.png',
+                            height: 72.h,
+                          ),
+                        ),
+                        SizedBox(height: 20.h),
 
-                  // ── Title ───────────────────────────────────────────────────
-                  Text(
-                    'app_title'.tr(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      color: AppColor.primaryColor1,
-                      fontSize: 32.sp,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.0,
-                    ),
-                  ),
-                  SizedBox(height: 8.h),
+                        // ── Title ───────────────────────────────────────────────────
+                        Text(
+                          'app_title'.tr(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            color: AppColor.primaryColor1,
+                            fontSize: 32.sp,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.0,
+                          ),
+                        ),
+                        SizedBox(height: 8.h),
 
-                  // ── Subtitle ─────────────────────────────────────────────
-                  Text(
-                    'onboarding_subtitle'.tr(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      color: AppColor.textSecondary,
-                      fontSize: 14.sp,
-                      height: 1.5,
-                    ),
-                  ),
+                        // ── Subtitle ─────────────────────────────────────────────
+                        Text(
+                          'onboarding_subtitle'.tr(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            color: AppColor.textSecondary,
+                            fontSize: 14.sp,
+                            height: 1.5,
+                          ),
+                        ),
 
-                  SizedBox(height: 48.h),
+                        SizedBox(height: 28.h),
 
-                  // ── Country selector ────────────────────────────────────────
-                  _SelectorTile(
-                    icon: Icons.public_rounded,
-                    placeholder: 'select_country'.tr(),
-                    value: country?.name,
-                    valueAr: country?.nameAr,
-                    enabled: !isSaving,
-                    onTap: () async {
-                      final picked = await _showSearchSheet<CountryModel>(
-                        context: context,
-                        title: 'select_country'.tr(),
-                        hint: 'search_country'.tr(),
-                        items: kCountries,
-                        labelOf: (c) => c.name,
-                        labelArOf: (c) => c.nameAr,
-                      );
-                      if (picked != null && context.mounted) {
-                        cubit.pickCountry(picked);
-                      }
-                    },
-                  ),
-                  SizedBox(height: 12.h),
-
-                  // ── City selector ────────────────────────────────────────────
-                  _SelectorTile(
-                    icon: Icons.location_city_rounded,
-                    placeholder: 'select_city'.tr(),
-                    value: city?.name,
-                    valueAr: city?.nameAr,
-                    enabled: country != null && !isSaving,
-                    onTap: country == null
-                        ? null
-                        : () async {
-                            final picked = await _showSearchSheet<CityModel>(
+                        // ── Country selector ────────────────────────────────────────
+                        _SelectorTile(
+                          icon: Icons.public_rounded,
+                          placeholder: 'select_country'.tr(),
+                          value: country?.name,
+                          valueAr: country?.nameAr,
+                          enabled: !isSaving,
+                          onTap: () async {
+                            final picked = await _showSearchSheet<CountryModel>(
                               context: context,
-                              title: 'select_city'.tr(),
-                              hint: 'search_city'.tr(),
-                              items: country.cities,
+                              title: 'select_country'.tr(),
+                              hint: 'search_country'.tr(),
+                              items: kCountries,
                               labelOf: (c) => c.name,
                               labelArOf: (c) => c.nameAr,
                             );
                             if (picked != null && context.mounted) {
-                              cubit.pickCity(picked);
+                              cubit.pickCountry(picked);
                             }
                           },
-                  ),
+                        ),
+                        SizedBox(height: 12.h),
 
-                  const Spacer(),
+                        // ── City selector ────────────────────────────────────────────
+                        _SelectorTile(
+                          icon: Icons.location_city_rounded,
+                          placeholder: 'select_city'.tr(),
+                          value: city?.name,
+                          valueAr: city?.nameAr,
+                          enabled: country != null && !isSaving,
+                          onTap: country == null
+                              ? null
+                              : () async {
+                                  final picked =
+                                      await _showSearchSheet<CityModel>(
+                                        context: context,
+                                        title: 'select_city'.tr(),
+                                        hint: 'search_city'.tr(),
+                                        items: country.cities,
+                                        labelOf: (c) => c.name,
+                                        labelArOf: (c) => c.nameAr,
+                                      );
+                                  if (picked != null && context.mounted) {
+                                    cubit.pickCity(picked);
+                                  }
+                                },
+                        ),
 
-                  // ── GPS note ────────────────────────────────────────────────
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.gps_fixed_rounded,
-                        color: AppColor.textSecondary,
-                        size: 14.sp,
-                      ),
-                      SizedBox(width: 6.w),
-                      Flexible(
-                        child: Text(
-                          'onboarding_gps_note'.tr(),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColor.textSecondary,
-                            fontSize: 12.sp,
+                        // Capped flexible gap: buttons stay near the
+                        // selectors instead of a huge empty void on
+                        // tall screens (and the page scrolls on short
+                        // screens / large text instead of overflowing).
+                        SizedBox(
+                          height: (constraints.maxHeight * 0.08).clamp(
+                            24.0,
+                            72.0,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
 
-                  // ── Get Started ─────────────────────────────────────────────
-                  ElevatedButton(
-                    onPressed: city != null && !isSaving
-                        ? () => cubit.confirm()
-                        : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColor.primaryColor1,
-                      disabledBackgroundColor: AppColor.surfaceContainerHigh,
-                      foregroundColor: AppColor.onPrimary,
-                      disabledForegroundColor: AppColor.textSecondary,
-                      padding: EdgeInsets.symmetric(vertical: 16.h),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14.r),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: isSaving
-                        ? const _AnimatedSavingText()
-                        : Text(
-                            'get_started'.tr(),
+                        // ── GPS note ────────────────────────────────────────────────
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.gps_fixed_rounded,
+                              color: AppColor.textSecondary,
+                              size: 14.sp,
+                            ),
+                            SizedBox(width: 6.w),
+                            Flexible(
+                              child: Text(
+                                'onboarding_gps_note'.tr(),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColor.textSecondary,
+                                  fontSize: 12.sp,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 16.h),
+
+                        // ── Get Started ─────────────────────────────────────────────
+                        ElevatedButton(
+                          onPressed: city != null && !isSaving
+                              ? () => cubit.confirm()
+                              : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColor.primaryColor1,
+                            disabledBackgroundColor:
+                                AppColor.surfaceContainerHigh,
+                            foregroundColor: AppColor.onPrimary,
+                            disabledForegroundColor: AppColor.textSecondary,
+                            padding: EdgeInsets.symmetric(vertical: 16.h),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: isSaving
+                              ? const _AnimatedSavingText()
+                              : Text(
+                                  'get_started'.tr(),
+                                  style: TextStyle(
+                                    fontFamily: 'IBMPlexSansArabic',
+                                    fontSize: 16.sp,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                        SizedBox(height: 8.h),
+
+                        // ── Skip / GPS fallback ──────────────────────────────────────
+                        TextButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => cubit.skipWithGps(),
+                          child: Text(
+                            'use_gps_instead'.tr(),
                             style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.w700,
+                              color: AppColor.primaryColor1,
+                              fontSize: 17.sp,
                             ),
                           ),
-                  ),
-                  SizedBox(height: 8.h),
-
-                  // ── Skip / GPS fallback ──────────────────────────────────────
-                  TextButton(
-                    onPressed: isSaving ? null : () => cubit.skipWithGps(),
-                    child: Text(
-                      'use_gps_instead'.tr(),
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        color: AppColor.primaryColor1,
-                        fontSize: 25.sp,
-                      ),
+                        ),
+                        SizedBox(height: 24.h),
+                      ],
                     ),
                   ),
-                  SizedBox(height: 24.h),
-                ],
+                ),
               ),
             ),
           ),

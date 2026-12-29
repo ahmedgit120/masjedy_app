@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/calendar/hijri_calendar.dart';
@@ -47,7 +48,12 @@ class _SeasonalScreenState extends State<SeasonalScreen> {
     return SeasonalScaffold(
       title: 'seasonal'.tr(),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 32.h),
+        padding: EdgeInsets.fromLTRB(
+          16.w,
+          12.h,
+          16.w,
+          scrollBottomPadding(context),
+        ),
         children: [
           Text(
             'seasonal_subtitle'.tr(),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:mosques_app/core/widgets/tablet_width.dart';
 import 'package:mosques_app/core/services/adhan_sound_settings.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
@@ -213,7 +214,12 @@ class _AdhanSoundSettingsScreenState extends State<AdhanSoundSettingsScreen>
           : TabletWidth(
               maxWidth: 720,
               child: ListView(
-                padding: const EdgeInsets.all(20),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  20,
+                  20,
+                  scrollBottomPadding(context),
+                ),
                 children: [
                   Text(
                     _t('التنبيه قبل الصلاة', 'Reminder before prayer'),

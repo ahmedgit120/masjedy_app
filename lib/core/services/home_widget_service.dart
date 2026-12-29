@@ -4,7 +4,196 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_logger.dart';
+import 'data_epoch.dart';
 import 'prayer_notification_config.dart';
+
+/// Cross-isolate delete-my-data tombstone.
+///
+/// The foreground [DataEpoch] is invisible to the background
+/// isolate, and `onboarding_done` alone is not a tombstone: it is
+/// only wiped by the final `prefs.clear()`, so a maintenance run
+/// that started before the delete could pass every gate, finish
+/// after the clear, and resurrect notifications / widget payload
+/// / native lock schedules. This durable marker fixes that:
+///
+/// - Delete writes `deleted:<token>` FIRST, before cancelling
+///   anything, and re-writes the same value after `prefs.clear()`
+///   (the clear would otherwise erase the tombstone itself).
+/// - A background run captures the raw value when it starts and
+///   re-checks it after [SharedPreferences.reload] before every
+///   write / native op / schedule. It may proceed only while the
+///   value is unchanged AND not a `deleted:` value (a run that
+///   starts mid-delete captures `deleted:` and is refused), and
+///   onboarding is still done.
+/// - Re-onboarding rotates the marker to a fresh `active:<token>`
+///   (see BackgroundRescheduleService.registerTasks). A pre-delete
+///   run that somehow survives until after re-onboarding therefore
+///   still sees a changed value and is refused, instead of
+///   resurrecting the old place's horizon over the new setup.
+/// - The value is also handed to the iOS App Group through the
+///   existing home_widget channel (`setDeleteTombstone` /
+///   `clearDeleteTombstone`) so extensions can refuse stale work
+///   too. Native handlers for those two methods are still needed;
+///   until they land the channel call fails soft and the prefs
+///   tombstone above is the enforced gate for Dart isolates.
+///
+/// Lives in this file because it is the lowest common import of
+/// every gated path (notification, background, app-lock, delete)
+/// without an import cycle.
+class DeleteTombstone {
+  DeleteTombstone._();
+
+  static const String prefsKey = 'delete_my_data_tombstone_v1';
+  static const String _deletedPrefix = 'deleted:';
+  static const String _activePrefix = 'active:';
+
+  static int _counter = 0;
+
+  static String _newToken() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
+
+  static bool isDeletedValue(String? value) =>
+      value != null && value.startsWith(_deletedPrefix);
+
+  /// Pure gate decision (unit-tested): [captured] is the raw value
+  /// the run saw at start, [current] the value after a fresh
+  /// reload. Legacy installs have no marker at all (null == null
+  /// is allowed while onboarding is done).
+  static DeleteGateState evaluate({
+    required String? captured,
+    required String? current,
+    required bool onboardingDone,
+  }) {
+    if (isDeletedValue(current) || !onboardingDone) {
+      return DeleteGateState.deleted;
+    }
+    if (current != captured || isDeletedValue(captured)) {
+      // Marker rotated (delete + re-onboard, or first activation)
+      // since this run started: a newer owner has the horizon.
+      // Abort, but do NOT self-cancel — the new setup's schedules
+      // are not this run's to remove.
+      return DeleteGateState.superseded;
+    }
+    return DeleteGateState.allowed;
+  }
+
+  /// Captures the current marker after a reload. Call once at the
+  /// start of a background run and pass the capture to every
+  /// gated step of that run.
+  static Future<DeleteTombstoneCapture> capture(SharedPreferences prefs) async {
+    await prefs.reload();
+    return DeleteTombstoneCapture(prefs.getString(prefsKey));
+  }
+
+  /// Reloads and evaluates the gate for a run that captured
+  /// [capture] at its start. A null [capture] means the caller
+  /// did not capture at run start; the marker is then read now
+  /// and used as its own capture, which still refuses a
+  /// `deleted:` marker / wiped onboarding, just without the
+  /// re-onboarding rotation protection.
+  static Future<DeleteGateState> check(
+    SharedPreferences prefs, {
+    DeleteTombstoneCapture? capture,
+  }) async {
+    await prefs.reload();
+    final current = prefs.getString(prefsKey);
+    return evaluate(
+      // NOT `capture?.value ?? current`: a captured null (legacy
+      // install, no marker at run start) is a real capture and
+      // must stay null, or a pre-delete run would compare the
+      // rotated `active:` marker against itself and be allowed
+      // to resurrect the old setup after re-onboarding.
+      captured: capture == null ? current : capture.value,
+      current: current,
+      onboardingDone: prefs.getBool('onboarding_done') ?? false,
+    );
+  }
+
+  static Future<bool> allows(
+    SharedPreferences prefs, {
+    DeleteTombstoneCapture? capture,
+  }) async => await check(prefs, capture: capture) == DeleteGateState.allowed;
+
+  /// Writes the durable `deleted:` marker. Delete-my-data calls
+  /// this before anything else and again (same [value]) after
+  /// `prefs.clear()`. Returns the stored value, or null when the
+  /// prefs write itself failed (the wipe must then report a
+  /// partial failure, never claim the gate was armed).
+  static Future<String?> writeDeleted({
+    String? value,
+    SharedPreferences? prefsOverride,
+    Future<void> Function(String method, String payload)? channelOverride,
+  }) async {
+    final stored = value ?? '$_deletedPrefix${_newToken()}';
+    try {
+      final prefs = prefsOverride ?? await SharedPreferences.getInstance();
+      final ok = await prefs.setString(prefsKey, stored);
+      if (!ok) return null;
+      await prefs.reload();
+      if (prefs.getString(prefsKey) != stored) return null;
+    } catch (e) {
+      AppLogger.exception('DeleteTombstone.writeDeleted', e);
+      return null;
+    }
+    // App Group copy for extensions (native handler in AppDelegate;
+    // monitor refuses stale work while it is present). Best-effort: prefs above is the Dart gate.
+    await HomeWidgetService._invoke(
+      'setDeleteTombstone',
+      stored,
+      channelOverride,
+    );
+    return stored;
+  }
+
+  /// Rotates a `deleted:` (or absent legacy) marker to a fresh
+  /// `active:` value once onboarding is done again, so new
+  /// background runs are allowed and pre-delete runs stay refused
+  /// by the value change. No-op while onboarding is not done or
+  /// an `active:` marker already exists (rotating on every launch
+  /// would needlessly abort in-flight maintenance).
+  static Future<void> activateIfOnboarded({
+    SharedPreferences? prefsOverride,
+    Future<void> Function(String method, String payload)? channelOverride,
+  }) async {
+    try {
+      final prefs = prefsOverride ?? await SharedPreferences.getInstance();
+      await prefs.reload();
+      if (!(prefs.getBool('onboarding_done') ?? false)) return;
+      final current = prefs.getString(prefsKey);
+      if (current != null && current.startsWith(_activePrefix)) return;
+      await prefs.setString(prefsKey, '$_activePrefix${_newToken()}');
+      await HomeWidgetService._invoke(
+        'clearDeleteTombstone',
+        '',
+        channelOverride,
+      );
+    } catch (e) {
+      AppLogger.exception('DeleteTombstone.activate', e);
+    }
+  }
+}
+
+/// Outcome of a [DeleteTombstone] gate check.
+enum DeleteGateState {
+  /// Unchanged marker, onboarding done: proceed.
+  allowed,
+
+  /// Delete in progress/done (or onboarding wiped): stop, and
+  /// self-cancel anything this run already scheduled/wrote.
+  deleted,
+
+  /// Marker rotated since the run started (re-onboarding): stop,
+  /// but leave the new setup's schedules alone.
+  superseded,
+}
+
+/// Raw tombstone value captured at the start of a background run.
+/// Wrapped so "captured null" (legacy, no marker) is distinct
+/// from "did not capture".
+class DeleteTombstoneCapture {
+  const DeleteTombstoneCapture(this.value);
+  final String? value;
+}
 
 /// Phase 9 home-screen widgets (Android App Widgets + iOS WidgetKit).
 ///
@@ -213,7 +402,11 @@ class HomeWidgetService {
     required String? ianaTimezone,
     SharedPreferences? prefsOverride,
     Future<void> Function(String method, String payload)? channelOverride,
+    int? epoch,
+    bool requireOnboardingGate = false,
+    DeleteTombstoneCapture? tombstoneCapture,
   }) {
+    final startEpoch = epoch ?? DataEpoch.current;
     final generation = _generation;
     final run = _queue.then((_) async {
       if (generation != _generation) return false; // cleared meanwhile
@@ -228,8 +421,46 @@ class HomeWidgetService {
         final encoded = jsonEncode(payload);
         final prefs = prefsOverride ?? await SharedPreferences.getInstance();
         if (generation != _generation) return false;
+        if (!DataEpoch.isCurrent(startEpoch)) return false;
+        // Cross-isolate tombstone: a background publish racing
+        // delete-my-data re-reads the durable marker after reload
+        // and must not resurrect the payload (prefs or App Group).
+        if (requireOnboardingGate &&
+            !await DeleteTombstone.allows(prefs, capture: tombstoneCapture)) {
+          return false;
+        }
+        if (generation != _generation || !DataEpoch.isCurrent(startEpoch)) {
+          return false;
+        }
         await prefs.setString(payloadKey, encoded);
+        // Re-check AFTER the write, before the native App Group
+        // update: delete landing during the write must remove
+        // what we just wrote and never reach the channel.
+        final gateAfterWrite = requireOnboardingGate
+            ? await DeleteTombstone.check(prefs, capture: tombstoneCapture)
+            : DeleteGateState.allowed;
+        if (!DataEpoch.isCurrent(startEpoch) ||
+            gateAfterWrite != DeleteGateState.allowed) {
+          await prefs.remove(payloadKey);
+          if (gateAfterWrite == DeleteGateState.deleted ||
+              !DataEpoch.isCurrent(startEpoch)) {
+            // Also drop any earlier App Group copy: the delete's
+            // own clear may already have run before this publish.
+            await _invoke('clear', '', channelOverride);
+          }
+          return false;
+        }
         await _invoke('update', encoded, channelOverride);
+        // Final check: delete landing during the channel update
+        // (its clear ran before our update landed) must not leave
+        // the deleted place on the widget.
+        if (requireOnboardingGate &&
+            await DeleteTombstone.check(prefs, capture: tombstoneCapture) ==
+                DeleteGateState.deleted) {
+          await prefs.remove(payloadKey);
+          await _invoke('clear', '', channelOverride);
+          return false;
+        }
         return true;
       } catch (e) {
         AppLogger.exception('HomeWidgetService.publish', e);

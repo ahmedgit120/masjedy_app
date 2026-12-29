@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:mosques_app/core/widgets/tablet_width.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -93,13 +94,20 @@ class _MushafScreenState extends State<MushafScreen> {
       body: TabletWidth(
         maxWidth: 840,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 32.h),
+          padding: EdgeInsets.fromLTRB(
+            16.w,
+            12.h,
+            16.w,
+            scrollBottomPadding(context),
+          ),
           children: [
             _headerCard(),
             SizedBox(height: 12.h),
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context, rootNavigator: true)
-                  .pushNamed(Routes.recitations),
+              onPressed: () => Navigator.of(
+                context,
+                rootNavigator: true,
+              ).pushNamed(Routes.recitations),
               icon: const Icon(Icons.headphones_outlined),
               label: Text(_isAr ? 'التلاوات الصوتية' : 'Audio recitations'),
             ),

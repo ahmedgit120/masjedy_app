@@ -10,23 +10,18 @@ import 'package:flutter/material.dart';
 /// lines, horizon silhouette, classic progress) plus the three
 /// approved designs (Mihrab, Midnight, Andalus).
 ///
-/// Android's native overlay draws this same design in full.
-/// iOS cannot: Apple's ShieldConfiguration allows only a
-/// background color/blur, one icon, a title, a subtitle, a primary
-/// button and a secondary button. The iOS shield therefore maps
-/// each theme onto those fields with the same colors and content
-/// (prayer + time left in the title/subtitle, du'a / adhkar x3 /
-/// today's times / verse as subtitle text, teal primary button,
-/// red emergency text) — the closest iOS-feasible version of
-/// the design the user picked. Emergency open is plain red
-/// TEXT with an on-press handler, not a button like the two
-/// above it (Ahmed, 2026-12-26), clear at the bottom with
-/// spacing, on EVERY theme on both platforms. On iOS it is
-/// Apple's secondary shield label (text only, red); on Android
-/// a clickable TextView with no background or border.
+/// This ONE widget is both the picker preview ([compact]) and the
+/// actual rich lock screen inside Masjedy on BOTH platforms
+/// (Ahmed, 2026-12-27: the actual screen must match the preview).
+/// Over a locked app, Android shows the Midnight shield overlay
+/// and iOS Apple's template shield (logo/title/subtitle/
+/// Enter/Close only — no theme artwork is possible there);
+/// «دخول / Enter» then opens Masjedy on this exact design.
+/// Emergency open is plain red TEXT with an on-press handler,
+/// not a button like the two above it (Ahmed, 2026-12-26),
+/// clear at the bottom with spacing, on EVERY theme.
 ///
-/// The tasbih theme counts 3 of each dhikr only (Ahmed), matching
-/// the Android counter's /3 target and the iOS subtitle text.
+/// The tasbih theme counts 3 of each dhikr only (Ahmed).
 class AppLockThemePreview extends StatelessWidget {
   const AppLockThemePreview({
     super.key,
@@ -126,7 +121,9 @@ class AppLockThemePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(compact ? 14 : 0),
+      borderRadius: compact
+          ? const BorderRadius.vertical(top: Radius.circular(15))
+          : BorderRadius.zero,
       child: Container(
         decoration: _background,
         // Compact picker thumbnails keep the fixed 390x840 design
@@ -183,7 +180,12 @@ class AppLockThemePreview extends StatelessWidget {
     final short = MediaQuery.sizeOf(context).height < 520;
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(28, short ? 10 : 24, 28, short ? 8 : 20),
+        // Same insets as the compact preview design (28/48/28/32)
+        // so the actual screen matches the picker preview the
+        // user chose, on top of the device safe area
+        // (parity fix 2026-12-29: was 24/20, body top-aligned
+        // with a void above the actions).
+        padding: EdgeInsets.fromLTRB(28, short ? 10 : 48, 28, short ? 8 : 32),
         child: DefaultTextStyle(
           style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
@@ -194,16 +196,28 @@ class AppLockThemePreview extends StatelessWidget {
             children: [
               ..._header(short: short),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(vertical: short ? 6 : 14),
-                  child: Center(
-                    // Body artwork has a fixed design width; scale
-                    // down only when the screen is narrower. Height
-                    // is unbounded here, so large text grows the
-                    // body and scrolls instead of clipping.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(width: 334, child: _body()),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(vertical: short ? 6 : 14),
+                    child: ConstrainedBox(
+                      // At least the viewport height so the body
+                      // sits CENTRED in the free space exactly
+                      // like the compact preview's Expanded;
+                      // taller content (large text) grows past
+                      // it and scrolls instead of clipping.
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - (short ? 12 : 28))
+                            .clamp(0.0, double.infinity),
+                      ),
+                      child: Center(
+                        // Body artwork has a fixed design width;
+                        // scale down only when the screen is
+                        // narrower.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SizedBox(width: 334, child: _body()),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -245,7 +259,9 @@ class AppLockThemePreview extends StatelessWidget {
     FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(
-        prayer.tr(),
+        // Test locks carry the neutral 'test' prayer id; show its
+        // localized label, never the raw id (parity fix 2026-12-29).
+        prayer == 'test' ? 'app_lock_test_prayer'.tr() : prayer.tr(),
         textAlign: TextAlign.center,
         style: TextStyle(
           color: _fg,
@@ -448,59 +464,9 @@ class AppLockThemePreview extends StatelessWidget {
     ),
   );
 
-  Widget _tasbihBody() => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const Text(
-        'أَسْتَغْفِرُ الله',
-        style: TextStyle(fontSize: 34, color: Colors.white),
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        'Astaghfirullah',
-        style: TextStyle(color: _gold, fontSize: 16),
-      ),
-      const SizedBox(height: 26),
-      SizedBox(
-        width: 190,
-        height: 190,
-        child: CustomPaint(
-          painter: _TasbihPainter(),
-          child: const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '0',
-                  style: TextStyle(
-                    fontSize: 64,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    height: 1,
-                  ),
-                ),
-                Text(
-                  '/ 3',
-                  style: TextStyle(color: Color(0xFFB9C6D2), fontSize: 18),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 20),
-      Text(
-        'app_lock_tasbih_three'.tr(),
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: _mint, fontSize: 14, height: 1.6),
-      ),
-      const SizedBox(height: 10),
-      Text(
-        'app_lock_tap_count'.tr(),
-        style: const TextStyle(color: Colors.white, fontSize: 16),
-      ),
-    ],
-  );
+  // Picker thumbnail must not count taps: the tap has to reach
+  // the theme card and select the theme (parity fix 2026-12-29).
+  Widget _tasbihBody() => _TasbihBody(interactive: !compact);
 
   Widget _todayBody() {
     const icons = {
@@ -956,4 +922,101 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) => old.progress != progress;
+}
+
+/// Interactive tasbih (x3 per dhikr, Ahmed) — same look as the
+/// preview, now tappable on the real lock screen too.
+class _TasbihBody extends StatefulWidget {
+  const _TasbihBody({this.interactive = true});
+
+  final bool interactive;
+  @override
+  State<_TasbihBody> createState() => _TasbihBodyState();
+}
+
+class _TasbihBodyState extends State<_TasbihBody> {
+  static const _adhkar = [
+    ('أَسْتَغْفِرُ الله', 'Astaghfirullah'),
+    ('سُبْحَانَ الله', 'SubhanAllah'),
+    ('الْحَمْدُ لِلَّه', 'Alhamdulillah'),
+    ('اللهُ أَكْبَر', 'Allahu Akbar'),
+  ];
+  int _index = 0;
+  int _count = 0;
+  @override
+  Widget build(BuildContext context) {
+    final dhikr = _adhkar[_index % _adhkar.length];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          dhikr.$1,
+          style: const TextStyle(fontSize: 34, color: Colors.white),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          dhikr.$2,
+          style: const TextStyle(
+            color: AppLockThemePreview._gold,
+            fontSize: 16,
+          ),
+        ),
+        const SizedBox(height: 26),
+        GestureDetector(
+          key: const ValueKey('app-lock-tasbih-circle'),
+          onTap: !widget.interactive
+              ? null
+              : () => setState(() {
+                  _count++;
+                  if (_count >= 3) {
+                    _count = 0;
+                    _index = (_index + 1) % _adhkar.length;
+                  }
+                }),
+          child: SizedBox(
+            width: 190,
+            height: 190,
+            child: CustomPaint(
+              painter: _TasbihPainter(),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$_count',
+                      style: const TextStyle(
+                        fontSize: 64,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        height: 1,
+                      ),
+                    ),
+                    const Text(
+                      '/ 3',
+                      style: TextStyle(color: Color(0xFFB9C6D2), fontSize: 18),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'app_lock_tasbih_three'.tr(),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: AppLockThemePreview._mint,
+            fontSize: 14,
+            height: 1.6,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'app_lock_tap_count'.tr(),
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+        ),
+      ],
+    );
+  }
 }

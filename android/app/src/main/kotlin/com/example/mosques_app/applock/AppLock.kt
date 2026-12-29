@@ -13,13 +13,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.PixelFormat
@@ -32,14 +30,16 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.KeyEvent
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.example.mosques_app.MainActivity
+import com.example.mosques_app.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -68,8 +68,20 @@ object AppLockManager {
     private const val KEY_BYPASS_WINDOW_START = "bypass_window_start_ms"
     private const val KEY_INCLUDED = "included_prayers"
     private const val KEY_DURATION = "duration_minutes"
+    private const val KEY_BYPASS_KIND = "bypass_kind"
+    private const val KEY_TEST_ACTIVE = "test_active"
+    private const val KEY_SAVED_END = "saved_active_end_ms"
+    private const val KEY_SAVED_START = "saved_active_start_ms"
+    private const val KEY_SAVED_PRAYER = "saved_active_prayer"
+    private const val KEY_SAVED_BYPASS_UNTIL = "saved_bypass_until_ms"
+    private const val KEY_SAVED_BYPASS_WINDOW = "saved_bypass_window_start_ms"
+    private const val KEY_SAVED_BYPASS_KIND = "saved_bypass_kind"
+    private const val KEY_LAST_ERROR = "last_error"
+    private const val KEY_PENDING_FLOW = "pending_flow_screen"
+    private const val KEY_LANGUAGE = "language"
     private const val ALARM_START_ID = 7101
     private const val ALARM_STOP_ID = 7102
+    private const val ALARM_RELOCK_ID = 7103
 
     /**
      * Packages that must never lock even if previously selected
@@ -129,6 +141,87 @@ object AppLockManager {
     fun canOverlay(context: Context): Boolean =
         Settings.canDrawOverlays(context)
 
+    fun canExactAlarm(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(Context.ALARM_SERVICE)
+            as AlarmManager
+        return am.canScheduleExactAlarms()
+    }
+
+    fun lastError(context: Context): String? =
+        prefs(context).getString(KEY_LAST_ERROR, null)
+
+    fun setLastError(context: Context, code: String?) {
+        val editor = prefs(context).edit()
+        if (code == null) editor.remove(KEY_LAST_ERROR)
+        else editor.putString(KEY_LAST_ERROR, code)
+        editor.apply()
+    }
+
+    /** A recovered subsystem must not keep reporting its old
+     *  failure in status until the next sync. */
+    fun clearLastErrorIf(context: Context, vararg codes: String) {
+        if (lastError(context) in codes) setLastError(context, null)
+    }
+
+    fun isPrayerIncluded(context: Context, prayer: String): Boolean =
+        prayer in includedPrayers(context)
+
+    fun hasTestFlag(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TEST_ACTIVE, false)
+
+    fun isTestActive(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TEST_ACTIVE, false) &&
+            isLockActive(context)
+
+    /**
+     * Fallback when the overlay/FGS cannot start: a plain
+     * notification so the failure is visible instead of silent.
+     * Best-effort; never throws into a receiver.
+     */
+    fun notifyLockFailure(context: Context, code: String) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as NotificationManager
+            val channelId = "app_lock"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        channelId, "Prayer-time app lock",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    )
+                )
+            }
+            val arabic = isArabic(context)
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, channelId)
+            } else {
+                @Suppress("DEPRECATION") Notification.Builder(context)
+            }
+            nm.notify(
+                7104,
+                builder
+                    .setSmallIcon(android.R.drawable.ic_lock_lock)
+                    .setContentTitle(
+                        if (arabic) "قفل التطبيقات وقت الصلاة"
+                        else "Prayer-time app lock"
+                    )
+                    .setContentText(
+                        if (arabic) {
+                            "مقدرناش نبدأ القفل. افتح مسجدي وراجع الأذونات."
+                        } else {
+                            "The lock could not start. Open Masjedy " +
+                                "and check its permissions."
+                        }
+                    )
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        } catch (_: Exception) {
+            // Status lastError still carries the failure.
+        }
+    }
+
     fun isLockActive(context: Context): Boolean =
         prefs(context).getLong(KEY_ACTIVE_END, 0L) > System.currentTimeMillis()
 
@@ -181,17 +274,32 @@ object AppLockManager {
         includedPrayers: List<String> = emptyList(),
         durationMinutes: Int = 15,
         windowsProvided: Boolean = true,
+        includedPrayersProvided: Boolean = true,
+        prayerTimesProvided: Boolean = false,
+        language: String? = null,
     ) {
         val editor = prefs(context).edit()
+        // App language from Dart (parity 2026-12-29): the shield
+        // must speak Masjedy's chosen language, not the system's,
+        // or shield (AR) and rich screen (EN) disagree.
+        if (language == "ar" || language == "en") {
+            editor.putString(KEY_LANGUAGE, language)
+        }
         editor.putBoolean(KEY_ENABLED, enabled)
         editor.putString(KEY_THEME, if (theme in THEMES) theme else "classic")
         editor.putInt(KEY_DURATION, durationMinutes)
-        if (includedPrayers.isNotEmpty()) {
+        // Empty included prayers PERSIST as empty (= lock
+        // nothing). Treating empty as absent kept the previous
+        // set and locked prayers the user deselected (Critical).
+        if (includedPrayersProvided) {
             editor.putString(KEY_INCLUDED, JSONArray(includedPrayers).toString())
         }
-        if (prayerTimes.isNotEmpty()) {
+        // Same for display times: provided-empty clears stale
+        // times; not-provided (settings-only) keeps the last set.
+        if (prayerTimesProvided) {
             editor.putString(KEY_PRAYER_TIMES, JSONObject(prayerTimes).toString())
         }
+        editor.remove(KEY_LAST_ERROR)
         editor.putString(KEY_PACKAGES, JSONArray(packages).toString())
         if (windowsProvided) {
             editor.putString(KEY_WINDOWS, JSONArray(windows.map {
@@ -209,7 +317,9 @@ object AppLockManager {
             val array = JSONArray(raw)
             (0 until array.length()).map { array.getString(it) }.toSet()
         } catch (_: Exception) {
-            setOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+            // Corrupt value fails safe: lock nothing rather than
+            // suddenly locking every prayer.
+            emptySet()
         }
     }
 
@@ -271,40 +381,77 @@ object AppLockManager {
             // QA-C5: disabling must cancel the armed start alarm,
             // not just stop the service — otherwise the lock
             // still fires at the next prayer after turning OFF.
+            // Disable also ends any test lock and drops its
+            // snapshot: nothing may restore after OFF.
             cancelAlarm(context, ALARM_START_ID, AppLockReceiver.ACTION_START)
+            clearSnapshot(context)
+            prefs(context).edit().remove(KEY_TEST_ACTIVE).apply()
             stopLock(context)
             return
         }
+        if (prefs(context).getBoolean(KEY_TEST_ACTIVE, false) &&
+            !isLockActive(context)
+        ) {
+            // Test expired without its stop alarm/tick landing
+            // (process death): restore/reschedule via stopLock
+            // instead of treating the snapshot as a real window.
+            stopLock(context)
+            return
+        }
+        val windows = effectiveWindows(context)
         var nextStart: JSONObject? = null
-        for (window in effectiveWindows(context)) {
+        var current: JSONObject? = null
+        for (window in windows) {
             val start = window.optLong("startMs")
             val end = window.optLong("endMs")
             when {
-                now in start until end -> {
-                    // Re-entering the current window on a sync /
-                    // boot / time change: preserve a prayed /
-                    // remind / emergency bypass for THIS window
-                    // (QA-C4 — sync used to wipe it and relock
-                    // instantly).
-                    startLock(
-                        context, end, window.optString("prayer"), start,
-                        preserveBypass = true,
-                    )
-                    return
-                }
+                now in start until end -> current = window
                 start > now && (nextStart == null ||
                     start < nextStart.optLong("startMs")) -> nextStart = window
             }
         }
-        // The active window was excluded/removed/shrunk past
-        // now by this sync: lift the lock instead of letting the
-        // service run to the old end. Identified by window start
-        // so a test lock (not a stored window) is untouched.
-        if (isLockActive(context) &&
-            storedWindows(context).any {
-                it.optLong("startMs") == activeStartMs(context)
+        if (isTestActive(context)) {
+            // Test isolation: a sync during a test lock updates
+            // the snapshot of the real window (duration/prayer
+            // changes, window ending, next window starting) but
+            // never kills, overwrites or strands the test. The
+            // test's own stop alarm stays armed; when the test
+            // ends, stopLock restores the snapshot and this
+            // reschedule arms whatever follows. No start alarm is
+            // armed meanwhile, so a real window cannot interrupt
+            // the test — it becomes the snapshot instead.
+            cancelAlarm(context, ALARM_START_ID, AppLockReceiver.ACTION_START)
+            if (current != null) {
+                snapshotWindow(
+                    context,
+                    current.optLong("endMs"),
+                    current.optString("prayer"),
+                    current.optLong("startMs"),
+                    keepSavedBypass = true,
+                )
+            } else {
+                clearSnapshot(context)
             }
-        ) {
+            return
+        }
+        if (current != null) {
+            // Re-entering the current window on a sync / boot /
+            // time change: preserve a prayed / remind / emergency
+            // bypass for THIS window (QA-C4), extending a
+            // full-window bypass if the duration grew.
+            startLock(
+                context, current.optLong("endMs"),
+                current.optString("prayer"), current.optLong("startMs"),
+                preserveBypass = true,
+            )
+            return
+        }
+        // No current effective window: an active REAL lock was
+        // excluded/removed/shrunk past now by this sync (incl.
+        // deselect-all, where stored windows may also have been
+        // replaced with empty) — lift it instead of running to
+        // the old end. Test locks returned above.
+        if (isLockActive(context)) {
             stopLock(context)
         }
         if (nextStart != null) {
@@ -323,10 +470,151 @@ object AppLockManager {
         }
     }
 
+    /** Snapshot of the real window a test lock is covering. */
+    private fun snapshotWindow(
+        context: Context,
+        endMs: Long,
+        prayer: String,
+        startMs: Long,
+        keepSavedBypass: Boolean = false,
+    ) {
+        val editor = prefs(context).edit()
+            .putLong(KEY_SAVED_END, endMs)
+            .putLong(KEY_SAVED_START, startMs)
+            .putString(KEY_SAVED_PRAYER, prayer)
+        val sameWindow =
+            prefs(context).getLong(KEY_SAVED_START, 0L) == startMs &&
+                prefs(context).getLong(KEY_SAVED_END, 0L) > 0L
+        if (!keepSavedBypass || !sameWindow) {
+            // New/different window: no saved bypass belongs to it
+            // (startTestLock copies the live bypass explicitly
+            // after snapshotting the active window).
+            editor.remove(KEY_SAVED_BYPASS_UNTIL)
+            editor.remove(KEY_SAVED_BYPASS_WINDOW)
+            editor.remove(KEY_SAVED_BYPASS_KIND)
+        } else {
+            val kind = prefs(context).getString(KEY_SAVED_BYPASS_KIND, null)
+            val until = prefs(context).getLong(KEY_SAVED_BYPASS_UNTIL, 0L)
+            if (until > System.currentTimeMillis()) {
+                editor.putLong(
+                    KEY_SAVED_BYPASS_UNTIL,
+                    if (kind == "prayed" || kind == "emergency") {
+                        endMs
+                    } else {
+                        minOf(until, endMs)
+                    },
+                )
+            }
+        }
+        editor.apply()
+    }
+
+    private fun clearSnapshot(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_SAVED_END)
+            .remove(KEY_SAVED_START)
+            .remove(KEY_SAVED_PRAYER)
+            .remove(KEY_SAVED_BYPASS_UNTIL)
+            .remove(KEY_SAVED_BYPASS_WINDOW)
+            .remove(KEY_SAVED_BYPASS_KIND)
+            .apply()
+    }
+
     fun startTestLock(context: Context, minutes: Int) {
         val now = System.currentTimeMillis()
         val end = now + minutes.coerceIn(1, 60) * 60_000L
-        startLock(context, end, "asr", now)
+        if (isTestActive(context)) {
+            // Restarting a test keeps the original snapshot.
+            startLock(context, end, "test", activeStartMs(context))
+            return
+        }
+        if (isLockActive(context)) {
+            // Snapshot the real window + its bypass so the test
+            // cannot corrupt them (audit High): the test runs
+            // with a neutral label and no bypass, and stopLock
+            // restores the real window when the test ends.
+            val savedBypassUntil =
+                prefs(context).getLong(KEY_BYPASS_UNTIL, 0L)
+            val savedBypassWindow =
+                prefs(context).getLong(KEY_BYPASS_WINDOW_START, 0L)
+            val savedBypassKind =
+                prefs(context).getString(KEY_BYPASS_KIND, null)
+            snapshotWindow(
+                context, activeEndMs(context), activePrayer(context),
+                activeStartMs(context),
+            )
+            prefs(context).edit()
+                .putLong(KEY_SAVED_BYPASS_UNTIL, savedBypassUntil)
+                .putLong(KEY_SAVED_BYPASS_WINDOW, savedBypassWindow)
+                .putString(KEY_SAVED_BYPASS_KIND, savedBypassKind)
+                .apply()
+        } else {
+            clearSnapshot(context)
+        }
+        prefs(context).edit().putBoolean(KEY_TEST_ACTIVE, true).apply()
+        startLock(context, end, "test", now)
+    }
+
+    /**
+     * Start-alarm entry point. The alarm extras are only a hint:
+     * an alarm can fire late (Doze/OEM deferral, inexact fallback),
+     * be a duplicate of a window already entered via sync/boot, or
+     * be stale after windows were replaced, shrunk, deselected or
+     * re-timed. Trusting the extras re-locked the user after
+     * "prayed" (startLock cleared the bypass) and could resurrect
+     * a removed window at its old end. Verify against the
+     * EFFECTIVE windows first: lock only a window that is current
+     * now, for this prayer and this start instant, using the
+     * effective end; anything else just reschedules the chain
+     * (which lifts a no-longer-effective active lock and arms the
+     * next real window). A verified re-entry of the window the
+     * user already bypassed preserves that bypass.
+     */
+    fun handleStartAlarm(
+        context: Context,
+        prayer: String,
+        startMs: Long,
+    ) {
+        // QA-C2/C5: never lock when disabled — a leftover alarm
+        // (disable/delete race, old build) must not resurrect it.
+        if (!isEnabled(context)) return
+        if (isTestActive(context)) {
+            // Real window starting during a test: it becomes the
+            // snapshot, test keeps running.
+            reschedule(context)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val window = effectiveWindows(context).firstOrNull { w ->
+            w.optString("prayer") == prayer &&
+                (startMs == 0L || w.optLong("startMs") == startMs) &&
+                now >= w.optLong("startMs") &&
+                now < w.optLong("endMs")
+        }
+        if (window == null) {
+            // Delayed alarm whose window already ended, a stale
+            // alarm for a deselected/removed/shrunk/re-timed
+            // window, or an early alarm after a clock change:
+            // do NOT lock from the extras and do NOT just return
+            // (that killed the chain) — reschedule from the
+            // stored windows.
+            reschedule(context)
+            return
+        }
+        val windowStart = window.optLong("startMs")
+        val bypassWindow =
+            prefs(context).getLong(KEY_BYPASS_WINDOW_START, 0L)
+        val alreadyEntered =
+            activeStartMs(context) == windowStart &&
+                activeEndMs(context) > now
+        startLock(
+            context,
+            window.optLong("endMs"),
+            prayer,
+            windowStart,
+            preserveBypass = alreadyEntered ||
+                bypassWindow == windowStart,
+        )
     }
 
     fun startLock(
@@ -336,6 +624,7 @@ object AppLockManager {
         startMs: Long = System.currentTimeMillis(),
         preserveBypass: Boolean = false,
     ) {
+        val now = System.currentTimeMillis()
         val editor = prefs(context).edit()
             .putLong(KEY_ACTIVE_END, endMs)
             .putLong(KEY_ACTIVE_START, startMs)
@@ -349,50 +638,143 @@ object AppLockManager {
         val bypassUntil = prefs(context).getLong(KEY_BYPASS_UNTIL, 0L)
         val bypassWindow =
             prefs(context).getLong(KEY_BYPASS_WINDOW_START, 0L)
+        val bypassKind = prefs(context).getString(KEY_BYPASS_KIND, null)
         val keepBypass = preserveBypass &&
-            bypassUntil > System.currentTimeMillis() &&
+            bypassUntil > now &&
             (bypassWindow == 0L || bypassWindow == startMs)
-        if (!keepBypass) {
+        if (keepBypass) {
+            // Duration change mid-window: a prayed/emergency
+            // bypass covers the WHOLE window, so it extends to
+            // the new end (previously the lock relocked at the
+            // old end after the user already prayed). A remind
+            // bypass keeps its 5 minutes, capped at the new end.
+            editor.putLong(
+                KEY_BYPASS_UNTIL,
+                if (bypassKind == "prayed" || bypassKind == "emergency") {
+                    endMs
+                } else {
+                    minOf(bypassUntil, endMs)
+                },
+            )
+            editor.putLong(KEY_BYPASS_WINDOW_START, startMs)
+        } else {
             editor.remove(KEY_BYPASS_UNTIL)
             editor.remove(KEY_BYPASS_WINDOW_START)
+            editor.remove(KEY_BYPASS_KIND)
         }
         editor.apply()
         armAlarm(context, endMs, AppLockReceiver.ACTION_STOP, endMs, prayer, startMs)
+        startOverlayService(context)
+    }
+
+    /**
+     * Starts the overlay foreground service, catching the
+     * Android 12+ background-start restrictions instead of
+     * crashing the receiver/boot path. Failure is recorded in
+     * status (lastError) and surfaced as a fallback
+     * notification; the stop alarm + stored window remain, so
+     * a later sync/boot can retry.
+     */
+    fun startOverlayService(context: Context): Boolean {
         val intent = Intent(context, AppLockService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            clearLastErrorIf(context, "fgs_start_failed")
+            true
+        } catch (e: Exception) {
+            // ForegroundServiceStartNotAllowedException (API 31+,
+            // an IllegalStateException), SecurityException, OEM
+            // background-start blocks.
+            setLastError(context, "fgs_start_failed")
+            notifyLockFailure(context, "fgs_start_failed")
+            false
         }
     }
 
     fun stopLock(context: Context) {
+        val wasTest = prefs(context).getBoolean(KEY_TEST_ACTIVE, false)
         prefs(context).edit()
             .remove(KEY_ACTIVE_END)
             .remove(KEY_ACTIVE_START)
             .remove(KEY_ACTIVE_PRAYER)
             .remove(KEY_BYPASS_UNTIL)
             .remove(KEY_BYPASS_WINDOW_START)
+            .remove(KEY_BYPASS_KIND)
+            .remove(KEY_TEST_ACTIVE)
             .apply()
         // The stop alarm for the window just ended is spent;
         // cancel it so it cannot fire into a later window. The
         // start alarm is NOT touched here (next prayer stays
         // armed); disable/clear cancel it explicitly.
         cancelAlarm(context, ALARM_STOP_ID, AppLockReceiver.ACTION_STOP)
-        context.stopService(Intent(context, AppLockService::class.java))
+        cancelAlarm(context, ALARM_RELOCK_ID, AppLockReceiver.ACTION_RELOCK)
+        if (wasTest) {
+            // Restore the real window the test was covering, if
+            // it is still running and the lock is still enabled;
+            // otherwise re-arm from the stored windows so the
+            // chain continues after the test.
+            val savedEnd = prefs(context).getLong(KEY_SAVED_END, 0L)
+            val savedStart = prefs(context).getLong(KEY_SAVED_START, 0L)
+            val savedPrayer =
+                prefs(context).getString(KEY_SAVED_PRAYER, "") ?: ""
+            val savedBypassUntil =
+                prefs(context).getLong(KEY_SAVED_BYPASS_UNTIL, 0L)
+            val savedBypassKind =
+                prefs(context).getString(KEY_SAVED_BYPASS_KIND, null)
+            clearSnapshot(context)
+            if (isEnabled(context) &&
+                savedEnd > System.currentTimeMillis() &&
+                includedPrayers(context).contains(savedPrayer)
+            ) {
+                startLock(context, savedEnd, savedPrayer, savedStart)
+                if (savedBypassUntil > System.currentTimeMillis()) {
+                    prefs(context).edit()
+                        .putLong(
+                            KEY_BYPASS_UNTIL,
+                            if (savedBypassKind == "prayed" ||
+                                savedBypassKind == "emergency"
+                            ) {
+                                savedEnd
+                            } else {
+                                minOf(savedBypassUntil, savedEnd)
+                            },
+                        )
+                        .putLong(KEY_BYPASS_WINDOW_START, savedStart)
+                        .putString(KEY_BYPASS_KIND, savedBypassKind)
+                        .apply()
+                }
+            } else if (isEnabled(context)) {
+                reschedule(context)
+            }
+            return
+        }
+        try {
+            context.stopService(Intent(context, AppLockService::class.java))
+        } catch (_: Exception) {
+            // Service already gone; prefs/alarms are authoritative.
+        }
     }
 
     /**
      * Delete-my-data native clear (QA-C2): wipe every lock pref
-     * (selection, windows, bypass, theme, prayer times), cancel
-     * both alarms, stop the overlay service. Nothing about the
-     * lock survives the wipe.
+     * (selection, windows, bypass, test snapshot, theme, prayer
+     * times), cancel both alarms, stop the overlay service.
+     * Nothing about the lock survives the wipe. commit() (not
+     * apply()) so the wipe is durable before we report success.
      */
-    fun clearAll(context: Context) {
+    fun clearAll(context: Context): Boolean {
         cancelAlarm(context, ALARM_START_ID, AppLockReceiver.ACTION_START)
         cancelAlarm(context, ALARM_STOP_ID, AppLockReceiver.ACTION_STOP)
-        context.stopService(Intent(context, AppLockService::class.java))
-        prefs(context).edit().clear().apply()
+        cancelAlarm(context, ALARM_RELOCK_ID, AppLockReceiver.ACTION_RELOCK)
+        try {
+            context.stopService(Intent(context, AppLockService::class.java))
+        } catch (_: Exception) {
+        }
+        return prefs(context).edit().clear().commit()
     }
 
     fun isEnabled(context: Context): Boolean =
@@ -426,6 +808,44 @@ object AppLockManager {
     fun activeStartMs(context: Context): Long =
         prefs(context).getLong(KEY_ACTIVE_START, 0L)
 
+    /** Rich-screen handoff (Ahmed 2026-12-27: actual must match
+     * preview exactly): native overlay blocks instantly, then
+     * Masjedy opens showing the SAME Flutter widget as preview. */
+    fun markPendingFlow(context: Context) {
+        prefs(context).edit().putBoolean(KEY_PENDING_FLOW, true).apply()
+    }
+    fun consumePendingFlow(context: Context): Map<String, Any?>? {
+        val p = prefs(context)
+        if (!p.getBoolean(KEY_PENDING_FLOW, false)) return null
+        p.edit().putBoolean(KEY_PENDING_FLOW, false).apply()
+        val end = activeEndMs(context)
+        if (end <= System.currentTimeMillis() || isBypassed(context)) return null
+        return mapOf(
+            "theme" to theme(context),
+            "prayer" to activePrayer(context).ifEmpty { "test" },
+            "remainingSeconds" to ((end - System.currentTimeMillis()) / 1000L).toInt(),
+            "windowStartEpoch" to activeStartMs(context) / 1000.0,
+            "windowEndEpoch" to end / 1000.0,
+            "prayerTimes" to prayerTimes(context),
+        )
+    }
+
+    /** True when Masjedy's own language is Arabic.
+     * easy_localization's saved locale in
+     * FlutterSharedPreferences first (always current, even
+     * before the next sync), then the synced value, then
+     * system. */
+    fun isArabic(context: Context): Boolean {
+        val saved = context.getSharedPreferences(
+            "FlutterSharedPreferences", Context.MODE_PRIVATE,
+        ).getString("flutter.locale", null)
+        if (saved != null) return saved.startsWith("ar")
+        prefs(context).getString(KEY_LANGUAGE, null)?.let {
+            return it == "ar"
+        }
+        return Locale.getDefault().language == "ar"
+    }
+
     fun theme(context: Context): String =
         prefs(context).getString(KEY_THEME, "classic") ?: "classic"
 
@@ -436,29 +856,114 @@ object AppLockManager {
             .associateWith { json.optString(it, "--:--") }
     }
 
-    /** "Remind me later": snooze the overlay for five minutes. */
+    /**
+     * Freshness gate for prayed/remind/emergency: the action is
+     * valid only for a window that is active NOW. A stale tap /
+     * queued channel call after the window ended (or before the
+     * next began) must not write a bypass that then clears the
+     * NEXT window's lock.
+     */
+    private fun activeWindowFresh(context: Context): Boolean {
+        val now = System.currentTimeMillis()
+        return activeEndMs(context) > now &&
+            activeStartMs(context) <= now &&
+            (isEnabled(context) || isTestActive(context))
+    }
+
+    /**
+     * "Remind me later": snooze the overlay for five minutes,
+     * then relock. Real windows cap the snooze at the window
+     * end (no relock past the prayer). A TEST lock is only one
+     * minute, so capping there made relock impossible — the
+     * device test on 2026-12-26 waited 6+ minutes and the lock
+     * never returned because the test had already ended. In a
+     * test, extend the test end to one minute past the snooze
+     * so the relock is actually demonstrated, and re-arm the
+     * stop alarm for the new end.
+     *
+     * A dedicated relock alarm is armed at the snooze expiry in
+     * both cases: the service tick relocks while the foreground
+     * service lives, but if the OEM kills it during the five
+     * minutes nothing would ever re-show the overlay.
+     */
     fun snooze(context: Context) {
-        val until = minOf(
-            activeEndMs(context),
-            System.currentTimeMillis() + 5 * 60_000L,
-        )
+        if (!activeWindowFresh(context)) return
+        val now = System.currentTimeMillis()
+        val snoozeUntil = now + 5 * 60_000L
+        val until: Long
+        if (isTestActive(context)) {
+            until = snoozeUntil
+            val newEnd = until + 60_000L
+            prefs(context).edit().putLong(KEY_ACTIVE_END, newEnd).apply()
+            armAlarm(
+                context, newEnd, AppLockReceiver.ACTION_STOP,
+                newEnd, "test", activeStartMs(context),
+            )
+        } else {
+            until = minOf(activeEndMs(context), snoozeUntil)
+        }
         prefs(context).edit()
             .putLong(KEY_BYPASS_UNTIL, until)
             .putLong(KEY_BYPASS_WINDOW_START, activeStartMs(context))
+            .putString(KEY_BYPASS_KIND, "remind")
             .apply()
+        if (until < activeEndMs(context)) {
+            armAlarm(
+                context, until, AppLockReceiver.ACTION_RELOCK,
+                activeEndMs(context), activePrayer(context),
+                activeStartMs(context),
+            )
+        }
     }
 
-    /** Emergency bypass: lifts the overlay until this window ends. */
-    fun bypass(context: Context) {
+    /**
+     * Relock-alarm entry point: the remind snooze expired.
+     * Re-show the overlay if this window is still live and the
+     * bypass really expired; a stale alarm (newer snooze,
+     * prayed/emergency, window ended, disabled) does nothing
+     * except reschedule the chain when the window is over.
+     */
+    fun handleRelockAlarm(context: Context) {
+        if (!isEnabled(context) && !isTestActive(context)) return
+        val now = System.currentTimeMillis()
+        if (activeEndMs(context) <= now) {
+            reschedule(context)
+            return
+        }
+        if (isBypassed(context)) return
+        startOverlayService(context)
+    }
+
+    /**
+     * Full-window bypass (prayed / emergency): lifts the overlay
+     * until this window ends. [kind] is recorded so a duration
+     * extension extends this bypass to the new end instead of
+     * relocking at the old one.
+     */
+    fun bypass(context: Context, kind: String = "emergency") {
+        if (!activeWindowFresh(context)) return
+        cancelAlarm(context, ALARM_RELOCK_ID, AppLockReceiver.ACTION_RELOCK)
         prefs(context).edit()
             .putLong(KEY_BYPASS_UNTIL, activeEndMs(context))
             .putLong(KEY_BYPASS_WINDOW_START, activeStartMs(context))
+            .putString(
+                KEY_BYPASS_KIND,
+                if (kind == "prayed") "prayed" else "emergency",
+            )
             .apply()
     }
 
-    fun isBypassed(context: Context): Boolean =
-        prefs(context).getLong(KEY_BYPASS_UNTIL, 0L) >
-            System.currentTimeMillis()
+    fun isBypassed(context: Context): Boolean {
+        val until = prefs(context).getLong(KEY_BYPASS_UNTIL, 0L)
+        if (until <= System.currentTimeMillis()) return false
+        // The bypass belongs to one window only: a bypass left
+        // from a previous window never unlocks the current one.
+        // Legacy bypasses without a window start (0) are honored
+        // only while their own end is still ahead (upgrade path,
+        // bounded by until).
+        val window = prefs(context).getLong(KEY_BYPASS_WINDOW_START, 0L)
+        return window == 0L || window == activeStartMs(context)
+    }
 
     private fun armAlarm(
         context: Context,
@@ -477,16 +982,39 @@ object AppLockManager {
         }
         val pending = PendingIntent.getBroadcast(
             context,
-            if (action == AppLockReceiver.ACTION_START) ALARM_START_ID else ALARM_STOP_ID,
+            when (action) {
+                AppLockReceiver.ACTION_START -> ALARM_START_ID
+                AppLockReceiver.ACTION_RELOCK -> ALARM_RELOCK_ID
+                else -> ALARM_STOP_ID
+            },
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            am.canScheduleExactAlarms()
-        if (canExact) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+        if (canExactAlarm(context)) {
+            try {
+                am.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, atMs, pending,
+                )
+                clearLastErrorIf(
+                    context, "alarm_failed", "exact_alarm_denied",
+                )
+                return
+            } catch (e: Exception) {
+                // Exact-alarm grant revoked between check and arm
+                // (SecurityException): fall through to inexact
+                // and surface it instead of crashing/silence.
+                setLastError(context, "exact_alarm_denied")
+            }
         } else {
+            // Inexact fallback may fire minutes late; that is
+            // surfaced in status, never silent.
+            setLastError(context, "exact_alarm_denied")
+        }
+        try {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+        } catch (e: Exception) {
+            setLastError(context, "alarm_failed")
+            notifyLockFailure(context, "alarm_failed")
         }
     }
 }
@@ -495,38 +1023,62 @@ class AppLockReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_START = "com.example.mosques_app.APP_LOCK_START"
         const val ACTION_STOP = "com.example.mosques_app.APP_LOCK_STOP"
+        const val ACTION_RELOCK = "com.example.mosques_app.APP_LOCK_RELOCK"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            ACTION_START -> {
-                // QA-C2/C5: never lock when disabled — a leftover
-                // alarm (disable/delete race, old build) must not
-                // resurrect the lock. Also ignore stale alarms
-                // whose window already ended.
-                val endMs = intent.getLongExtra("endMs", 0L)
-                if (!AppLockManager.isEnabled(context) ||
-                    endMs <= System.currentTimeMillis()
-                ) {
-                    return
+        try {
+            when (intent.action) {
+                ACTION_START -> {
+                    // Extras are a hint only; the manager verifies
+                    // the alarm against the effective windows
+                    // before locking or touching any bypass.
+                    AppLockManager.handleStartAlarm(
+                        context,
+                        intent.getStringExtra("prayer") ?: "",
+                        intent.getLongExtra("startMs", 0L),
+                    )
                 }
-                AppLockManager.startLock(
-                    context,
-                    endMs,
-                    intent.getStringExtra("prayer") ?: "",
-                    intent.getLongExtra("startMs", System.currentTimeMillis()),
-                )
+                ACTION_STOP -> {
+                    val endMs = intent.getLongExtra("endMs", 0L)
+                    val activeEnd = AppLockManager.activeEndMs(context)
+                    if (activeEnd > System.currentTimeMillis() &&
+                        endMs in 1 until activeEnd
+                    ) {
+                        // Stale stop from before a duration
+                        // extension: the window now ends later.
+                        AppLockManager.reschedule(context)
+                        return
+                    }
+                    val wasTest = AppLockManager.isTestActive(context) ||
+                        AppLockManager.hasTestFlag(context)
+                    AppLockManager.stopLock(context)
+                    // Arm the next prayer window (stopLock already
+                    // rescheduled/restored after a test).
+                    if (!wasTest) AppLockManager.reschedule(context)
+                }
+                ACTION_RELOCK -> AppLockManager.handleRelockAlarm(context)
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_MY_PACKAGE_REPLACED ->
+                    AppLockManager.reschedule(context)
             }
-            ACTION_STOP -> {
-                AppLockManager.stopLock(context)
-                // Arm the next prayer window.
+        } catch (e: Exception) {
+            // A receiver crash loses the whole chain; record and
+            // surface instead. FGS/overlay starts already catch
+            // their own failures inside AppLockManager.
+            AppLockManager.setLastError(context, "receiver_failed")
+            AppLockManager.notifyLockFailure(context, "receiver_failed")
+            // One recovery pass so a transient receiver failure
+            // does not kill the whole chain until the next sync:
+            // reschedule re-enters a current window or arms the
+            // next one. Its own failures are contained here.
+            try {
                 AppLockManager.reschedule(context)
+            } catch (_: Exception) {
+                // Status already carries receiver_failed.
             }
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED ->
-                AppLockManager.reschedule(context)
         }
     }
 }
@@ -539,15 +1091,52 @@ class AppLockReceiver : BroadcastReceiver() {
 class AppLockService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var overlay: LinearLayout? = null
-    private var remainingLabel: TextView? = null
 
     private val tick = object : Runnable {
         override fun run() {
+            try {
+                tickOnce()
+            } catch (e: Exception) {
+                // A polling failure (usage access revoked
+                // mid-window, OEM UsageStats quirk) must not kill
+                // the handler chain and strand the overlay/window:
+                // record + notify once, keep polling while the
+                // window is live; the stop alarm still ends it.
+                if (AppLockManager.lastError(this@AppLockService) !=
+                    "service_failed"
+                ) {
+                    AppLockManager.setLastError(
+                        this@AppLockService, "service_failed",
+                    )
+                    AppLockManager.notifyLockFailure(
+                        this@AppLockService, "service_failed",
+                    )
+                }
+                if (AppLockManager.activeEndMs(this@AppLockService) >
+                    System.currentTimeMillis()
+                ) {
+                    handler.postDelayed(this, 800)
+                } else {
+                    hideOverlay()
+                    stopSelf()
+                }
+            }
+        }
+
+        private fun tickOnce() {
             val end = AppLockManager.activeEndMs(this@AppLockService)
             if (end <= System.currentTimeMillis()) {
                 hideOverlay()
-                stopSelf()
-                AppLockManager.reschedule(this@AppLockService)
+                val wasTest = AppLockManager.hasTestFlag(this@AppLockService)
+                // stopLock restores a test's snapshot / reschedules
+                // after a test; a plain window end reschedules here.
+                AppLockManager.stopLock(this@AppLockService)
+                if (!AppLockManager.isLockActive(this@AppLockService)) {
+                    stopSelf()
+                    if (!wasTest) {
+                        AppLockManager.reschedule(this@AppLockService)
+                    }
+                }
                 return
             }
             val foreground = foregroundPackage()
@@ -556,7 +1145,18 @@ class AppLockService : Service() {
                 foreground != packageName &&
                 foreground !in AppLockManager.NEVER_LOCK &&
                 foreground in AppLockManager.selectedPackages(this@AppLockService)
-            if (shouldLock) showOverlay(end) else hideOverlay()
+            if (foreground != closedPackage) closedPackage = null
+            if (shouldLock && foreground != closedPackage) {
+                // Midnight shield first (Ahmed, 2026-12-27):
+                // «دخول» opens Masjedy's rich themed screen,
+                // «إغلاق» goes home. Never auto-open Masjedy.
+                showOverlay(end)
+            } else {
+                hideOverlay()
+            }
+            AppLockManager.clearLastErrorIf(
+                this@AppLockService, "service_failed",
+            )
             handler.postDelayed(this, 800)
         }
     }
@@ -564,7 +1164,17 @@ class AppLockService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, buildNotification())
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        } catch (e: Exception) {
+            // FGS type/permission restrictions (Android 14+):
+            // record + notify + stop instead of crashing.
+            AppLockManager.setLastError(this, "fgs_start_failed")
+            AppLockManager.notifyLockFailure(this, "fgs_start_failed")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        AppLockManager.clearLastErrorIf(this, "fgs_start_failed")
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
@@ -631,30 +1241,29 @@ class AppLockService : Service() {
         return lastForeground
     }
 
-    private var overlayTheme: String? = null
-    private var progressBar: ProgressBar? = null
-    private var tasbihCount = 0
-    private var tasbihIndex = 0
-    private var duaIndex = 0
-    private var ringView: RingView? = null
-    private var counterLabel: TextView? = null
-
+    private var closedPackage: String? = null
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private fun arabic(): Boolean = Locale.getDefault().language == "ar"
+    private fun arabic(): Boolean = AppLockManager.isArabic(this)
 
-    private fun prayerName(prayer: String): String {
-        val ar = mapOf(
-            "fajr" to "الفجر", "dhuhr" to "الظهر", "asr" to "العصر",
-            "maghrib" to "المغرب", "isha" to "العشاء",
-        )
-        val en = mapOf(
-            "fajr" to "Fajr", "dhuhr" to "Dhuhr", "asr" to "Asr",
-            "maghrib" to "Maghrib", "isha" to "Isha",
-        )
-        return (if (arabic()) ar else en)[prayer]
-            ?: if (arabic()) "وقت الصلاة" else "Prayer time"
+    private val lockTypeface: Typeface? by lazy {
+        try {
+            Typeface.createFromAsset(assets,
+                "flutter_assets/assets/fonts/IBMPlexSansArabic-Regular.ttf")
+        } catch (_: Exception) { null }
+    }
+    private val lockTypefaceSemiBold: Typeface? by lazy {
+        try {
+            Typeface.createFromAsset(assets,
+                "flutter_assets/assets/fonts/IBMPlexSansArabic-SemiBold.ttf")
+        } catch (_: Exception) { null }
+    }
+    private val lockTypefaceBold: Typeface? by lazy {
+        try {
+            Typeface.createFromAsset(assets,
+                "flutter_assets/assets/fonts/IBMPlexSansArabic-Bold.ttf")
+        } catch (_: Exception) { null }
     }
 
     private fun label(
@@ -668,7 +1277,11 @@ class AppLockService : Service() {
         setTextColor(Color.parseColor(color))
         textSize = size
         this.gravity = gravity
-        if (bold) setTypeface(typeface, Typeface.BOLD)
+        typeface = if (bold) lockTypefaceBold ?: typeface
+            else lockTypeface ?: typeface
+        if (bold && lockTypefaceBold == null) {
+            setTypeface(typeface, Typeface.BOLD)
+        }
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -685,229 +1298,179 @@ class AppLockService : Service() {
         text: String,
         background: String,
         foreground: String,
+        radiusDp: Int = 18,
+        minHeightDp: Int = 58,
+        textSizeSp: Float = 17f,
+        topMarginDp: Int = 10,
+        semibold: Boolean = false,
         onClick: () -> Unit,
     ): Button = Button(this).apply {
         this.text = text
         isAllCaps = false
-        textSize = 17f
-        setTypeface(typeface, Typeface.BOLD)
+        textSize = textSizeSp
+        typeface = (if (semibold) lockTypefaceSemiBold
+            else lockTypefaceBold) ?: typeface
         setTextColor(Color.parseColor(foreground))
-        this.background = rounded(background, 18)
+        this.background = rounded(background, radiusDp)
         // Minimum height, not fixed: large system font must
         // grow the button instead of clipping its label (QA-C11).
-        minHeight = dp(58)
+        minHeight = dp(minHeightDp)
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(10) }
+        ).apply { topMargin = dp(topMarginDp) }
         setOnClickListener { onClick() }
     }
 
-    private fun remainingText(endMs: Long): String {
-        val totalSeconds =
-            ((endMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0)
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        val clock = "%d:%02d".format(minutes, seconds)
-        return if (arabic()) "يُفتح بعد $clock" else "Unlocks in $clock"
-    }
-
-    private fun updateProgress(endMs: Long) {
-        remainingLabel?.text = remainingText(endMs)
-        val start = AppLockManager.activeStartMs(this)
-        val total = (endMs - start).coerceAtLeast(1)
-        val elapsed = (System.currentTimeMillis() - start).coerceIn(0, total)
-        progressBar?.progress = (elapsed * 1000 / total).toInt()
-        ringView?.setProgress(elapsed.toFloat() / total.toFloat())
-        val totalSeconds =
-            ((endMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0)
-        counterLabel?.text =
-            "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
-    }
-
-    private fun nextPrayer(prayer: String): String {
-        val order = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
-        val index = order.indexOf(prayer)
-        return order[(index + 1).mod(order.size)]
-    }
-
+    /**
+     * Midnight shield (Ahmed's approved option 1, 2026-12-27):
+     * app logo, «التطبيق مقفول من قبل تطبيق مسجدي / روح صلي
+     * وتعال» (EN: "Locked by Masjedy / Go pray, then come
+     * back"), no prayer name, no unlock countdown. «دخول /
+     * Enter» opens Masjedy's rich themed lock screen (the exact
+     * preview design); «إغلاق / Close» leaves to the home
+     * screen and the shield returns next time the locked app is
+     * opened. Prayed/remind/emergency live on the rich screen.
+     */
     private fun showOverlay(endMs: Long) {
-        if (!AppLockManager.canOverlay(this)) return
-        val theme = AppLockManager.theme(this)
-        if (overlay != null && overlayTheme == theme) {
-            updateProgress(endMs)
+        if (!AppLockManager.canOverlay(this)) {
+            if (AppLockManager.lastError(this) != "overlay_failed") {
+                AppLockManager.setLastError(this, "overlay_failed")
+                AppLockManager.notifyLockFailure(this, "overlay_failed")
+            }
             return
         }
-        if (overlay != null) hideOverlay()
-        overlayTheme = theme
-        val prayer = AppLockManager.activePrayer(this)
-        val classic = theme == "classic" || theme == "midnight"
-        val andalus = theme == "andalus"
-        val isV5 = theme in setOf("mihrab", "midnight", "andalus")
+        if (overlay != null) return
+        val arabic = arabic()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(36), dp(24), dp(24))
-            background = if (andalus) {
-                GradientDrawable().apply {
-                    setColor(Color.parseColor("#F7EFD8"))
-                }
-            } else if (classic) {
-                GradientDrawable().apply { setColor(Color.BLACK) }
-            } else if (theme == "mihrab") {
-                GradientDrawable().apply {
-                    setColor(Color.parseColor("#07182B"))
-                }
-            } else {
-                GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(
-                        Color.parseColor("#0B2B33"),
-                        Color.parseColor("#06181F"),
-                    ),
-                )
-            }
+            setPadding(dp(36), dp(24), dp(36), dp(28))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#071426"),
+                    Color.parseColor("#030B18"),
+                ),
+            )
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
-        root.addView(label(
-            if (arabic()) "مسجدي" else "Masjedy", 19f,
-            if (andalus) "#123A4A" else "#FFFFFF", bold = true,
-        ))
-        if (classic || theme == "lines" || theme == "horizon") {
-            root.addView(label(
-                if (arabic()) "حان وقت الصلاة" else "It's time to pray",
-                17f, "#B9C6D2",
-            ).apply { setPadding(0, dp(28), 0, 0) })
-        } else {
-            root.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(1, dp(28))
-            })
-        }
-        root.addView(label(
-            prayerName(prayer), 52f,
-            if (andalus) "#123A4A" else "#FFFFFF", bold = true,
-        ))
-        remainingLabel = label("", 16f, "#8FE3D4")
-        if (isV5) remainingLabel?.visibility = View.GONE
-        root.addView(remainingLabel)
-
-        val body = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(48), 0, 0)
+        }
+        content.addView(FrameLayout(this).apply {
+            background = rounded("#0A1B33", 42)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+                .apply { gravity = Gravity.CENTER_HORIZONTAL }
+            addView(ImageView(this@AppLockService).apply {
+                // The exact logo asset the Flutter shield shows
+                // (assets/images/slogo.png), not the adaptive
+                // launcher icon: that renders as a small logo on
+                // a sharp-cornered #0F1B33 square inside the
+                // rounded box (parity fix 2026-12-29).
+                try {
+                    assets.open(
+                        "flutter_assets/assets/images/slogo.png",
+                    ).use { setImageBitmap(BitmapFactory.decodeStream(it)) }
+                } catch (_: Exception) {
+                    try {
+                        setImageDrawable(
+                            packageManager.getApplicationIcon(packageName),
+                        )
+                    } catch (_: Exception) {
+                        setImageResource(R.drawable.notification_logo)
+                    }
+                }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Masjedy"
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            })
+        })
+        content.addView(label(
+            if (arabic) "التطبيق مقفول من قبل تطبيق مسجدي"
+            else "Locked by Masjedy",
+            34f, "#FFFFFF", bold = true,
+        ).apply {
+            setPadding(0, dp(40), 0, 0)
+            setLineSpacing(0f, 1.35f)
+        })
+        content.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor("#0E9488"))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(3))
+                .apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(14)
+                }
+        })
+        content.addView(label(
+            if (arabic) "روح صلي وتعال"
+            else "Go pray, then come back",
+            19f, "#A9BDD3",
+        ).apply { setPadding(0, dp(16), 0, 0) })
+        content.addView(ShieldMosqueLineView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        when (theme) {
-            "lines" -> {
-                body.addView(MosqueView(this, lines = true).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(260),
-                    )
-                })
-                body.addView(progressSection())
-            }
-            "horizon" -> {
-                body.addView(MosqueView(this, lines = false).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(260),
-                    )
-                })
-                body.addView(progressSection())
-            }
-            "dua" -> body.addView(duaSection())
-            "tasbih" -> body.addView(tasbihSection())
-            "today" -> body.addView(todaySection(prayer))
-            "mihrab" -> body.addView(mihrabSection(endMs))
-            "midnight" -> body.addView(midnightSection(prayer))
-            "andalus" -> body.addView(andalusSection(prayer, endMs))
-            else -> {
-                body.addView(label("☾", 64f, "#D9A441"))
-                body.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(1, dp(28))
-                })
-                body.addView(progressSection(thick = true))
-            }
-        }
-        // QA-C11: the theme body scrolls; header, both buttons
-        // and the emergency text stay pinned and reachable in
-        // landscape, on small heights, and at large font scales.
-        // Previously the whole non-scrollable column pushed the
-        // emergency exit off-screen.
-        val bodyScroll = ScrollView(this).apply {
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(92),
+            ).apply { topMargin = dp(44) }
+        })
+        // Small heights / large fonts scroll the content; the
+        // Enter and Close buttons stay pinned and reachable.
+        root.addView(ScrollView(this).apply {
             isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
-            ).apply { topMargin = dp(18); bottomMargin = dp(18) }
-            addView(body)
-        }
-        root.addView(bodyScroll)
-        root.addView(actionButton(
-            if (arabic()) "صليت الحمد لله" else "I've prayed, Alhamdulillah",
-            when (theme) {
-                "mihrab" -> "#D9A441"
-                "midnight" -> "#FFFFFF"
-                else -> "#15917B"
-            },
-            if (theme == "mihrab" || theme == "midnight") {
-                "#000000"
-            } else {
-                "#FFFFFF"
-            },
-        ) {
-            // Simplified flow (Ahmed, 2026-12-26): prayed lifts
-            // this window's lock and opens MASJEDY — not the app
-            // that was locked. The user then leaves Masjedy and
-            // opens whichever app they want themselves. No
-            // extra on-time/late/success steps.
-            AppLockManager.bypass(this)
-            hideOverlay()
-            openMasjedy()
+            )
+            addView(content)
         })
         root.addView(actionButton(
-            if (arabic()) "ذكّرني بعد 5 دقائق" else "Remind me in 5 minutes",
-            when (theme) {
-                "andalus" -> "#E7DCC0"
-                "midnight" -> "#23282E"
-                else -> "#123A42"
-            },
-            when (theme) {
-                "andalus" -> "#123A4A"
-                "midnight" -> "#FFFFFF"
-                else -> "#8FE3D4"
-            },
+            if (arabic) "دخول" else "Enter",
+            "#0E9488", "#FFFFFF", radiusDp = 32, minHeightDp = 64,
+            textSizeSp = 19f, topMarginDp = 20,
         ) {
-            // Remind later: the locked app opens for 5 minutes,
-            // then the tick re-shows this same overlay (the
-            // bypass expires) and the same choice repeats.
-            AppLockManager.snooze(this)
-            hideOverlay()
-        })
-        // Emergency open is present on EVERY theme, clear and red,
-        // below the other buttons with spacing — but as plain
-        // TEXT with an on-press handler, NOT a button like the
-        // two above it (Ahmed, 2026-12-26): no background, no
-        // border, padding only widens the tap target.
-        root.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, dp(10))
-        })
-        root.addView(label(
-            if (arabic()) "فتح للطوارئ" else "Emergency open",
-            17f, "#E05252", bold = true,
-        ).apply {
-            setPadding(dp(24), dp(12), dp(24), dp(12))
-            isClickable = true
-            isFocusable = true
-            contentDescription =
-                if (arabic()) "فتح للطوارئ" else "Emergency open"
-            setOnClickListener {
-                AppLockManager.bypass(this@AppLockService)
+            // Enter: Masjedy opens on its rich themed screen.
+            // If the launch is refused, stay on the shield
+            // instead of dropping the user into the locked app.
+            AppLockManager.markPendingFlow(this)
+            try {
+                startActivity(Intent(this, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    )
+                    putExtra("app_lock_flow", true)
+                })
                 hideOverlay()
+            } catch (_: Exception) {
+                // Shield stays up; Close still works.
+            }
+        })
+        root.addView(actionButton(
+            if (arabic) "إغلاق" else "Close",
+            "#1B2739", "#A9BDD3", radiusDp = 32, minHeightDp = 64,
+            textSizeSp = 17f, topMarginDp = 12, semibold = true,
+        ) {
+            // Close: leave to home; the lock stays armed and
+            // the shield returns on the next open of this app.
+            closedPackage = foregroundPackage()
+            hideOverlay()
+            try {
+                startActivity(Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            } catch (_: Exception) {
+                // Suppression above still prevents an instant
+                // re-show over the same app.
             }
         })
         val params = WindowManager.LayoutParams(
@@ -919,440 +1482,62 @@ class AppLockService : Service() {
                 @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.TYPE_PHONE
             },
-            // QA-C11/C20: NOT FLAG_NOT_FOCUSABLE — that blocked
-            // TalkBack focus entirely, so low-vision users could
-            // not reach any control including emergency. The
-            // window takes key focus; BACK is consumed below so
-            // it cannot dismiss the lock.
+            // Focusable so TalkBack can reach Enter/Close;
+            // BACK is consumed below (QA-C11/C20).
             0,
             PixelFormat.TRANSLUCENT,
         )
+        // Match the Flutter shield's SafeArea: insets add to the
+        // 24/28 padding instead of the logo sliding under the
+        // status bar / gesture bar (parity fix 2026-12-29).
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val top: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars(),
+                )
+                top = bars.top
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
+            view.setPadding(dp(36), dp(24) + top, dp(36), dp(28) + bottom)
+            insets
+        }
         root.isFocusable = true
         root.isFocusableInTouchMode = true
         root.setOnKeyListener { _, keyCode, _ ->
-            // Consume BACK (and MENU) so the lock cannot be
-            // dismissed by key; prayed/remind/emergency are the
-            // exits. Other keys pass through.
             keyCode == KeyEvent.KEYCODE_BACK ||
                 keyCode == KeyEvent.KEYCODE_MENU
         }
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        wm.addView(root, params)
+        try {
+            wm.addView(root, params)
+        } catch (e: Exception) {
+            overlay = null
+            overlayRoot = null
+            if (AppLockManager.lastError(this) != "overlay_failed") {
+                AppLockManager.setLastError(this, "overlay_failed")
+                AppLockManager.notifyLockFailure(this, "overlay_failed")
+            }
+            return
+        }
         root.requestFocus()
+        AppLockManager.clearLastErrorIf(this, "overlay_failed")
         overlay = root
         overlayRoot = root
-        updateProgress(endMs)
     }
 
     private var overlayRoot: View? = null
-
-    private fun progressSection(thick: Boolean = false): LinearLayout {
-        // The remaining-time label carries the accessible value;
-        // the bar itself is decorative for TalkBack (QA-C20).
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        progressBar = ProgressBar(
-            this, null, android.R.attr.progressBarStyleHorizontal,
-        ).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            max = 1000
-            progressDrawable = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    Color.parseColor("#D9A441"),
-                    Color.parseColor("#D9A441"),
-                ),
-            ).apply { cornerRadius = dp(99).toFloat() }
-            background = rounded("#33424A", 99)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(if (thick) 10 else 5),
-            )
-        }
-        section.addView(progressBar)
-        return section
-    }
-
-    private data class Dua(
-        val arabicText: String,
-        val transliteration: String,
-        val translation: String,
-        val source: String,
-    )
-
-    private val duas = listOf(
-        Dua(
-            "اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي",
-            "Allahumma aslih li dini-lladhi huwa 'ismatu amri",
-            "O Allah, set right for me my religion, which is the " +
-                "safeguard of my affairs.",
-            "Sahih Muslim",
-        ),
-        Dua(
-            "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، " +
-                "وَعَمَلًا مُتَقَبَّلًا",
-            "Allahumma inni as'aluka 'ilman nafi'an, wa rizqan " +
-                "tayyiban, wa 'amalan mutaqabbalan",
-            "O Allah, I ask You for beneficial knowledge, good " +
-                "provision, and accepted deeds.",
-            "Ibn Majah",
-        ),
-        Dua(
-            "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً " +
-                "وَقِنَا عَذَابَ النَّارِ",
-            "Rabbana atina fid-dunya hasanah, wa fil-akhirati " +
-                "hasanah, wa qina 'adhaban-nar",
-            "Our Lord, give us good in this world and good in the " +
-                "Hereafter, and shield us from the punishment of the Fire.",
-            "Qur'an 2:201",
-        ),
-    )
-
-    private fun duaSection(): LinearLayout {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val dua = duas[duaIndex % duas.size]
-        section.addView(label(
-            if (arabic()) "—  دعاء اليوم  —" else "—  Du'a for today  —",
-            16f, "#D9A441",
-        ))
-        section.addView(label(dua.arabicText, 30f, "#FFFFFF").apply {
-            setPadding(0, dp(22), 0, dp(14))
-            setLineSpacing(0f, 1.7f)
-        })
-        section.addView(label(dua.transliteration, 15f, "#D9A441"))
-        section.addView(label(dua.translation, 16f, "#FFFFFF").apply {
-            setPadding(0, dp(10), 0, dp(12))
-        })
-        section.addView(label(dua.source, 14f, "#8A9BA3"))
-        section.addView(actionButton(
-            if (arabic()) "التالي ←" else "Next →",
-            "#00000000", "#8FE3D4",
-        ) {
-            duaIndex++
-            // Rebuild the overlay with the next dua.
-            val end = AppLockManager.activeEndMs(this)
-            hideOverlay()
-            showOverlay(end)
-        })
-        return section
-    }
-
-    private val adhkar = listOf(
-        "أَسْتَغْفِرُ الله" to "Astaghfirullah",
-        "سُبْحَانَ الله" to "SubhanAllah",
-        "الْحَمْدُ لِلَّه" to "Alhamdulillah",
-        "اللهُ أَكْبَر" to "Allahu Akbar",
-    )
-
-    private fun tasbihSection(): LinearLayout {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val dhikr = adhkar[tasbihIndex % adhkar.size]
-        section.addView(label(dhikr.first, 34f, "#FFFFFF"))
-        section.addView(label(dhikr.second, 16f, "#D9A441"))
-        val counter = label("$tasbihCount\n/ 3", 56f, "#FFFFFF", bold = true)
-        counter.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setStroke(dp(2), Color.parseColor("#527A82"))
-            setColor(Color.parseColor("#0E2E36"))
-        }
-        counter.layoutParams = LinearLayout.LayoutParams(dp(240), dp(240))
-            .apply { topMargin = dp(18); bottomMargin = dp(18) }
-        counter.gravity = Gravity.CENTER
-        counter.isClickable = true
-        counter.isFocusable = true
-        counter.contentDescription =
-            if (arabic()) "اضغط للعدّ" else "Tap to count"
-        counter.setOnClickListener {
-            tasbihCount++
-            if (tasbihCount >= 3) {
-                tasbihCount = 0
-                tasbihIndex = (tasbihIndex + 1) % adhkar.size
-                val end = AppLockManager.activeEndMs(this)
-                hideOverlay()
-                showOverlay(end)
-            } else {
-                counter.text = "$tasbihCount\n/ 3"
-            }
-        }
-        section.addView(counter)
-        section.addView(label(
-            adhkar.joinToString("   ") { it.second }, 13f, "#B9C6D2",
-        ))
-        section.addView(label(
-            if (arabic()) "اضغط للعدّ" else "Tap to count",
-            15f, "#FFFFFF",
-        ).apply { setPadding(0, dp(8), 0, 0) })
-        return section
-    }
-
-    private fun todaySection(activePrayer: String): LinearLayout {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val times = AppLockManager.prayerTimes(this)
-        val icons = mapOf(
-            "fajr" to "★", "dhuhr" to "☀", "asr" to "☁",
-            "maghrib" to "☀", "isha" to "☾",
-        )
-        for ((prayer, time) in times) {
-            val active = prayer == activePrayer
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(18), dp(14), dp(18), dp(14))
-                if (active) background = rounded("#123F3A", 16)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(8) }
-            }
-            row.addView(label(
-                icons[prayer] ?: "•", 20f,
-                if (active) "#8FE3D4" else "#D9A441",
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40),
-                    ViewGroup.LayoutParams.WRAP_CONTENT)
-            })
-            row.addView(label(
-                prayerName(prayer), 18f,
-                if (active) "#8FE3D4" else "#FFFFFF",
-                gravity = Gravity.START,
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-                )
-            })
-            row.addView(label(
-                time, 18f, if (active) "#8FE3D4" else "#FFFFFF",
-                bold = active, gravity = Gravity.END,
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(80),
-                    ViewGroup.LayoutParams.WRAP_CONTENT)
-            })
-            section.addView(row)
-        }
-        return section
-    }
-
-
-    private fun pill(endMs: Long, dark: Boolean): TextView {
-        val view = label(remainingText(endMs), 16f,
-            if (dark) "#FFFFFF" else "#FFFFFF")
-        view.background = GradientDrawable().apply {
-            cornerRadius = dp(99).toFloat()
-            if (dark) {
-                setColor(Color.parseColor("#123A4A"))
-            } else {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1), Color.parseColor("#D9A441"))
-            }
-        }
-        view.setPadding(dp(20), dp(9), dp(20), dp(9))
-        view.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        remainingLabel = view
-        return view
-    }
-
-    private fun mihrabSection(endMs: Long): LinearLayout {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(22), dp(18), dp(22), dp(14))
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(2), Color.parseColor("#D9A441"))
-                cornerRadii = floatArrayOf(
-                    dp(170).toFloat(), dp(170).toFloat(),
-                    dp(170).toFloat(), dp(170).toFloat(),
-                    dp(8).toFloat(), dp(8).toFloat(),
-                    dp(8).toFloat(), dp(8).toFloat(),
-                )
-            }
-        }
-        section.addView(label("★", 56f, "#D9A441"))
-        section.addView(pill(endMs, dark = false).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(14)
-        })
-        section.addView(progressSection(thick = true).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(20)
-        })
-        section.addView(label(
-            "﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ " +
-                "كِتَابًا مَّوْقُوتًا ﴾",
-            24f, "#F3E3B3",
-        ).apply {
-            setPadding(0, dp(20), 0, dp(8))
-            setLineSpacing(0f, 1.7f)
-        })
-        section.addView(label(
-            if (arabic()) "النساء · 103" else "An-Nisa · 103",
-            14f, "#8A9BA3",
-        ))
-        return section
-    }
-
-    private fun midnightSection(prayer: String): LinearLayout {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        section.addView(label(
-            if (arabic()) {
-                "وقت الصلاة الآن · اترك الهاتف وصلِّ على مهل"
-            } else {
-                "Prayer time now · leave the phone and pray in peace"
-            },
-            16f, "#8A9BA3",
-        ))
-        val frame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(290), dp(290))
-                .apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    topMargin = dp(18)
-                    bottomMargin = dp(18)
-                }
-        }
-        ringView = RingView(this)
-        frame.addView(ringView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        ))
-        val center = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        counterLabel = label("", 58f, "#FFFFFF", bold = true)
-        center.addView(counterLabel)
-        center.addView(label(
-            if (arabic()) "حتى تُفتح التطبيقات" else "until apps unlock",
-            16f, "#8A9BA3",
-        ))
-        frame.addView(center, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            Gravity.CENTER,
-        ))
-        section.addView(frame)
-        val next = nextPrayer(prayer)
-        val time = AppLockManager.prayerTimes(this)[next] ?: "--:--"
-        section.addView(label(
-            if (arabic()) {
-                "الصلاة التالية · ${prayerName(next)} $time"
-            } else {
-                "Next prayer · ${prayerName(next)} $time"
-            },
-            17f, "#FFFFFF",
-        ))
-        section.addView(label("«أرحنا بها يا بلال»", 17f, "#D9A441").apply {
-            setPadding(0, dp(8), 0, 0)
-        })
-        return section
-    }
-
-    private fun andalusSection(prayer: String, endMs: Long): LinearLayout {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        section.addView(label("★   ★   ★   ★   ★   ★", 20f, "#B8860B"))
-        val emblem = label("☾", 52f, "#F7EFD8")
-        emblem.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#123A4A"))
-            setStroke(dp(2), Color.parseColor("#D9A441"))
-        }
-        emblem.layoutParams = LinearLayout.LayoutParams(dp(104), dp(104))
-            .apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(10)
-                bottomMargin = dp(16)
-            }
-        emblem.gravity = Gravity.CENTER
-        section.addView(emblem)
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.parseColor("#D9A441"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        card.addView(label(
-            if (arabic()) "دعاء اليوم" else "Du'a of the day",
-            15f, "#B8860B", bold = true,
-        ))
-        card.addView(label(
-            "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ " +
-                "وَحُسْنِ عِبَادَتِكَ",
-            24f, "#123A4A",
-        ).apply {
-            setPadding(0, dp(8), 0, 0)
-            setLineSpacing(0f, 1.7f)
-        })
-        section.addView(card)
-        section.addView(pill(endMs, dark = true).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16)
-        })
-        section.addView(progressSection(thick = true).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16)
-        })
-        val next = nextPrayer(prayer)
-        val time = AppLockManager.prayerTimes(this)[next] ?: "--:--"
-        section.addView(label(
-            if (arabic()) {
-                "الصلاة التالية · ${prayerName(next)} $time"
-            } else {
-                "Next prayer · ${prayerName(next)} $time"
-            },
-            15f, "#5A6B72",
-        ).apply { setPadding(0, dp(10), 0, 0) })
-        return section
-    }
-
-    private fun openMasjedy() {
-        try {
-            val intent = packageManager.getLaunchIntentForPackage(packageName)
-                ?.apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                    )
-                }
-            if (intent != null) startActivity(intent)
-        } catch (_: Exception) {
-            // Lock is already lifted; landing back in the locked
-            // app is the graceful fallback.
-        }
-    }
 
     private fun hideOverlay() {
         val root = overlayRoot
         overlay = null
         overlayRoot = null
-        overlayTheme = null
-        remainingLabel = null
-        progressBar = null
-        ringView = null
-        counterLabel = null
         if (root == null) return
         try {
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager)
@@ -1375,7 +1560,7 @@ class AppLockService : Service() {
                 )
             )
         }
-        val arabic = Locale.getDefault().language == "ar"
+        val arabic = arabic()
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
         } else {
@@ -1400,141 +1585,58 @@ class AppLockService : Service() {
     }
 }
 
-/** Native canvas mosque illustration for the Lines/Horizon themes. */
-class MosqueView(context: Context, private val lines: Boolean) : View(context) {
+/**
+ * Faint mosque skyline under the shield subtitle — geometry,
+ * colour and stroke copied 1:1 from the Flutter reference
+ * painter (_MosqueLinePainter in app_lock_shield_screen.dart)
+ * so the native overlay matches the approved mockup exactly
+ * (parity fix 2026-12-29; previously the Lines-theme mosque
+ * artwork at 35% alpha, 110dp, was drawn here instead).
+ *
+ * The rich themed screens have NO native Android copy any
+ * more: Enter opens Masjedy, which shows the same Flutter
+ * widget as the picker preview. The old native rich sections
+ * (progress/dua/tasbih/today/mihrab/midnight/andalus) were
+ * unreachable since the shield-first flow and diverged from
+ * the preview, so they were removed rather than kept as a
+ * second, wrong copy of the design.
+ */
+class ShieldMosqueLineView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         if (w == 0f || h == 0f) return
-        if (!lines) {
-            val sky = Paint().apply {
-                shader = LinearGradient(
-                    0f, 0f, 0f, h,
-                    intArrayOf(
-                        Color.parseColor("#0B2B33"),
-                        Color.parseColor("#2A6B74"),
-                        Color.parseColor("#D9B77C"),
-                    ),
-                    null, Shader.TileMode.CLAMP,
-                )
-            }
-            canvas.drawRect(0f, 0f, w, h, sky)
-            canvas.drawCircle(
-                w * 0.30f, h * 0.58f, w * 0.11f,
-                Paint().apply { color = Color.parseColor("#FFE3A3") },
-            )
-        }
+        val density = resources.displayMetrics.density
         val paint = Paint().apply {
-            color = Color.parseColor(if (lines) "#8FE3D4" else "#071D24")
-            style = if (lines) Paint.Style.STROKE else Paint.Style.FILL
-            strokeWidth = maxOf(2f, w * 0.006f)
-            isAntiAlias = true
-        }
-        val baseY = h * 0.82f
-        canvas.drawRect(w * 0.18f, h * 0.62f, w * 0.82f, baseY, paint)
-        val dome = Path().apply {
-            moveTo(w * 0.34f, h * 0.62f)
-            quadTo(w * 0.38f, h * 0.34f, w * 0.50f, h * 0.28f)
-            quadTo(w * 0.62f, h * 0.34f, w * 0.66f, h * 0.62f)
-            close()
-        }
-        canvas.drawPath(dome, paint)
-        for (x in listOf(0.24f, 0.76f)) {
-            val tower = Path().apply {
-                moveTo(w * (x - 0.025f), baseY)
-                lineTo(w * (x - 0.025f), h * 0.38f)
-                lineTo(w * x, h * 0.27f)
-                lineTo(w * (x + 0.025f), h * 0.38f)
-                lineTo(w * (x + 0.025f), baseY)
-                close()
-            }
-            canvas.drawPath(tower, paint)
-        }
-        if (lines) {
-            for (i in 0 until 7) {
-                val x = w * (0.27f + i * 0.075f)
-                canvas.drawArc(
-                    RectF(x, h * 0.68f, x + w * 0.045f, h * 0.82f),
-                    180f, 180f, false, paint,
-                )
-                canvas.drawLine(x, h * 0.75f, x, baseY, paint)
-                canvas.drawLine(x + w * 0.045f, h * 0.75f,
-                    x + w * 0.045f, baseY, paint)
-            }
-            canvas.drawLine(w * 0.08f, baseY, w * 0.92f, baseY, paint)
-        } else {
-            canvas.drawRect(
-                0f, baseY, w, h,
-                Paint().apply { color = Color.parseColor("#0A3038") },
-            )
-            val arch = Paint().apply {
-                color = Color.parseColor("#FFD98A")
-                isAntiAlias = true
-            }
-            for (i in 0 until 7) {
-                val x = w * (0.27f + i * 0.075f)
-                canvas.drawRoundRect(
-                    RectF(x, h * 0.68f, x + w * 0.04f, h * 0.82f),
-                    w * 0.02f, w * 0.02f, arch,
-                )
-            }
-        }
-    }
-}
-
-/** Native countdown ring for the Midnight Calm theme. */
-class RingView(context: Context) : View(context) {
-    private var fraction = 0f
-
-    fun setProgress(value: Float) {
-        fraction = value.coerceIn(0f, 1f)
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height / 2f
-        val radius = minOf(width, height) * 0.44f
-        val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
-        canvas.drawCircle(cx, cy, radius, Paint().apply {
-            color = Color.parseColor("#33424A")
+            color = Color.parseColor("#35506E")
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 1.4f * density
             isAntiAlias = true
-        })
-        canvas.drawArc(rect, -90f, 360f * fraction, false, Paint().apply {
-            color = Color.parseColor("#D9A441")
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-            strokeCap = Paint.Cap.ROUND
-            isAntiAlias = true
-        })
-        val angle = Math.toRadians((-90f + 360f * fraction).toDouble())
-        canvas.drawCircle(
-            cx + (kotlin.math.cos(angle) * radius).toFloat(),
-            cy + (kotlin.math.sin(angle) * radius).toFloat(),
-            8f,
-            Paint().apply {
-                color = Color.parseColor("#D9A441")
-                isAntiAlias = true
-            },
+        }
+        val base = h - 2f * density
+        canvas.drawLine(0f, base, w, base, paint)
+        // Central dome: elliptical arc, radii (0.18w, 0.72h).
+        canvas.drawArc(
+            RectF(
+                w * 0.5f - w * 0.18f, base - h * 0.72f,
+                w * 0.5f + w * 0.18f, base + h * 0.72f,
+            ),
+            180f, 180f, false, paint,
         )
-        val tick = Paint().apply {
-            color = Color.parseColor("#5A6B72")
-            strokeWidth = 2f
-        }
-        for (i in 0 until 60) {
-            val a = Math.toRadians(i * 6.0)
-            val inner = radius + 10f
-            val outer = radius + if (i % 5 == 0) 22f else 16f
-            canvas.drawLine(
-                cx + (kotlin.math.cos(a) * inner).toFloat(),
-                cy + (kotlin.math.sin(a) * inner).toFloat(),
-                cx + (kotlin.math.cos(a) * outer).toFloat(),
-                cy + (kotlin.math.sin(a) * outer).toFloat(),
-                tick,
+        canvas.drawLine(
+            w * 0.5f, base - h * 0.72f,
+            w * 0.5f, base - h * 0.86f, paint,
+        )
+        // Minarets with elliptical caps (9dp x 16dp radii).
+        for (x in listOf(w * 0.14f, w * 0.86f)) {
+            canvas.drawLine(x, base, x, h * 0.34f, paint)
+            canvas.drawArc(
+                RectF(
+                    x - 9f * density, h * 0.34f - 16f * density,
+                    x + 9f * density, h * 0.34f + 16f * density,
+                ),
+                180f, 180f, false, paint,
             )
         }
     }

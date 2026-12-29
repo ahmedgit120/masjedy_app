@@ -1,2 +1,5 @@
 #include "Generated.xcconfig"
-CODE_SIGN_IDENTITY=
+#include "Signing.xcconfig"
+// No CODE_SIGN_IDENTITY here: an empty value (the old line)
+// overrode automatic signing and failed device/archive builds.
+// Automatic signing picks the identity from the team/profile.

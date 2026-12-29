@@ -649,7 +649,9 @@ void main() {
       gate.complete(true);
       final result = await first;
       expect(result.preferencesCleared, isTrue);
-      expect(backgroundCancels, 1);
+      // One shared wipe, which itself cancels twice: first pass
+      // plus the post-prefs.clear second pass (2026-12-26).
+      expect(backgroundCancels, 2);
       expect(DeleteMyDataService.isDeleting, isFalse);
     });
   });

@@ -541,7 +541,7 @@ class HomeCubit extends Cubit<HomeState> with WidgetsBindingObserver {
       _cacheTimezone(prayerTimes.ianaTimezone, epoch: epoch);
       // Prayer-time app locking windows follow the same displayed
       // times; fire-and-forget, never blocks prayer loading.
-      unawaited(AppLockService.syncFromPrayerTimes(prayerTimes));
+      unawaited(AppLockService.syncFromPrayerTimes(prayerTimes, epoch: epoch));
     }
     _scheduleNextPrayerTransition(prayerTimes);
   }

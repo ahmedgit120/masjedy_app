@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/services/data_epoch.dart';
+
 /// Selectable lock durations in minutes. Ahmed chose 15 as the
 /// default; the user can change it.
 const List<int> kAppLockDurations = [5, 10, 15, 20, 30, 45, 60];
@@ -197,11 +199,48 @@ class AppLockSettings {
   }
 }
 
+/// Monotonic version of the user's app-lock settings, claimed
+/// SYNCHRONOUSLY in tap order by every user-initiated change.
+///
+/// Full syncs used to await prefs/cache work before enqueueing
+/// the native call, so the native queue ordered enqueue time,
+/// not tap time: rapid taps could land stale settings last, and
+/// an authorization-grant / picker sync prepared before the user
+/// disabled the lock could re-enable it natively while the UI
+/// showed OFF. Now every settings sync carries the version it
+/// was prepared for and is dropped at execution time if a newer
+/// user change has been claimed since — last user setting wins.
+/// Non-user syncs (prayer-time reload, background maintenance)
+/// capture [current] without claiming, so they too are dropped
+/// rather than overriding a newer user change.
+class AppLockSettingsVersion {
+  AppLockSettingsVersion._();
+
+  static int _current = 0;
+
+  static int get current => _current;
+
+  /// Claims the next version. Call synchronously when the user
+  /// makes the change, before any await.
+  static int claim() => ++_current;
+
+  static bool isCurrent(int version) => version == _current;
+}
+
 class AppLockStore {
   static const String prefsKey = 'app_lock_settings_v1';
 
+  /// Serializes saves in claim order: fire-and-forget saves from
+  /// rapid taps must not land in prefs out of order either.
+  static Future<void> _saveQueue = Future<void>.value();
+
   static Future<AppLockSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
+    // Reload first: the background isolate's cached prefs can
+    // predate a foreground settings change (or delete-my-data),
+    // and acting on that stale copy re-arms a disabled/deleted
+    // lock. Every load is a decision point, so it re-reads.
+    await prefs.reload();
     final raw = prefs.getString(prefsKey);
     if (raw == null) return const AppLockSettings();
     try {
@@ -215,9 +254,35 @@ class AppLockStore {
     return const AppLockSettings();
   }
 
-  static Future<void> save(AppLockSettings settings) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(prefsKey, jsonEncode(settings.toJson()));
+  static Future<void> save(
+    AppLockSettings settings, {
+    int? epoch,
+    int? settingsVersion,
+  }) {
+    final startEpoch = epoch ?? DataEpoch.current;
+    // Enqueue synchronously in call (tap) order; a save whose
+    // settings version has been superseded by a newer tap is
+    // dropped instead of overwriting the newer settings.
+    final run = _saveQueue.then((_) async {
+      if (settingsVersion != null &&
+          !AppLockSettingsVersion.isCurrent(settingsVersion)) {
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      // A save started before delete-my-data must not resurrect
+      // the settings key after the preferences wipe.
+      if (!DataEpoch.isCurrent(startEpoch)) return;
+      if (settingsVersion != null &&
+          !AppLockSettingsVersion.isCurrent(settingsVersion)) {
+        return;
+      }
+      await prefs.setString(prefsKey, jsonEncode(settings.toJson()));
+      if (!DataEpoch.isCurrent(startEpoch)) {
+        await prefs.remove(prefsKey);
+      }
+    });
+    _saveQueue = run.then((_) {}, onError: (Object _) {});
+    return run;
   }
 }
 

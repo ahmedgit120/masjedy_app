@@ -25,6 +25,7 @@ class MosqueSearchScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColor.surfaceDim,
       body: SafeArea(
+        bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

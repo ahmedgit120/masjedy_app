@@ -3,11 +3,10 @@ import WidgetKit
 
 // Phase 9 iOS widgets (WidgetKit).
 //
-// STATUS, honestly: this source is complete but the extension
-// target is NOT yet wired into Runner.xcodeproj and no iOS build
-// has been verified (no Mac in this environment). Creating the
-// target, enabling the App Group capability and signing must be
-// done in Xcode — exact steps in docs/phase9-widgets.md.
+// STATUS, honestly: the PrayerWidget target IS wired into
+// Runner.xcodeproj (embedded, App Group entitlement, privacy
+// manifest), but no iOS build has been verified yet (no Mac in
+// this environment). First Mac build: ios/SIGNING.md.
 //
 // Data: AppDelegate writes Dart's payload (home_widget_service.dart)
 // into the App Group suite below and reloads timelines on every

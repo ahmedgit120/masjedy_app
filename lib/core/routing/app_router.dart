@@ -102,14 +102,15 @@ class AppRouter {
           settings,
         );
       case Routes.bottomNavScreen:
+      case '/':
+        // '/' arrives from notification taps / deep links /
+        // launcher intents; it must land on the app, not an
+        // error screen (seen on a real Galaxy, 2026-12-26).
         return _createRoute(const BottomNavScreen(), settings);
       default:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => Scaffold(
-            body: Center(child: Text('No route defined for ${settings.name}')),
-          ),
-        );
+        // Unknown routes fall back to the app instead of a
+        // dead-end error screen the user cannot leave.
+        return _createRoute(const BottomNavScreen(), settings);
     }
   }
 

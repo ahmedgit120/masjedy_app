@@ -87,8 +87,8 @@ class _AppContent extends StatelessWidget {
 /// both iOS 26.5+ (shield opens Masjedy directly) and older iOS
 /// (user opens Masjedy manually after the shield closes the
 /// locked app) land on the same simple screen. Android's
-/// overlay carries its own buttons and never flags this, so the
-/// check is a no-op there. Never blocks app startup: any
+/// native overlay blocks instantly, then flags this so the
+/// exact preview widget is what the user sees (2026-12-27). Never blocks app startup: any
 /// failure just leaves the app as it was.
 class _AppLockGate extends StatefulWidget {
   const _AppLockGate({required this.child});
@@ -158,6 +158,12 @@ class _AppLockGateState extends State<_AppLockGate>
           prayerTimes: prayerTimes,
           windowStart: epoch(pending['windowStartEpoch']),
           windowEnd: epoch(pending['windowEndEpoch']),
+          onActionDone: (action) async {
+            navigator.pop();
+            if (action != 'prayed') {
+              await AppLockService().returnToPreviousApp();
+            }
+          },
         ),
       ),
     );

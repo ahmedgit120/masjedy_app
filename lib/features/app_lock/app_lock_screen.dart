@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_style.dart';
+import '../../core/services/data_epoch.dart';
 import 'app_lock_service.dart';
 import 'app_lock_theme_preview.dart';
 import 'app_lock_state.dart';
@@ -70,20 +71,68 @@ class _AppLockScreenState extends State<AppLockScreen>
     }
   }
 
-  Future<void> _refreshStatus() async {
+  Future<AppLockStatus> _refreshStatus() async {
+    // Capture the settings version BEFORE any await: if the user
+    // changes settings (e.g. disables the lock) while the grant
+    // check is in flight, this sync is stale and must be dropped
+    // instead of re-enabling the lock over the newer setting.
+    final settingsVersion = AppLockSettingsVersion.current;
+    final wasReady = _status.ready;
     final status = await _service.status();
     if (mounted) setState(() => _status = status);
+    // Authorization granted while we were in system Settings
+    // (Android usage/overlay, iOS Screen Time): full sync now,
+    // or an already-enabled lock stays unarmed until the next
+    // prayer-time reload.
+    final settings = _settings;
+    if (!wasReady && status.ready && settings != null && settings.enabled) {
+      await AppLockService.syncFullFromCache(
+        settings,
+        service: _service,
+        settingsVersion: settingsVersion,
+      );
+    }
+    return status;
   }
 
-  void _update(AppLockSettings settings) {
+  void _update(AppLockSettings settings, {bool fullSync = false}) {
+    // Claim the settings version synchronously, in tap order,
+    // before any await/enqueue: last user setting wins, and a
+    // stale grant/picker/full sync prepared earlier is dropped.
+    final settingsVersion = AppLockSettingsVersion.claim();
     setState(() => _settings = settings);
-    (widget.onSave ?? AppLockStore.save)(settings);
-    // Settings-only sync (windows: null): native rebuilds its
-    // stored windows from the new duration/included prayers and
-    // re-arms immediately — it must neither disarm silently
-    // (QA-C6, old iOS windows=[] bug) nor keep stale windows
-    // (old Android bug). Prayer-time sync replaces the set.
-    _service.syncSchedule(settings: settings, windows: null);
+    final epoch = DataEpoch.current;
+    if (widget.onSave != null) {
+      widget.onSave!(settings);
+    } else {
+      AppLockStore.save(
+        settings,
+        epoch: epoch,
+        settingsVersion: settingsVersion,
+      );
+    }
+    if (fullSync) {
+      // Enable / re-enable / picker save / duration / prayer
+      // selection: rebuild and send the full window set. A
+      // settings-only sync early-returns natively when no
+      // windows are stored yet (first enable), leaving the UI
+      // enabled with nothing armed.
+      AppLockService.syncFullFromCache(
+        settings,
+        service: _service,
+        epoch: epoch,
+        settingsVersion: settingsVersion,
+      );
+    } else {
+      // Settings-only sync (windows: null): native rebuilds
+      // its stored windows and re-arms immediately.
+      _service.syncSchedule(
+        settings: settings,
+        windows: null,
+        epoch: epoch,
+        settingsVersion: settingsVersion,
+      );
+    }
   }
 
   /// QA-C17: enabling or testing with nothing configured used to
@@ -110,7 +159,7 @@ class _AppLockScreenState extends State<AppLockScreen>
   }
 
   void _onEnableChanged(AppLockSettings settings, bool value) {
-    _update(settings.copyWith(enabled: value));
+    _update(settings.copyWith(enabled: value), fullSync: value);
     if (!value) return;
     final issues = _configIssues(settings);
     if (issues.isNotEmpty) _showIssues(issues);
@@ -151,11 +200,17 @@ class _AppLockScreenState extends State<AppLockScreen>
       ),
     );
     if (selected != null) {
-      _update(settings.copyWith(selectedPackages: selected));
+      // Picker save: full sync so added apps lock (and removed
+      // apps unlock) in a currently active window too.
+      _update(settings.copyWith(selectedPackages: selected), fullSync: true);
     }
   }
 
   Future<void> _chooseAppsIos() async {
+    // Version captured before the picker/grant awaits: a user
+    // change made meanwhile (disable) must not be overridden by
+    // this picker's sync landing afterwards.
+    final settingsVersion = AppLockSettingsVersion.current;
     if (!_status.screenTimeAuthorized) {
       final granted = await _service.requestScreenTimeAuthorization();
       await _refreshStatus();
@@ -163,6 +218,17 @@ class _AppLockScreenState extends State<AppLockScreen>
     }
     await _service.presentAppPicker();
     await _refreshStatus();
+    // Picker changes must reach the shield immediately (added
+    // apps lock, removed apps unlock, even mid-window): the
+    // iOS path previously never synced after the picker.
+    final settings = _settings;
+    if (settings != null && settings.enabled) {
+      await AppLockService.syncFullFromCache(
+        settings,
+        service: _service,
+        settingsVersion: settingsVersion,
+      );
+    }
   }
 
   @override
@@ -194,7 +260,7 @@ class _AppLockScreenState extends State<AppLockScreen>
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 40.h),
+                padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 40),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -236,6 +302,53 @@ class _AppLockScreenState extends State<AppLockScreen>
                         ],
                       ),
                     ),
+                    if (settings.enabled) ...[
+                      SizedBox(height: 12.h),
+                      _card(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_status.armedUntil != null &&
+                                _status.coverageRemaining()! >
+                                    Duration.zero) ...[
+                              Text(
+                                'app_lock_coverage_armed_until'.tr(
+                                  namedArgs: {
+                                    'date': _formatCoverageDate(
+                                      _status.armedUntil!,
+                                    ),
+                                    'days':
+                                        '${_status.coverageRemaining()!.inDays}',
+                                  },
+                                ),
+                                style: AppStyle.regular14.copyWith(
+                                  color: AppColor.onSurfaceVariant,
+                                  height: 1.4,
+                                ),
+                              ),
+                              SizedBox(height: 6.h),
+                            ],
+                            // Honest limits: background renewal is
+                            // best-effort (iOS decides when it
+                            // runs; no 6-hour guarantee), and
+                            // beyond the 8-day horizon without
+                            // opening Masjedy, locking/adhan may
+                            // stop until the app is opened again.
+                            Text(
+                              'app_lock_coverage_best_effort'.tr(
+                                namedArgs: {
+                                  'days': '${AppLockService.horizonDays}',
+                                },
+                              ),
+                              style: AppStyle.regular14.copyWith(
+                                color: AppColor.onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     SizedBox(height: 20.h),
                     _label('app_lock_duration'.tr()),
                     SizedBox(height: 10.h),
@@ -251,6 +364,7 @@ class _AppLockScreenState extends State<AppLockScreen>
                             selected: settings.durationMinutes == minutes,
                             onTap: () => _update(
                               settings.copyWith(durationMinutes: minutes),
+                              fullSync: true,
                             ),
                           ),
                       ],
@@ -269,7 +383,10 @@ class _AppLockScreenState extends State<AppLockScreen>
                             onTap: () {
                               final next = {...settings.includedPrayers};
                               if (!next.remove(prayer)) next.add(prayer);
-                              _update(settings.copyWith(includedPrayers: next));
+                              _update(
+                                settings.copyWith(includedPrayers: next),
+                                fullSync: true,
+                              );
                             },
                           ),
                       ],
@@ -277,81 +394,34 @@ class _AppLockScreenState extends State<AppLockScreen>
                     SizedBox(height: 20.h),
                     _label('app_lock_theme'.tr()),
                     SizedBox(height: 10.h),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: kAppLockThemes.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: MediaQuery.sizeOf(context).width > 700
-                            ? 3
-                            : 2,
-                        crossAxisSpacing: 12.w,
-                        mainAxisSpacing: 12.h,
-                        childAspectRatio: 0.58,
-                      ),
-                      itemBuilder: (context, index) {
-                        final theme = kAppLockThemes[index];
-                        final selected = settings.theme == theme;
-                        return Semantics(
-                          button: true,
-                          selected: selected,
-                          label: 'app_lock_theme_$theme'.tr(),
-                          child: InkWell(
-                            key: ValueKey('app-lock-theme-$theme'),
-                            onTap: () =>
-                                _update(settings.copyWith(theme: theme)),
-                            borderRadius: BorderRadius.circular(16.r),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16.r),
-                                border: Border.all(
-                                  color: selected
-                                      ? AppColor.primaryColor1
-                                      : AppColor.outlineVariant,
-                                  width: selected ? 2.5 : 1,
-                                ),
+                    // Theme cards: aspect matched to the compact
+                    // preview design (390x840 + label row) so the
+                    // preview fills the card with no letterbox
+                    // sides or clipped top. Wrap (centred) instead
+                    // of a grid so the 9th theme (Andalus) sits
+                    // centred on its row instead of as a lone
+                    // half-row card stuck to one side.
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = constraints.maxWidth > 700 ? 3 : 2;
+                        const spacing = 12.0;
+                        final cardWidth =
+                            (constraints.maxWidth - spacing * (columns - 1)) /
+                            columns;
+                        // Preview 390:840 plus a ~44px label row.
+                        final cardHeight = cardWidth * 840 / 390 + 44;
+                        return Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: [
+                            for (final theme in kAppLockThemes)
+                              SizedBox(
+                                width: cardWidth,
+                                height: cardHeight,
+                                child: _themeCard(settings, theme),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: AppLockThemePreview(
-                                      theme: theme,
-                                      compact: true,
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10.w,
-                                      vertical: 9.h,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            'app_lock_theme_$theme'.tr(),
-                                            style: AppStyle.medium16.copyWith(
-                                              color: AppColor.onSurface,
-                                              fontSize: 14.sp,
-                                            ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          selected
-                                              ? Icons.check_circle
-                                              : Icons.circle_outlined,
-                                          color: selected
-                                              ? AppColor.primaryColor1
-                                              : AppColor.onSurfaceVariant,
-                                          size: 20.sp,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          ],
                         );
                       },
                     ),
@@ -409,7 +479,17 @@ class _AppLockScreenState extends State<AppLockScreen>
                     SizedBox(height: 20.h),
                     _label('app_lock_permissions'.tr()),
                     SizedBox(height: 10.h),
-                    if (_status.isAndroid) ...[
+                    if (_status.isUnsupportedOs)
+                      _card(
+                        child: Text(
+                          'app_lock_unsupported_ios'.tr(),
+                          style: AppStyle.regular14.copyWith(
+                            color: AppColor.onSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      )
+                    else if (_status.isAndroid) ...[
                       _permissionRow(
                         granted: _status.usageAccess,
                         title: 'app_lock_usage_access'.tr(),
@@ -456,7 +536,19 @@ class _AppLockScreenState extends State<AppLockScreen>
                         ),
                       ),
                     ),
-                    if (_status.lastError != null) ...[
+                    if (_status.isAndroid && !_status.exactAlarm) ...[
+                      SizedBox(height: 16.h),
+                      Text(
+                        'app_lock_error_exact_alarm_denied'.tr(),
+                        textAlign: TextAlign.center,
+                        style: AppStyle.regular14.copyWith(
+                          color: AppColor.errorColor,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                    if (_status.lastError != null &&
+                        _status.lastError != 'exact_alarm_denied') ...[
                       SizedBox(height: 16.h),
                       Text(
                         'app_lock_error_${_status.lastError}'.tr(),
@@ -480,6 +572,82 @@ class _AppLockScreenState extends State<AppLockScreen>
                 ),
               ),
             ),
+    );
+  }
+
+  String _formatCoverageDate(DateTime date) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${date.year}-${two(date.month)}-${two(date.day)} '
+        '${two(date.hour)}:${two(date.minute)}';
+  }
+
+  Widget _themeCard(AppLockSettings settings, String theme) {
+    final selected = settings.theme == theme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'app_lock_theme_$theme'.tr(),
+      child: InkWell(
+        key: ValueKey('app-lock-theme-$theme'),
+        onTap: () => _update(settings.copyWith(theme: theme)),
+        borderRadius: BorderRadius.circular(16.r),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColor.surfaceContainer,
+            borderRadius: BorderRadius.circular(16.r),
+            border: Border.all(
+              color: selected
+                  ? AppColor.primaryColor1
+                  : AppColor.outlineVariant,
+              width: selected ? 2.5 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(15.r),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: AppLockThemePreview(theme: theme, compact: true),
+                ),
+                SizedBox(
+                  height: 44,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              'app_lock_theme_$theme'.tr(),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: AppStyle.medium16.copyWith(
+                                color: AppColor.onSurface,
+                                fontSize: 14.sp,
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 6.w),
+                        Icon(
+                          selected ? Icons.check_circle : Icons.circle_outlined,
+                          color: selected
+                              ? AppColor.primaryColor1
+                              : AppColor.onSurfaceVariant,
+                          size: 20.sp,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

@@ -13,6 +13,7 @@ import 'package:mosques_app/features/more/viewmodels/azan_state.dart';
 import 'package:mosques_app/features/home/view/cubit/home_cubit.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
 import 'package:mosques_app/features/bottom_nav/viewmodels/bottom_nav_cubit.dart';
+import 'package:mosques_app/features/bottom_nav/views/widgets/glass_nav_bar.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/theme_cubit.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
@@ -55,8 +56,14 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           child: SafeArea(
+            bottom: false,
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 120.h),
+              padding: EdgeInsets.fromLTRB(
+                24.w,
+                16.h,
+                24.w,
+                GlassNavBar.clearance(context),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -1039,10 +1046,8 @@ class _AppLockRow extends StatelessWidget {
         color: AppColor.outlineVariant,
         size: 20.sp,
       ),
-      onTap: () => Navigator.of(
-        context,
-        rootNavigator: true,
-      ).pushNamed(Routes.appLock),
+      onTap: () =>
+          Navigator.of(context, rootNavigator: true).pushNamed(Routes.appLock),
     );
   }
 }

@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'app_lock_service.dart';
 import 'app_lock_theme_preview.dart';
 
-/// The in-app lock screen (iOS path): the shield over a chosen
-/// app can only say "Open Masjedy", so the rich themed screen
-/// with the actual choices lives here, inside Masjedy.
+/// The in-app rich lock screen (both platforms): the shield
+/// over a chosen app (Android Midnight overlay / iOS Apple
+/// template) says «دخول / Enter», and the rich themed screen
+/// with the actual choices lives here, inside Masjedy — the
+/// same widget as the picker preview.
 ///
 /// Simplified flow (Ahmed, 2026-12-26 — the old flow was longer
 /// than it needs to be; no on-time/late/success steps):
@@ -34,6 +36,7 @@ class AppLockFlowScreen extends StatefulWidget {
     this.windowEnd,
     this.service,
     this.onDone,
+    this.onActionDone,
     this.now,
   });
 
@@ -54,6 +57,7 @@ class AppLockFlowScreen extends StatefulWidget {
   /// Called after an action lifts/snoozes the lock; defaults to
   /// popping back to wherever Masjedy already was (home).
   final VoidCallback? onDone;
+  final void Function(String action)? onActionDone;
 
   /// Injectable clock for tests.
   final DateTime Function()? now;
@@ -116,7 +120,10 @@ class _AppLockFlowScreenState extends State<AppLockFlowScreen> {
     }
   }
 
-  Future<void> _act(Future<void> Function(AppLockService) action) async {
+  Future<void> _act(
+    Future<void> Function(AppLockService) action, {
+    String name = 'prayed',
+  }) async {
     _acted = true;
     _timer?.cancel();
     // Never trap the user on this screen if the native side
@@ -125,21 +132,28 @@ class _AppLockFlowScreenState extends State<AppLockFlowScreen> {
       widget.service ?? AppLockService(),
     ).timeout(const Duration(seconds: 2), onTimeout: () {});
     if (!mounted) return;
-    _finish();
+    if (widget.onActionDone != null) {
+      widget.onActionDone!(name);
+    } else {
+      _finish();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: AppLockThemePreview(
-        theme: widget.theme,
-        prayer: widget.prayer,
-        remaining: _remainingText,
-        prayerTimes: widget.prayerTimes,
-        progress: _progress,
-        onPrayed: () => _act((s) => s.prayed()),
-        onRemindLater: () => _act((s) => s.remindLater()),
-        onEmergency: () => _act((s) => s.emergencyOpen()),
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: AppLockThemePreview(
+          theme: widget.theme,
+          prayer: widget.prayer,
+          remaining: _remainingText,
+          prayerTimes: widget.prayerTimes,
+          progress: _progress,
+          onPrayed: () => _act((s) => s.prayed(), name: 'prayed'),
+          onRemindLater: () => _act((s) => s.remindLater(), name: 'remind'),
+          onEmergency: () => _act((s) => s.emergencyOpen(), name: 'emergency'),
+        ),
       ),
     );
   }

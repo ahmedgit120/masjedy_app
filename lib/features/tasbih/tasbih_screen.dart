@@ -265,7 +265,7 @@ class _TasbihScreenState extends State<TasbihScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24.h),
+                    padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24),
                     child: state.isComplete
                         ? _buildComplete(state)
                         : _buildCounter(state),

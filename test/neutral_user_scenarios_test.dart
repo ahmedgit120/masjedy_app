@@ -227,8 +227,8 @@ void main() {
           clearImageCache: () async {},
         );
 
-        expect(cancelCalls, 1);
-        expect(prefs.getKeys(), isEmpty);
+        expect(cancelCalls, 2); // initial + post-clear second pass
+        expect(prefs.getKeys(), {'delete_my_data_tombstone_v1'});
         expect(favorites, isEmpty);
 
         // The settings are part of the data the user asked to delete.
@@ -259,7 +259,7 @@ void main() {
           cancelNotifications: () async => throw StateError('plugin missing'),
         );
 
-        expect(prefs.getKeys(), isEmpty);
+        expect(prefs.getKeys(), {'delete_my_data_tombstone_v1'});
         expect(favorites, isEmpty);
       },
     );

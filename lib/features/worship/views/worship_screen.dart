@@ -601,7 +601,7 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: ListView(
-              padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 32.h),
+              padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 32),
               children: [
                 _periodTabs(ar),
                 SizedBox(height: 16.h),

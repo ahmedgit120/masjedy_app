@@ -1,0 +1,13 @@
+// Signing — READ ios/SIGNING.md before the first Mac build.
+//
+// No DEVELOPMENT_TEAM is committed: Ahmed has no Apple Developer
+// account yet, and the friend's team ID must not be guessed.
+// On the Mac, either select the team for Runner + all four
+// extensions in Xcode (Signing & Capabilities, Automatic), or
+// uncomment the line below with the friend's Team ID — it is
+// included by Debug/Release (Runner) and Extension.xcconfig
+// (all extensions), so one line signs every target. A team set
+// in Xcode's UI on a target overrides this file for that target.
+//
+//DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_STYLE = Automatic

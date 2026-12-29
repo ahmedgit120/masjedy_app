@@ -263,6 +263,7 @@ class NotificationService {
     bool requestPermission = true,
     int? epoch,
     bool requireOnboardingGate = false,
+    DeleteTombstoneCapture? tombstoneCapture,
     DateTime? nowOverride,
     NotificationHorizonPolicy? policyOverride,
   }) {
@@ -297,6 +298,7 @@ class NotificationService {
         requestPermission: requestPermission,
         epoch: startEpoch,
         requireOnboardingGate: requireOnboardingGate,
+        tombstoneCapture: tombstoneCapture,
         nowOverride: nowOverride,
         policyOverride: policyOverride,
       ),
@@ -381,6 +383,12 @@ class NotificationService {
         final keep = <int, String>{
           for (final e in storedSignatures.entries)
             if (!pendingKnown || cancelFailed.contains(e.key)) e.key: e.value,
+          // Resurrected-by-a-racing-background-run IDs may have no
+          // stored signature (prefs were already cleared): keep a
+          // retry marker for every ID not confirmed cancelled so
+          // a later delete retry can still find and cancel it.
+          for (final id in cancelFailed)
+            if (!storedSignatures.containsKey(id)) id: 'cancel-retry',
         };
         if (keep.isEmpty) {
           await prefs.remove(_prefsScheduledSignatures);
@@ -1021,24 +1029,34 @@ class NotificationService {
     bool requestPermission = true,
     required int epoch,
     bool requireOnboardingGate = false,
+    DeleteTombstoneCapture? tombstoneCapture,
     DateTime? nowOverride,
     NotificationHorizonPolicy? policyOverride,
   }) async {
     if (!DataEpoch.isCurrent(epoch)) return; // deleted while queued
+    // Cross-isolate delete tombstone capture for this run. The
+    // background caller passes the capture from its run start;
+    // otherwise capture now (still refuses a deleted marker).
+    DeleteTombstoneCapture? capture = tombstoneCapture;
+    Future<DeleteGateState> gateState(SharedPreferences prefs) async {
+      if (!DataEpoch.isCurrent(epoch)) return DeleteGateState.deleted;
+      if (!requireOnboardingGate) return DeleteGateState.allowed;
+      return DeleteTombstone.check(prefs, capture: capture);
+    }
+
     if (requireOnboardingGate) {
       // Gate before init as well as after the later reload: a
       // background run after delete must not even initialize
       // scheduling, let alone schedule/write signatures.
       final gatePrefs = await SharedPreferences.getInstance();
-      await gatePrefs.reload();
-      if (!(gatePrefs.getBool('onboarding_done') ?? false)) {
+      capture ??= await DeleteTombstone.capture(gatePrefs);
+      if (await gateState(gatePrefs) != DeleteGateState.allowed) {
         AppLogger.exception(
           'NotificationService.backgroundGate',
-          'onboarding not done; not scheduling',
+          'delete tombstone/onboarding gate closed; not scheduling',
         );
         return;
       }
-      if (!DataEpoch.isCurrent(epoch)) return;
     }
     if (!_initialized) {
       await init();
@@ -1074,14 +1092,13 @@ class NotificationService {
     // wiped onboarding must not reschedule or rewrite signatures.
     // The foreground epoch cannot be seen from that isolate; the
     // reloaded onboarding flag is its delete signal.
-    if (requireOnboardingGate && !(prefs.getBool('onboarding_done') ?? false)) {
+    if (await gateState(prefs) != DeleteGateState.allowed) {
       AppLogger.exception(
         'NotificationService.backgroundGate',
-        'onboarding not done after reload; not scheduling',
+        'gate closed after reload; not scheduling',
       );
       return;
     }
-    if (!DataEpoch.isCurrent(epoch)) return;
     // App language as saved by easy_localization ('locale' pref,
     // e.g. 'ar' / 'en'). Read here, not from a BuildContext, so
     // background maintenance schedules in the same language. It is
@@ -1160,6 +1177,21 @@ class NotificationService {
       ..removeAll(diff.toSchedule);
 
     final succeeded = <int>{};
+    // Self-cancel everything this run already scheduled when the
+    // delete gate is lost mid-loop: the foreground delete's
+    // cancelAll runs in another isolate/queue and may already
+    // have finished before these entries landed, so waiting for
+    // it would leave adhan ringing after delete-my-data. Only
+    // on `deleted` — on `superseded` (re-onboarding) the new
+    // setup owns the horizon and must not be cancelled.
+    Future<void> selfCancelScheduled() async {
+      final ids = succeeded.toList();
+      succeeded.clear();
+      await Future.wait([
+        for (final id in ids) _plugin.cancel(id: id).catchError((Object _) {}),
+      ]);
+    }
+
     // Signatures actually achieved this run, per ID. Identical to
     // desiredSignatures except where _zonedSchedule downgraded an
     // exact alarm to inexact (permission revoked between the
@@ -1172,8 +1204,22 @@ class NotificationService {
     final achievedSignatures = Map<int, String>.of(desiredSignatures);
     var failed = 0;
     for (final entry in entries) {
-      if (!DataEpoch.isCurrent(epoch)) return; // deleted mid-schedule
       if (!diff.toSchedule.contains(entry.id)) continue;
+      // Per-entry gate, re-read after reload before EVERY native
+      // schedule: delete landing mid-loop stops the loop here
+      // and self-cancels what this run already scheduled.
+      final entryGate = await gateState(prefs);
+      if (entryGate != DeleteGateState.allowed) {
+        AppLogger.exception(
+          'NotificationService.backgroundGate',
+          'gate lost mid-schedule ($entryGate); '
+              'self-cancelling ${succeeded.length} scheduled',
+        );
+        if (entryGate == DeleteGateState.deleted) {
+          await selfCancelScheduled();
+        }
+        return;
+      }
       final prayerTime = entry.isPreAlert
           ? entry.time.add(
               Duration(minutes: soundSettings.preAlertMinutesBefore),
@@ -1228,6 +1274,16 @@ class NotificationService {
           );
         }
         succeeded.add(entry.id);
+        // Delete may have landed during the native call itself:
+        // re-check before moving on so this entry is included in
+        // the self-cancel set, not left ringing.
+        final afterGate = await gateState(prefs);
+        if (afterGate != DeleteGateState.allowed) {
+          if (afterGate == DeleteGateState.deleted) {
+            await selfCancelScheduled();
+          }
+          return;
+        }
       } catch (e) {
         failed++;
         AppLogger.exception(
@@ -1274,14 +1330,16 @@ class NotificationService {
     // (or a horizon) behind. Already-scheduled entries from this
     // run are cancelled by delete's queued cancelAll, which runs
     // after this queue slot.
-    await prefs.reload();
-    if (!DataEpoch.isCurrent(epoch) ||
-        (requireOnboardingGate &&
-            !(prefs.getBool('onboarding_done') ?? false))) {
+    final finalGate = await gateState(prefs);
+    if (finalGate != DeleteGateState.allowed) {
       AppLogger.exception(
         'NotificationService.backgroundGate',
-        'gate lost before signature write; signatures not written',
+        'gate lost before signature write ($finalGate); '
+            'signatures not written',
       );
+      if (finalGate == DeleteGateState.deleted) {
+        await selfCancelScheduled();
+      }
       return;
     }
     try {
@@ -1300,6 +1358,9 @@ class NotificationService {
       languageCode: languageCode,
       ianaTimezone: ianaTimezone,
       prefsOverride: prefs,
+      epoch: epoch,
+      requireOnboardingGate: requireOnboardingGate,
+      tombstoneCapture: capture,
     );
 
     lastScheduleReport = (

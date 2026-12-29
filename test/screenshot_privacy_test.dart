@@ -4,8 +4,8 @@ import 'package:mosques_app/features/more/views/privacy_policy_screen.dart';
 
 import 'screenshot_mosque_harness.dart';
 
-// Privacy policy screenshot after removing the external-services section
-// (rendering, not a real device).
+// Privacy policy screenshot with the approved external-services
+// disclosure (rendering, not a real device).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(setUpScreenshotHarness);
@@ -16,7 +16,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(wrapScreenshot(const PrivacyPolicyScreen()));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('الخدمات الخارجية'), findsNothing);
+    expect(find.textContaining('الخدمات الخارجية'), findsOneWidget);
     expect(find.text('حقوقك'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),

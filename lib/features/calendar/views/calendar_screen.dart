@@ -594,7 +594,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: ListView(
-              padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32.h),
+              padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32),
               children: [
                 _tabToggle(),
                 SizedBox(height: 16.h),
@@ -885,14 +885,19 @@ class _CalendarScreenState extends State<CalendarScreen>
                       children: [
                         for (final h in headers)
                           Expanded(
-                            child: Text(
-                              h,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'IBMPlexSansArabic',
-                                fontSize: 11.sp,
-                                fontWeight: FontWeight.w700,
-                                color: AppColor.secondaryColor,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                h,
+                                maxLines: 1,
+                                softWrap: false,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 11.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColor.secondaryColor,
+                                ),
                               ),
                             ),
                           ),
@@ -1457,18 +1462,53 @@ class _CalendarScreenState extends State<CalendarScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _monthCell(
-                  Text(
-                    '$primary · $secondary\n${_weekdayName(day.gregorianDay)}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: _cappedSp(10.5, 13),
-                      height: 1.25,
-                      fontWeight: day.isToday || isFriday
-                          ? FontWeight.w800
-                          : FontWeight.w600,
-                      color: isFriday ? AppColor.badgeGold : AppColor.onSurface,
-                    ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$primary · $secondary',
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: _cappedSp(10.5, 13),
+                            height: 1.25,
+                            fontWeight: day.isToday || isFriday
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: isFriday
+                                ? AppColor.badgeGold
+                                : AppColor.onSurface,
+                          ),
+                        ),
+                      ),
+                      // Longest weekday (الأربعاء / Wednesday) scales
+                      // down on one line instead of wrapping mid-word
+                      // in the narrow day column at 320dp.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _weekdayName(day.gregorianDay),
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: _cappedSp(10.5, 13),
+                            height: 1.25,
+                            fontWeight: day.isToday || isFriday
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: isFriday
+                                ? AppColor.badgeGold
+                                : AppColor.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   index: 0,
                 ),

@@ -144,7 +144,7 @@ void main() {
         clearImageCache: () async {},
       );
 
-      expect(prefs.getKeys(), isEmpty);
+      expect(prefs.getKeys(), {'delete_my_data_tombstone_v1'});
       expect(await MushafStore.loadLastRead(), isNull);
       expect(await MushafStore.loadBookmarks(), isEmpty);
       expect(await MushafStore.loadKhatmahFurthest(), 0);

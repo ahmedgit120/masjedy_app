@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mosques_app/features/bottom_nav/views/widgets/glass_nav_bar.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 import 'package:mosques_app/features/home/view/widgets/prayer_countdown_section.dart';
 import 'package:mosques_app/features/home/view/widgets/prayer_schedule_section.dart';
@@ -49,7 +50,7 @@ class LoadedView extends StatelessWidget {
             // ── Lower section: full daily schedule ───────────────────────────
             PrayerScheduleSection(prayers: prayers),
 
-            SizedBox(height: 102.h),
+            SizedBox(height: GlassNavBar.clearance(context)),
           ],
         ),
       ),
