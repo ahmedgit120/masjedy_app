@@ -13,7 +13,12 @@ void main() {
     tester.view.physicalSize = const Size(780, 1688);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(wrapScreenshot(const MoreScreen()));
+    // Pin a non-Thu/Fri, non-Ramadan date: the seasonal row shows a
+    // Friday/Ramadan badge on those days, which made this golden
+    // fail every Thursday/Friday (0.94% diff, 2026-12-31).
+    await tester.pumpWidget(
+      wrapScreenshot(MoreScreen(seasonalNow: DateTime(2026, 12, 29))),
+    );
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
@@ -24,6 +29,8 @@ void main() {
     await tester.tap(row);
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('احذف كل شيء'), findsOneWidget);
+    // Guard the pin: no seasonal badge on the pinned date.
+    expect(find.text('الجمعة'), findsNothing);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/masjedy-delete-my-data.png'),

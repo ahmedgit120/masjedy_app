@@ -22,7 +22,13 @@ import 'package:mosques_app/core/calendar/hijri_calendar.dart';
 import 'package:mosques_app/features/seasonal/seasonal_logic.dart';
 
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key});
+  const MoreScreen({super.key, this.seasonalNow});
+
+  /// Test seam: pins the date driving the Ramadan/Friday badge so
+  /// golden screenshots do not depend on the weekday they run on.
+  /// Null in production (uses the real clock).
+  @visibleForTesting
+  final DateTime? seasonalNow;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +75,7 @@ class MoreScreen extends StatelessWidget {
                 children: [
                   _HeaderSection(),
                   SizedBox(height: 32.h),
-                  _PreferencesGroup(),
+                  _PreferencesGroup(seasonalNow: seasonalNow),
                   SizedBox(height: 24.h),
                   _HelpInfoGroup(),
                   SizedBox(height: 24.h),
@@ -219,6 +225,10 @@ class _DividerLine extends StatelessWidget {
 }
 
 class _PreferencesGroup extends StatelessWidget {
+  const _PreferencesGroup({this.seasonalNow});
+
+  final DateTime? seasonalNow;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -252,7 +262,7 @@ class _PreferencesGroup extends StatelessWidget {
             _DividerLine(),
             _AppLockRow(),
             _DividerLine(),
-            _SeasonalRow(),
+            _SeasonalRow(now: seasonalNow),
             _DividerLine(),
             _WorshipRow(),
           ],
@@ -536,6 +546,11 @@ class _AdhkarRow extends StatelessWidget {
 /// Phase 3 entry (Ramadan & Friday). Always visible; a badge
 /// appears in Ramadan / on Thu–Fri (seasonal_logic.highlighted).
 class _SeasonalRow extends StatefulWidget {
+  const _SeasonalRow({this.now});
+
+  /// Pinned date for tests; null uses the real clock.
+  final DateTime? now;
+
   @override
   State<_SeasonalRow> createState() => _SeasonalRowState();
 }
@@ -546,11 +561,14 @@ class _SeasonalRowState extends State<_SeasonalRow> {
   @override
   void initState() {
     super.initState();
-    _state = seasonalStateFor(DateTime.now());
+    _state = seasonalStateFor(widget.now ?? DateTime.now());
     HijriOffsetService.load().then((offset) {
       if (mounted) {
         setState(
-          () => _state = seasonalStateFor(DateTime.now(), hijriOffset: offset),
+          () => _state = seasonalStateFor(
+            widget.now ?? DateTime.now(),
+            hijriOffset: offset,
+          ),
         );
       }
     });
