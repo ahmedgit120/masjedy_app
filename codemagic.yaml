@@ -33,9 +33,31 @@ definitions:
     xcode: latest
     cocoapods: default
   scripts:
+    # Generated files (ios/Flutter/Generated.xcconfig,
+    # flutter_export_environment.sh, ephemeral/, Runner
+    # GeneratedPluginRegistrant.*) are gitignored and must NOT be
+    # committed: they embed absolute paths from the machine that
+    # generated them (a committed copy with FLUTTER_ROOT=/home/...
+    # broke pod install on Codemagic, 2026-12-31). Delete any
+    # stale copies first, then let `flutter pub get` regenerate
+    # them with this machine's paths, and fail fast if it did not.
     - &pub_get
-      name: Flutter pub get (generates ios/Podfile on Mac)
-      script: flutter pub get
+      name: Flutter pub get (regenerates iOS generated files + Podfile)
+      script: |
+        rm -f ios/Flutter/Generated.xcconfig \
+              ios/Flutter/flutter_export_environment.sh \
+              ios/Runner/GeneratedPluginRegistrant.h \
+              ios/Runner/GeneratedPluginRegistrant.m
+        rm -rf ios/Flutter/ephemeral
+        flutter pub get
+        test -f ios/Flutter/Generated.xcconfig
+        FLUTTER_ROOT="$(sed -n 's/^FLUTTER_ROOT=//p' ios/Flutter/Generated.xcconfig)"
+        echo "Generated FLUTTER_ROOT=$FLUTTER_ROOT"
+        test -d "$FLUTTER_ROOT"
+        if [ ! -f ios/Podfile ]; then
+          flutter build ios --config-only --no-codesign
+        fi
+        test -f ios/Podfile
     - &pod_install
       name: Pod install
       script: cd ios && pod install
