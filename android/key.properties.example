@@ -1,0 +1,7 @@
+# Copy this file to android/key.properties and fill in your own values.
+# android/key.properties is git-ignored: NEVER commit it or the keystore.
+# See docs/android-signing.md for how to create the upload keystore.
+storePassword=<keystore password>
+keyPassword=<key password>
+keyAlias=upload
+storeFile=<absolute path to upload-keystore.jks>

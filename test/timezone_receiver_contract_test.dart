@@ -19,9 +19,9 @@ import 'package:mosques_app/core/services/background_reschedule_service.dart';
 /// executed on hardware; no device is available in this
 /// environment.
 void main() {
-  const receiverFqcn = 'app.masjidy.timechange.TimeChangeReceiver';
+  const receiverFqcn = 'com.masjedy.app.timechange.TimeChangeReceiver';
   const receiverPath =
-      'android/app/src/main/java/app/masjidy/timechange/'
+      'android/app/src/main/java/com/masjedy/app/timechange/'
       'TimeChangeReceiver.java';
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
 

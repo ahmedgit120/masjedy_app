@@ -242,7 +242,7 @@ class HomeWidgetService {
   HomeWidgetService._();
 
   static const String payloadKey = 'widget_payload_v1';
-  static const String channelName = 'com.example.mosques_app/home_widget';
+  static const String channelName = 'com.masjedy.app/home_widget';
 
   /// Must match Runner.entitlements, the widget extension's
   /// entitlements and the App Group registered for the bundle id.

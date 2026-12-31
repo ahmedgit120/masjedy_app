@@ -187,7 +187,7 @@ class AppLockStatus {
 class AppLockService {
   AppLockService({MethodChannel? channel})
     : _channel =
-          channel ?? const MethodChannel('com.example.mosques_app/app_lock');
+          channel ?? const MethodChannel('com.masjedy.app/app_lock');
 
   final MethodChannel _channel;
 

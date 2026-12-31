@@ -13,7 +13,7 @@ void main() {
 
   test('native overlay: shield only, rich screen is the preview widget', () {
     final kt = File(
-      'android/app/src/main/kotlin/com/example/mosques_app/'
+      'android/app/src/main/kotlin/com/masjedy/app/'
       'applock/AppLock.kt',
     ).readAsStringSync();
     expect(
@@ -49,8 +49,8 @@ void main() {
     expect(kt, contains('fun isArabic'));
     expect(kt, contains('flutter.locale'));
     final main = File(
-      'android/app/src/main/kotlin/com/example/'
-      'mosques_app/MainActivity.kt',
+      'android/app/src/main/kotlin/com/masjedy/'
+      'app/MainActivity.kt',
     ).readAsStringSync();
     expect(main, contains('consumePendingFlow'));
     expect(main, contains('returnToPreviousApp'));
@@ -76,7 +76,7 @@ void main() {
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('com.example.mosques_app/app_lock'),
+          const MethodChannel('com.masjedy.app/app_lock'),
           (call) async {
             calls.add(call);
             return null;
@@ -85,7 +85,7 @@ void main() {
     addTearDown(
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-            const MethodChannel('com.example.mosques_app/app_lock'),
+            const MethodChannel('com.masjedy.app/app_lock'),
             null,
           ),
     );

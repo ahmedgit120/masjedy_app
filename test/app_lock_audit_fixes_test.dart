@@ -392,11 +392,11 @@ void main() {
 
   group('Android native contracts (source-pinned)', () {
     final kotlin = File(
-      'android/app/src/main/kotlin/com/example/mosques_app/'
+      'android/app/src/main/kotlin/com/masjedy/app/'
       'applock/AppLock.kt',
     ).readAsStringSync();
     final main = File(
-      'android/app/src/main/kotlin/com/example/mosques_app/'
+      'android/app/src/main/kotlin/com/masjedy/app/'
       'MainActivity.kt',
     ).readAsStringSync();
 

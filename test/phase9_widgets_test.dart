@@ -213,21 +213,21 @@ void main() {
       expect(manifest, contains('PrayerTimesWidgetProvider'));
       expect(manifest, contains('android.appwidget.action.APPWIDGET_UPDATE'));
       final data = read(
-        'android/app/src/main/kotlin/com/example/mosques_app/widgets/'
+        'android/app/src/main/kotlin/com/masjedy/app/widgets/'
         'PrayerWidgetData.kt',
       );
       // shared_preferences on-disk format the Dart side writes.
       expect(data, contains('FlutterSharedPreferences'));
       expect(data, contains('flutter.widget_payload_v1'));
       final providers = read(
-        'android/app/src/main/kotlin/com/example/mosques_app/widgets/'
+        'android/app/src/main/kotlin/com/masjedy/app/widgets/'
         'PrayerWidgetProviders.kt',
       );
       expect(providers, contains('setChronometerCountDown'));
       final activity = read(
-        'android/app/src/main/kotlin/com/example/mosques_app/MainActivity.kt',
+        'android/app/src/main/kotlin/com/masjedy/app/MainActivity.kt',
       );
-      expect(activity, contains('com.example.mosques_app/home_widget'));
+      expect(activity, contains('com.masjedy.app/home_widget'));
       for (final f in [
         'android/app/src/main/res/layout/widget_next_prayer.xml',
         'android/app/src/main/res/layout/widget_prayer_times.xml',
@@ -251,7 +251,7 @@ void main() {
       expect(swift, contains('MasjedyPrayerTimes'));
       expect(swift, contains('timerInterval'));
       final delegate = read('ios/Runner/AppDelegate.swift');
-      expect(delegate, contains('com.example.mosques_app/home_widget'));
+      expect(delegate, contains('com.masjedy.app/home_widget'));
       expect(delegate, contains('reloadAllTimelines'));
       for (final f in [
         'ios/Runner/Runner.entitlements',

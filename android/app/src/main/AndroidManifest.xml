@@ -30,7 +30,7 @@
 
     <application
         android:name="${applicationName}"
-        android:label="Masjidy"
+        android:label="Masjedy"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
@@ -105,7 +105,7 @@
              rescheduling. NOT yet verified on a real device: see
              docs/timezone-receiver-device-test-plan.md. -->
         <receiver
-            android:name="app.masjidy.timechange.TimeChangeReceiver"
+            android:name="com.masjedy.app.timechange.TimeChangeReceiver"
             android:exported="false">
 
             <intent-filter>
@@ -129,7 +129,7 @@
              broadcast restriction; exported=false only blocks
              other apps from spoofing them. -->
         <receiver
-            android:name="com.example.mosques_app.applock.AppLockReceiver"
+            android:name="com.masjedy.app.applock.AppLockReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -142,7 +142,7 @@
         <!-- Runs only during a lock window; specialUse subtype
              explains the prayer-time lock to Play review. -->
         <service
-            android:name="com.example.mosques_app.applock.AppLockService"
+            android:name="com.masjedy.app.applock.AppLockService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -156,7 +156,7 @@
              publishes into FlutterSharedPreferences on every
              schedule/reschedule (home_widget_service.dart). -->
         <receiver
-            android:name="com.example.mosques_app.widgets.NextPrayerWidgetProvider"
+            android:name="com.masjedy.app.widgets.NextPrayerWidgetProvider"
             android:exported="false"
             android:label="@string/widget_next_prayer_label">
             <intent-filter>
@@ -168,7 +168,7 @@
         </receiver>
 
         <receiver
-            android:name="com.example.mosques_app.widgets.PrayerTimesWidgetProvider"
+            android:name="com.masjedy.app.widgets.PrayerTimesWidgetProvider"
             android:exported="false"
             android:label="@string/widget_prayer_times_label">
             <intent-filter>

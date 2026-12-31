@@ -569,7 +569,7 @@ Future<RecitationAudioHandler> recitationHandler(
   return _handler ??= await AudioService.init(
     builder: () => RecitationAudioHandler(downloads),
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'app.masjidy.recitations',
+      androidNotificationChannelId: 'com.masjedy.app.recitations',
       androidNotificationChannelName: 'التلاوات',
       androidNotificationOngoing: true,
     ),

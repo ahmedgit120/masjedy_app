@@ -10,7 +10,7 @@ class TimeFormatCubit extends Cubit<TimeFormatState>
     with WidgetsBindingObserver {
   TimeFormatCubit() : super(const TimeFormatState(is24Hour: false));
 
-  static const _channel = MethodChannel('com.example.mosques_app/time_format');
+  static const _channel = MethodChannel('com.masjedy.app/time_format');
 
   /// Call once after creation (e.g. right after BlocProvider).
   void init() {

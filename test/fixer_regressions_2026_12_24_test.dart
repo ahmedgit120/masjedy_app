@@ -219,7 +219,7 @@ void main() {
 
     test('full-screen intent native grant path exists', () {
       final kt = File(
-        'android/app/src/main/kotlin/com/example/mosques_app/'
+        'android/app/src/main/kotlin/com/masjedy/app/'
         'MainActivity.kt',
       ).readAsStringSync();
       expect(kt, contains('canUseFullScreenIntent'));

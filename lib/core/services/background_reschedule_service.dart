@@ -80,7 +80,7 @@ void rescheduleCallbackDispatcher() {
 ///   design (Doze/OEM deferral, 15-minute minimum period), so an
 ///   adhan routed through it could arrive minutes late.
 /// - On Android, the app-owned TimeChangeReceiver
-///   (android/app/src/main/java/app/masjidy/timechange/) listens for
+///   (android/app/src/main/java/com/masjedy/app/timechange/) listens for
 ///   TIME_SET / TIMEZONE_CHANGED — flutter_local_notifications 21's
 ///   boot receiver ignores both — and enqueues the SAME one-off
 ///   unique work [registerTasks] registers, so a clock/timezone

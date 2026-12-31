@@ -213,3 +213,11 @@ AGENTS.md
 .agents/
 .opencode/
 .wolf/
+
+# Android release signing secrets (never commit)
+android/key.properties
+*.jks
+*.keystore
+key.properties
+*.p12
+test/failures/

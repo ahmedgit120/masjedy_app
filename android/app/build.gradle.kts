@@ -1,3 +1,6 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -5,8 +8,20 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing credentials live ONLY in android/key.properties
+// (git-ignored, never committed). See android/key.properties.example
+// and docs/android-signing.md. Without that file, release builds
+// fall back to the debug key for local testing only and must NOT
+// be uploaded to Google Play.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasReleaseSigning = keystorePropertiesFile.exists()
+if (hasReleaseSigning) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 android {
-    namespace = "com.example.mosques_app"
+    namespace = "com.masjedy.app"
     // Explicit 36, not flutter.compileSdkVersion (decided in the
     // isolated tree 2026-12-22): locked sqflite_android 2.4.2+3
     // declares compileSdk 36 and references
@@ -32,8 +47,10 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.mosques_app"
+        // Final application ID, approved by Ahmed 2026-12-31,
+        // matching the iOS bundle ID. Immutable after first
+        // Google Play publication.
+        applicationId = "com.masjedy.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -43,11 +60,26 @@ android {
         multiDexEnabled = true
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                // Local test builds only. A debug-signed release
+                // must never be uploaded to Google Play.
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

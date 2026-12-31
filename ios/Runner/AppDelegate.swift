@@ -153,7 +153,7 @@ import workmanager_apple
   /// or Workmanager background).
   static func registerHomeWidgetChannel(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
-      name: "com.example.mosques_app/home_widget",
+      name: "com.masjedy.app/home_widget",
       binaryMessenger: registrar.messenger()
     )
     channel.setMethodCallHandler { call, result in
@@ -208,7 +208,7 @@ import workmanager_apple
   /// Results are per-call honest values, not blanket success.
   static func registerAppLockChannel(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
-      name: "com.example.mosques_app/app_lock",
+      name: "com.masjedy.app/app_lock",
       binaryMessenger: registrar.messenger()
     )
     channel.setMethodCallHandler { call, result in

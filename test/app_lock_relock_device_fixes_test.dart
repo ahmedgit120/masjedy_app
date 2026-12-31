@@ -46,7 +46,7 @@ void main() {
       'its 1-minute end (Android + iOS)',
       () {
         final kotlin = File(
-          'android/app/src/main/kotlin/com/example/mosques_app/'
+          'android/app/src/main/kotlin/com/masjedy/app/'
           'applock/AppLock.kt',
         ).readAsStringSync();
         // Test branch: snooze is a full 5 minutes and the test

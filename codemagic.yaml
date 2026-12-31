@@ -1,0 +1,84 @@
+# Masjedy — Codemagic iOS builds (no signing secrets).
+#
+# Prepared 2026-12-31 for the current develop tree
+# (bundle ID com.masjedy.app, 5 targets: Runner + AppLockMonitor +
+# AppLockShield + AppLockShieldAction + PrayerWidget).
+#
+# Both workflows are MANUAL ONLY: there is deliberately no
+# `triggering:` block, so pushes never spend build minutes.
+# Start them from the Codemagic UI: Start new build -> branch
+# develop -> pick a workflow.
+#
+# What these builds prove / do not prove:
+# - ios-unsigned-ipa: compiles all 5 targets for a real device
+#   (arm64) and packages an UNSIGNED .ipa. It is NOT installable
+#   on an iPhone as-is; it proves the Swift/Dart/extensions
+#   compile. Re-signing it elsewhere strips entitlements
+#   (App Groups / Family Controls), so App Lock cannot be
+#   proven from it.
+# - ios-simulator-zip: debug simulator .app zipped for
+#   TestingBot-style simulator runs. Screen Time / Family
+#   Controls do not work in the Simulator.
+# Neither replaces a signed build from an Apple Developer
+# account (friend's account first, per plan) for TestFlight.
+#
+# Free plan (checked 2026-12-31, docs.codemagic.io/billing/pricing):
+# personal accounts get 250 free Mac mini M2 minutes/month,
+# reset on the 1st; beyond that $0.095/min if billing is enabled.
+# Do not enable billing unless Ahmed decides to.
+
+definitions:
+  environment: &ios_env
+    flutter: 3.38.5
+    xcode: latest
+    cocoapods: default
+  scripts:
+    - &pub_get
+      name: Flutter pub get (generates ios/Podfile on Mac)
+      script: flutter pub get
+    - &pod_install
+      name: Pod install
+      script: cd ios && pod install
+
+workflows:
+  ios-unsigned-ipa:
+    name: Masjedy iOS unsigned IPA (compile proof, not installable)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment: *ios_env
+    scripts:
+      - *pub_get
+      - *pod_install
+      - name: Build iOS release, no codesign (all 5 targets)
+        script: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        script: |
+          rm -rf Payload Masjedy-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry Masjedy-unsigned.ipa Payload
+          ls -lh Masjedy-unsigned.ipa
+          shasum -a 256 Masjedy-unsigned.ipa
+          echo "Embedded extensions:"
+          ls Payload/Runner.app/PlugIns/ || true
+    artifacts:
+      - Masjedy-unsigned.ipa
+
+  ios-simulator-zip:
+    name: Masjedy iOS simulator app zip (TestingBot simulator)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment: *ios_env
+    scripts:
+      - *pub_get
+      - *pod_install
+      - name: Build iOS simulator debug, no codesign
+        script: flutter build ios --simulator --debug --no-codesign
+      - name: Package simulator app zip
+        script: |
+          cd build/ios/iphonesimulator
+          zip -qry "$CM_BUILD_DIR/Masjedy-simulator.zip" Runner.app
+          ls -lh "$CM_BUILD_DIR/Masjedy-simulator.zip"
+          shasum -a 256 "$CM_BUILD_DIR/Masjedy-simulator.zip"
+    artifacts:
+      - Masjedy-simulator.zip

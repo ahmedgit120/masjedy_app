@@ -265,7 +265,7 @@ void main() {
         isTrue,
       );
       final kt = File(
-        'android/app/src/main/kotlin/com/example/mosques_app/widgets/PrayerWidgetProviders.kt',
+        'android/app/src/main/kotlin/com/masjedy/app/widgets/PrayerWidgetProviders.kt',
       ).readAsStringSync();
       expect(kt, contains('isTomorrow'));
       final swift = File(

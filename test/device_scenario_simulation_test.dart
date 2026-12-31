@@ -271,7 +271,7 @@ void main() {
   group('receiver source exactness (model <-> shipped source)', () {
     test('Java: exactly one immediate REPLACE enqueue, no extras', () {
       final source = File(
-        'android/app/src/main/java/app/masjidy/timechange/'
+        'android/app/src/main/java/com/masjedy/app/timechange/'
         'TimeChangeReceiver.java',
       ).readAsStringSync();
       final code = source
@@ -304,7 +304,7 @@ void main() {
         dotAll: true,
       ).allMatches(manifest).map((m) => m.group(0)!).toList();
       final ours = blocks.singleWhere(
-        (b) => b.contains('app.masjidy.timechange.TimeChangeReceiver'),
+        (b) => b.contains('com.masjedy.app.timechange.TimeChangeReceiver'),
       );
       expect(ours, contains('android:exported="false"'));
       final actions = RegExp(

@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 class BatteryOptimizationService {
   BatteryOptimizationService._();
 
-  static const _channel = MethodChannel('com.example.mosques_app/system');
+  static const _channel = MethodChannel('com.masjedy.app/system');
 
   /// Returns true if the app is already excluded from battery optimization,
   /// or if the platform is not Android.

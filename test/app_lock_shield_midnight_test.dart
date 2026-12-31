@@ -86,7 +86,7 @@ void main() {
 
   test('Android shield first, Enter opens rich, Close goes home', () {
     final kt = File(
-      'android/app/src/main/kotlin/com/example/mosques_app/'
+      'android/app/src/main/kotlin/com/masjedy/app/'
       'applock/AppLock.kt',
     ).readAsStringSync();
     expect(kt, contains('التطبيق مقفول من قبل تطبيق مسجدي'));

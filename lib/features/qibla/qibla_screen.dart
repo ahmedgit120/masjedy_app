@@ -240,7 +240,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     }
   }
 
-  static const _systemChannel = MethodChannel('com.example.mosques_app/system');
+  static const _systemChannel = MethodChannel('com.masjedy.app/system');
 
   Future<double?> _platformDeclination(double lat, double lng) =>
       _systemChannel.invokeMethod<double>('magneticDeclination', {

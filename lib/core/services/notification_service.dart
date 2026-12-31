@@ -1407,7 +1407,7 @@ class NotificationService {
     await android?.requestExactAlarmsPermission();
   }
 
-  static const _systemChannel = MethodChannel('com.example.mosques_app/system');
+  static const _systemChannel = MethodChannel('com.masjedy.app/system');
 
   /// True when a full-screen intent will actually be honoured.
   /// Android 14+ restricts USE_FULL_SCREEN_INTENT to alarm/calling
