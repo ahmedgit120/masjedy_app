@@ -42,7 +42,7 @@ definitions:
     # stale copies first, then let `flutter pub get` regenerate
     # them with this machine's paths, and fail fast if it did not.
     - &pub_get
-      name: Flutter pub get (regenerates iOS generated files + Podfile)
+      name: Flutter pub get (regenerates iOS generated files; Podfile is committed, iOS 15.0 floor)
       script: |
         rm -f ios/Flutter/Generated.xcconfig \
               ios/Flutter/flutter_export_environment.sh \

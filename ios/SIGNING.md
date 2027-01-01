@@ -9,17 +9,15 @@ this repo has been compiled with Xcode or run on an iPhone yet.
 
 Prerequisites on the Mac: Xcode (newest SDK available; iOS 26.5
 behaviour needs the 26.5 SDK, see §5), Flutter, and CocoaPods
-(`pod --version`). There is deliberately **no committed
-`ios/Podfile` and no Pods project**: Swift Package Manager is off
-for this app, so plugins arrive via CocoaPods, and opening Xcode
-before `pod install` fails (plugin modules and the Flutter
-framework are not linked yet). Exact order:
+(`pod --version`). `ios/Podfile` **is committed** (pins the
+iOS 15.0 floor, see §5) but there is no committed Pods project:
+Swift Package Manager is off for this app, so plugins arrive via
+CocoaPods, and opening Xcode before `pod install` fails (plugin
+modules and the Flutter framework are not linked yet). Exact order:
 
 ```sh
-git checkout feature/ios-app-lock
-flutter pub get        # regenerates Generated.xcconfig AND,
-                       # on a Mac, creates ios/Podfile from the
-                       # Flutter template + Pods xcconfig includes
+git checkout develop
+flutter pub get        # regenerates Generated.xcconfig
 cd ios && pod install && cd ..
                        # creates Pods/, rewrites the workspace
                        # to include Pods.xcodeproj; expect a
@@ -105,8 +103,11 @@ on older iOS, or without the flag, it closes the shielded app
 and Masjedy shows the rich screen when opened. Do not enable
 the flag on an older SDK — the build will fail, by design,
 instead of silently shipping the wrong behaviour. Deployment
-targets stay Runner/PrayerWidget iOS 14, Screen Time
-extensions iOS 16 (app lock itself requires iOS 16+).
+targets are Runner/PrayerWidget iOS 15 (Xcode 26 rejects
+deployment targets below 15.0), Screen Time extensions
+iOS 16 (app lock itself requires iOS 16+). The committed
+`ios/Podfile` pins `platform :ios, '15.0'` and its
+post_install forces every pod to at least 15.0.
 
 ## 6. First build order
 
