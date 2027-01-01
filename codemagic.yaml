@@ -85,6 +85,13 @@ workflows:
           ls Payload/Runner.app/PlugIns/ || true
     artifacts:
       - Masjedy-unsigned.ipa
+    publishing:
+      email:
+        recipients:
+          - ahmedgit1201@gmail.com
+        notify:
+          success: true
+          failure: true
 
   ios-simulator-zip:
     name: Masjedy iOS simulator app zip (TestingBot simulator)
