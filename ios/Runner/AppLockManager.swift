@@ -117,6 +117,11 @@ enum AppLockManager {
     }
   }
 
+  // ManagedSettingsStore.Name / init(named:) are iOS 16+;
+  // Runner deploys to iOS 15, so the stored property itself
+  // must be availability-gated (every use already sits behind
+  // a guard or in an @available(iOS 16.0, *) function).
+  @available(iOS 16.0, *)
   static let storeName = ManagedSettingsStore.Name("masjedyAppLock")
 
   private static var defaults: UserDefaults? {
@@ -1106,6 +1111,10 @@ enum AppLockManager {
   /// first enable paths that happen natively: authorization
   /// grant and picker save.
   static func resyncStored() {
+    // armFromStored is iOS 16+; on iOS 15 Screen Time locking
+    // is unsupported and syncSchedule already records
+    // unsupported_ios, so there is nothing to re-arm.
+    guard #available(iOS 16.0, *) else { return }
     guard defaults?.bool(forKey: enabledKey) == true else {
       // Picker save while disabled still updates an active test
       // shield selection; nothing else to arm.

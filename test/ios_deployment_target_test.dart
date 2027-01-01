@@ -42,6 +42,29 @@ void main() {
       lessThan(widget.indexOf('Text(timerInterval: start...end')),
     );
 
+    // Runner deploys to iOS 15: ManagedSettingsStore.Name and
+    // armFromStored are iOS 16+, so storeName must carry
+    // @available and resyncStored must guard before calling
+    // armFromStored (Codemagic build #4 errors, 2027-01-01).
+    final manager = File(
+      'ios/Runner/AppLockManager.swift',
+    ).readAsStringSync();
+    expect(
+      manager,
+      contains(
+        '@available(iOS 16.0, *)\n'
+        '  static let storeName = ManagedSettingsStore.Name(',
+      ),
+    );
+    final resync = manager.substring(
+      manager.indexOf('static func resyncStored()'),
+      manager.indexOf('private static func currentIncludedPrayers()'),
+    );
+    expect(
+      resync.indexOf('guard #available(iOS 16.0, *)'),
+      lessThan(resync.indexOf('armFromStored(')),
+    );
+
     final podfile = File('ios/Podfile').readAsStringSync();
     expect(podfile, contains("platform :ios, '15.0'"));
     expect(podfile, contains('post_install'));
