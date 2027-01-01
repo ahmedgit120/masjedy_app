@@ -99,7 +99,7 @@ enum AppLockManager {
     if let language = defaults?.string(forKey: languageKey) {
       return language == "ar"
     }
-    // Locale.language is iOS 16+; Runner deploys to iOS 14,
+    // Locale.language is iOS 16+; Runner deploys to iOS 15,
     // so the ungated call would not compile. languageCode is
     // deprecated on iOS 16+ but available on every target OS.
     return Locale.current.languageCode == "ar"

@@ -15,7 +15,8 @@ import WidgetKit
 // next-prayer widget rolls over by itself even if the app is not
 // opened; after the payload runs out it shows the open-app state
 // instead of a stale time. The countdown uses
-// Text(timerInterval:countsDown:) and ticks without reloads.
+// Text(timerInterval:countsDown:) on iOS 16+ (Text(_:style:.timer)
+// on iOS 15) and ticks without reloads.
 
 let appGroupId = "group.com.masjedy.app"
 let payloadKey = "widget_payload_v1"
@@ -148,6 +149,19 @@ struct EmptyWidgetView: View {
     }
 }
 
+/// Live countdown to the next prayer. `Text(timerInterval:)`
+/// is iOS 16+; PrayerWidget deploys to iOS 15, so older systems
+/// use the iOS 14+ timer date style, which also ticks live in
+/// widgets and counts down to a future date.
+@ViewBuilder
+func countdownText(from start: Date, to end: Date) -> some View {
+    if #available(iOS 16.0, *) {
+        Text(timerInterval: start...end, countsDown: true)
+    } else {
+        Text(end, style: .timer)
+    }
+}
+
 struct NextPrayerWidgetView: View {
     let entry: PrayerEntry
 
@@ -168,7 +182,7 @@ struct NextPrayerWidgetView: View {
                 Text(formatTime(next, payload: payload))
                     .font(.subheadline)
                     .foregroundColor(cream)
-                Text(timerInterval: entry.date...next.date, countsDown: true)
+                countdownText(from: entry.date, to: next.date)
                     .font(.headline)
                     .foregroundColor(gold)
                     .multilineTextAlignment(.center)

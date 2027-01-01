@@ -28,6 +28,20 @@ void main() {
     expect(targets.where((t) => t == '15.0').length, 6);
     expect(targets.where((t) => t == '16.0').length, 9);
 
+    // PrayerWidget deploys to iOS 15: the iOS 16+ timer-interval
+    // Text must stay behind an availability guard with the
+    // iOS 14+ timer date style as the live fallback.
+    final widget = File(
+      'ios/PrayerWidget/MasjedyWidget.swift',
+    ).readAsStringSync();
+    expect(widget, contains('if #available(iOS 16.0, *)'));
+    expect(widget, contains('Text(timerInterval: start...end'));
+    expect(widget, contains('Text(end, style: .timer)'));
+    expect(
+      widget.indexOf('if #available(iOS 16.0, *)'),
+      lessThan(widget.indexOf('Text(timerInterval: start...end')),
+    );
+
     final podfile = File('ios/Podfile').readAsStringSync();
     expect(podfile, contains("platform :ios, '15.0'"));
     expect(podfile, contains('post_install'));
