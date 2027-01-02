@@ -552,7 +552,12 @@ class _LoadedViewState extends State<LoadedView> with WidgetsBindingObserver {
             height: 202,
             child: ClipPath(
               clipper: _ArchClipper(),
-              child: CustomPaint(painter: _MosqueArchPainter()),
+              child: CustomPaint(
+                painter: _MosqueArchPainter(
+                  scene: homeArchSceneFor(currentKey),
+                  progress: progress,
+                ),
+              ),
             ),
           ),
           // Hexagon current-prayer card (start side, overlapping).
@@ -607,7 +612,12 @@ class _LoadedViewState extends State<LoadedView> with WidgetsBindingObserver {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          Icons.nightlight_round,
+                          switch (currentKey) {
+                            'fajr' => Icons.wb_twilight,
+                            'dhuhr' || 'asr' => Icons.wb_sunny,
+                            'maghrib' => Icons.wb_twilight,
+                            _ => Icons.nightlight_round,
+                          },
                           color: _goldLight,
                           size: 20,
                         ),
@@ -1239,36 +1249,144 @@ class _ArchClipper extends CustomClipper<Path> {
   bool shouldReclip(covariant CustomClipper<Path> old) => false;
 }
 
-/// Painted mosque-at-dusk inside the arch (no stock photo, so no
+/// Sun state of the Home arch scene (Ahmed 2027-01-02): the
+/// painted mosque follows the current prayer — dawn at Fajr,
+/// high sun at Dhuhr, descending sun at Asr, sunset at Maghrib,
+/// night + crescent at Isha. [progress] (0..1 through the
+/// current prayer period) moves the sun within each scene, so
+/// it rises through Fajr and sets through Maghrib.
+enum HomeArchScene { fajr, dhuhr, asr, maghrib, isha }
+
+HomeArchScene homeArchSceneFor(String currentKey) => switch (currentKey) {
+  'fajr' => HomeArchScene.fajr,
+  'dhuhr' => HomeArchScene.dhuhr,
+  'asr' => HomeArchScene.asr,
+  'maghrib' => HomeArchScene.maghrib,
+  _ => HomeArchScene.isha,
+};
+
+/// Painted mosque inside the arch (no stock photo, so no
 /// licensing issue and it renders identically offline).
 class _MosqueArchPainter extends CustomPainter {
+  final HomeArchScene scene;
+  final double progress;
+  const _MosqueArchPainter({required this.scene, required this.progress});
+
   @override
   void paint(Canvas canvas, Size s) {
+    // Sun travel is faster than the prayer period at the edges:
+    // sunrise falls early inside Fajr->Dhuhr, sunset at the very
+    // start of Maghrib->Isha.
+    final raw = progress.clamp(0.0, 1.0);
+    final t = switch (scene) {
+      HomeArchScene.fajr => (raw * 2.4).clamp(0.0, 1.0),
+      HomeArchScene.maghrib => (raw * 1.8).clamp(0.0, 1.0),
+      _ => raw,
+    };
+    // Sky per sun state.
+    final (skyColors, starAlpha, silColor, litAlpha) = switch (scene) {
+      HomeArchScene.fajr => (
+        const [Color(0xFF1B2A52), Color(0xFF6E4A6B), Color(0xFFE8935C)],
+        .35,
+        const Color(0xFF0A1226),
+        .95,
+      ),
+      HomeArchScene.dhuhr => (
+        const [Color(0xFF2E7FC2), Color(0xFF7FC4E8), Color(0xFFD8EEF7)],
+        0.0,
+        const Color(0xFF14324E),
+        .25,
+      ),
+      HomeArchScene.asr => (
+        const [Color(0xFF3A7CA8), Color(0xFF9CC3D6), Color(0xFFF2C078)],
+        0.0,
+        const Color(0xFF1B2E42),
+        .45,
+      ),
+      HomeArchScene.maghrib => (
+        const [Color(0xFF2A2350), Color(0xFF8E4470), Color(0xFFF08A3C)],
+        .3,
+        const Color(0xFF120E26),
+        1.0,
+      ),
+      HomeArchScene.isha => (
+        const [Color(0xFF0B1D42), Color(0xFF3A3A63), Color(0xFFB4713F)],
+        .8,
+        const Color(0xFF060F22),
+        1.0,
+      ),
+    };
     final sky = Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF0B1D42), Color(0xFF3A3A63), Color(0xFFB4713F)],
-        stops: [0, .55, 1],
+        colors: skyColors,
+        stops: const [0, .55, 1],
       ).createShader(Offset.zero & s);
     canvas.drawRect(Offset.zero & s, sky);
-    // Stars.
-    final star = Paint()..color = Colors.white.withValues(alpha: .8);
-    for (var i = 0; i < 26; i++) {
-      final x = (i * 53 % 100) / 100 * s.width;
-      final y = (i * 37 % 45) / 100 * s.height;
-      canvas.drawCircle(Offset(x, y), i % 3 == 0 ? 1.3 : .8, star);
+    // Stars (fade out by day).
+    if (starAlpha > 0) {
+      final star = Paint()..color = Colors.white.withValues(alpha: starAlpha);
+      for (var i = 0; i < 26; i++) {
+        final x = (i * 53 % 100) / 100 * s.width;
+        final y = (i * 37 % 45) / 100 * s.height;
+        canvas.drawCircle(Offset(x, y), i % 3 == 0 ? 1.3 : .8, star);
+      }
     }
-    // Crescent.
-    final moon = Paint()..color = _goldLight;
-    canvas.drawCircle(Offset(s.width * .3, s.height * .17), 9, moon);
-    canvas.drawCircle(
-      Offset(s.width * .35, s.height * .145),
-      8,
-      Paint()..color = const Color(0xFF14264C),
-    );
+    // Sun / crescent per scene; the sun travels with [progress].
+    double lerp(double a, double b) => a + (b - a) * t;
+    if (scene == HomeArchScene.isha) {
+      final moon = Paint()..color = _goldLight;
+      canvas.drawCircle(Offset(s.width * .3, s.height * .17), 9, moon);
+      canvas.drawCircle(
+        Offset(s.width * .35, s.height * .145),
+        8,
+        Paint()..color = const Color(0xFF14264C),
+      );
+    } else {
+      final (sx, sy, radius, sunColor) = switch (scene) {
+        HomeArchScene.fajr => (
+          .17,
+          lerp(.70, .40),
+          13.0,
+          const Color(0xFFFFB066),
+        ),
+        HomeArchScene.dhuhr => (
+          lerp(.34, .56),
+          .17,
+          14.0,
+          const Color(0xFFFFE9A8),
+        ),
+        HomeArchScene.asr => (
+          lerp(.58, .68),
+          lerp(.30, .52),
+          14.0,
+          const Color(0xFFFFD27A),
+        ),
+        HomeArchScene.maghrib => (
+          .73,
+          lerp(.58, .82),
+          16.0,
+          const Color(0xFFFF8A3C),
+        ),
+        HomeArchScene.isha => (.3, .17, 9.0, _goldLight),
+      };
+      final center = Offset(s.width * sx, s.height * sy);
+      // Glow halo, then disc.
+      canvas.drawCircle(
+        center,
+        radius * 2.1,
+        Paint()..color = sunColor.withValues(alpha: .28),
+      );
+      canvas.drawCircle(
+        center,
+        radius * 1.45,
+        Paint()..color = sunColor.withValues(alpha: .4),
+      );
+      canvas.drawCircle(center, radius, Paint()..color = sunColor);
+    }
     // Silhouette: dome, minaret, base.
-    final sil = Paint()..color = const Color(0xFF060F22);
+    final sil = Paint()..color = silColor;
     final baseY = s.height * .82;
     canvas.drawRect(Rect.fromLTRB(0, baseY, s.width, s.height), sil);
     // Main dome.
@@ -1292,7 +1410,11 @@ class _MosqueArchPainter extends CustomPainter {
       ),
       sil,
     );
-    canvas.drawCircle(Offset(s.width * .44, s.height * .35), 3, moon);
+    canvas.drawCircle(
+      Offset(s.width * .44, s.height * .35),
+      3,
+      Paint()..color = _goldLight,
+    );
     // Side dome.
     final side = Path()
       ..moveTo(0, baseY)
@@ -1325,8 +1447,9 @@ class _MosqueArchPainter extends CustomPainter {
       ),
       sil,
     );
-    // Lit windows / door.
-    final lit = Paint()..color = const Color(0xFFFFC46B);
+    // Windows / door: lit at dawn, dusk and night, pale by day.
+    final lit = Paint()
+      ..color = const Color(0xFFFFC46B).withValues(alpha: litAlpha);
     for (final (x, y) in [
       (.3, .72),
       (.44, .68),
@@ -1388,5 +1511,6 @@ class _MosqueArchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(covariant _MosqueArchPainter old) =>
+      old.scene != scene || (old.progress - progress).abs() > .001;
 }
