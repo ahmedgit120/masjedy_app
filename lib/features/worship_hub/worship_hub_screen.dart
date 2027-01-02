@@ -149,14 +149,32 @@ class _WorshipHubScreenState extends State<WorshipHubScreen> {
                       SizedBox(height: 4 * s),
                       Expanded(
                         flex: 14,
-                        child: _StripCard(
-                          scale: s,
-                          card: _HubCard(
-                            Icons.lock_clock_rounded,
-                            'app_lock'.tr(),
-                            'hub_applock_sub'.tr(),
-                            Routes.appLock,
-                          ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _StripCard(
+                                scale: s,
+                                card: _HubCard(
+                                  Icons.volunteer_activism_rounded,
+                                  'zakat_title'.tr(),
+                                  'hub_zakat_sub'.tr(),
+                                  Routes.zakat,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 12 * s),
+                            Expanded(
+                              child: _StripCard(
+                                scale: s,
+                                card: _HubCard(
+                                  Icons.lock_clock_rounded,
+                                  'app_lock'.tr(),
+                                  'hub_applock_sub'.tr(),
+                                  Routes.appLock,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
