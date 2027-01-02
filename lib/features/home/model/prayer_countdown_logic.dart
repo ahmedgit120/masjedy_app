@@ -9,10 +9,15 @@ class PrayerCountdownSnapshot {
   final int nextIndex;
   final Duration remaining;
 
+  /// Time elapsed since the current prayer began (Ahmed 2027-01-02:
+  /// Home shows «مضى من الوقت» only).
+  final Duration elapsed;
+
   const PrayerCountdownSnapshot({
     required this.currentIndex,
     required this.nextIndex,
     required this.remaining,
+    this.elapsed = Duration.zero,
   });
 }
 
@@ -63,9 +68,12 @@ PrayerCountdownSnapshot computePrayerCountdown({
   final nowSec = nowMin * 60 + now.second;
   var diffSec = nextStart * 60 - nowSec;
   if (diffSec < 0) diffSec = 0;
+  var elapsedSec = nowSec - starts[current] * 60;
+  if (elapsedSec < 0) elapsedSec = 0;
   return PrayerCountdownSnapshot(
     currentIndex: current,
     nextIndex: next,
     remaining: Duration(seconds: diffSec),
+    elapsed: Duration(seconds: elapsedSec),
   );
 }

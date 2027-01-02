@@ -17,10 +17,9 @@ import 'package:mosques_app/features/bottom_nav/views/widgets/glass_nav_bar.dart
 import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
 import 'package:mosques_app/features/home/model/home_model.dart';
 import 'package:mosques_app/features/home/view/widgets/loaded_view.dart';
-import 'package:mosques_app/features/home/view/widgets/prayer_schedule_section.dart';
 import 'package:mosques_app/features/more/views/more_screen.dart';
 import 'package:mosques_app/features/more/views/prayer_settings_screen.dart';
-import 'package:mosques_app/features/mushaf/recitation/recitation_disabled_card.dart';
+import 'package:mosques_app/features/mushaf/recitation/mushaf_recitation_card.dart';
 import 'package:mosques_app/features/mushaf/views/mushaf_screen.dart';
 import 'package:mosques_app/features/onboarding/views/onboarding_screen.dart';
 import 'package:mosques_app/features/recitations/recitations.dart';
@@ -273,11 +272,14 @@ void main() {
     // Home bottom rows clear the floating nav on a short screen,
     // even with a 34dp system bottom inset.
     await pump(tester, homeWithNav(), _sizes['320']!, bottomInset: 34);
-    await scrollToEnd(tester);
+    // New Home is a fixed no-scroll canvas: nothing to scroll.
+    if (find.byType(Scrollable).evaluate().isNotEmpty) {
+      await scrollToEnd(tester);
+    }
     final navTop = tester.getRect(find.byType(GlassNavBar)).top;
-    final scheduleBottom = tester
-        .getRect(find.byType(PrayerScheduleSection))
-        .bottom;
+    // New Home (2027-01-02) has no PrayerScheduleSection; the
+    // bottom-most content is the worship-tracking rich card.
+    final scheduleBottom = tester.getRect(find.text('متابعة العبادة')).bottom;
     expect(scheduleBottom, lessThanOrEqualTo(navTop));
     // Nav labels are 12sp (was 10).
     final labelStyle = tester
@@ -345,7 +347,7 @@ void main() {
     // Mushaf Play-surah button stacks (never truncates) at 320.
     await pump(
       tester,
-      const Scaffold(body: RecitationDisabledCard(surah: 114)),
+      const Scaffold(body: MushafRecitationCard(surah: 114)),
       _sizes['320']!,
     );
     expect(tester.takeException(), isNull);

@@ -13,6 +13,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -26,6 +27,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +44,7 @@ import com.masjedy.app.MainActivity
 import com.masjedy.app.R
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 
 /**
@@ -93,7 +96,77 @@ object AppLockManager {
     val NEVER_LOCK = setOf(
         "com.android.settings",
         "com.android.systemui",
+        // Well-known dialer/settings packages (B5): the dynamic
+        // queries below only find handlers the OEM exposes, and
+        // resolveActivity only the default — a non-default
+        // dialer/settings app must still never lock.
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.samsung.android.dialer",
+        "com.samsung.android.incallui",
+        "com.android.server.telecom",
+        "com.android.phone",
     )
+
+    private var neverLockCache: Set<String>? = null
+    private var neverLockCacheAtMs = 0L
+
+    /**
+     * NEVER_LOCK plus the device's actual safety surfaces,
+     * resolved dynamically (Phase 2 select-all made these
+     * reachable): every HOME/launcher app (locking it loops
+     * shield -> Close -> home -> shield), the Settings app
+     * (OEM package names differ from com.android.settings),
+     * and the default dialer (emergency calls). Cached for
+     * 30s so the 800ms poll does not hammer PackageManager,
+     * but a launcher/dialer change is picked up quickly.
+     * Used both to hide them from the picker and to refuse
+     * enforcement if an older selection contains them.
+     */
+    fun neverLockPackages(context: Context): Set<String> {
+        val now = System.currentTimeMillis()
+        neverLockCache?.let {
+            if (now - neverLockCacheAtMs < 30_000L) return it
+        }
+        val pm = context.packageManager
+        val packages = NEVER_LOCK.toMutableSet()
+        try {
+            val home = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+            pm.queryIntentActivities(home, 0).forEach {
+                packages += it.activityInfo.packageName
+            }
+        } catch (_: Exception) { /* static set still applies */ }
+        // B5 broader: EVERY handler, not only the resolved
+        // default — all Settings surfaces and all dialers
+        // (dial, call-button, tel: VIEW, default-dialer role).
+        val safetyIntents = listOf(
+            Intent(Settings.ACTION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_SETTINGS),
+            Intent(Intent.ACTION_DIAL),
+            Intent(Intent.ACTION_CALL_BUTTON),
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("tel:")),
+        )
+        for (intent in safetyIntents) {
+            try {
+                pm.queryIntentActivities(intent, 0).forEach {
+                    packages += it.activityInfo.packageName
+                }
+                intent.resolveActivity(pm)?.packageName?.let {
+                    packages += it
+                }
+            } catch (_: Exception) { /* static set still applies */ }
+        }
+        try {
+            val telecom = context.getSystemService(
+                Context.TELECOM_SERVICE
+            ) as? TelecomManager
+            telecom?.defaultDialerPackage?.let { packages += it }
+        } catch (_: Exception) { /* ignore */ }
+        neverLockCache = packages
+        neverLockCacheAtMs = now
+        return packages
+    }
     val THEMES = setOf(
         "classic", "lines", "horizon", "dua", "tasbih", "today",
         "mihrab", "midnight", "andalus",
@@ -227,22 +300,57 @@ object AppLockManager {
 
     /** All launchable installed apps except Masjedy and the dialer. */
     fun listApps(context: Context): List<Map<String, Any>> {
+        // Whole call guarded: it runs on a background thread
+        // whose only job is to answer the Dart future — an
+        // escaping exception would leave the picker spinning
+        // forever instead of showing its empty state.
+        return try {
+            listAppsInner(context)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun listAppsInner(
+        context: Context,
+    ): List<Map<String, Any>> {
         val pm = context.packageManager
-        val dialer = Intent(Intent.ACTION_DIAL).resolveActivity(pm)?.packageName
+        val neverLock = neverLockPackages(context)
         val apps = pm.getInstalledApplications(0)
             .filter { app ->
                 app.packageName != context.packageName &&
-                    app.packageName != dialer &&
-                    app.packageName !in NEVER_LOCK &&
+                    app.packageName !in neverLock &&
                     pm.getLaunchIntentForPackage(app.packageName) != null
             }
             .map { app ->
-                mapOf<String, Any>(
+                val entry = mutableMapOf<String, Any>(
                     "packageName" to app.packageName,
                     "label" to pm.getApplicationLabel(app).toString(),
                     "isSystem" to
                         (app.flags and ApplicationInfo.FLAG_SYSTEM != 0),
                 )
+                // Phase 2: real app icon for the picker (96px PNG).
+                try {
+                    // mutate(): never resize a drawable instance
+                    // PackageManager may hand out again elsewhere.
+                    val drawable = pm.getApplicationIcon(app).mutate()
+                    val bitmap = Bitmap.createBitmap(
+                        96, 96, Bitmap.Config.ARGB_8888
+                    )
+                    try {
+                        val canvas = Canvas(bitmap)
+                        drawable.setBounds(0, 0, 96, 96)
+                        drawable.draw(canvas)
+                        val out = ByteArrayOutputStream()
+                        bitmap.compress(
+                            Bitmap.CompressFormat.PNG, 100, out
+                        )
+                        entry["icon"] = out.toByteArray()
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } catch (_: Exception) { /* fallback icon in UI */ }
+                entry
             }
             .sortedBy { (it["label"] as String).lowercase() }
         return apps
@@ -277,7 +385,7 @@ object AppLockManager {
         includedPrayersProvided: Boolean = true,
         prayerTimesProvided: Boolean = false,
         language: String? = null,
-    ) {
+    ): Boolean {
         val editor = prefs(context).edit()
         // App language from Dart (parity 2026-12-29): the shield
         // must speak Masjedy's chosen language, not the system's,
@@ -300,7 +408,23 @@ object AppLockManager {
             editor.putString(KEY_PRAYER_TIMES, JSONObject(prayerTimes).toString())
         }
         editor.remove(KEY_LAST_ERROR)
-        editor.putString(KEY_PACKAGES, JSONArray(packages).toString())
+        // B5: never store never-lock (dialer/settings/launcher/
+        // own) or ghost (uninstalled / no launcher entry)
+        // packages — they inflated the selected count and a
+        // legacy selection could lock a safety surface.
+        val neverLock = neverLockPackages(context)
+        val filteredPackages = packages.distinct().filter { pkg ->
+            pkg != context.packageName && pkg !in neverLock &&
+                try {
+                    context.packageManager
+                        .getLaunchIntentForPackage(pkg) != null
+                } catch (_: Exception) {
+                    false
+                }
+        }
+        editor.putString(
+            KEY_PACKAGES, JSONArray(filteredPackages).toString()
+        )
         if (windowsProvided) {
             editor.putString(KEY_WINDOWS, JSONArray(windows.map {
                 JSONObject(it)
@@ -308,6 +432,7 @@ object AppLockManager {
         }
         editor.apply()
         reschedule(context)
+        return true
     }
 
     private fun includedPrayers(context: Context): Set<String> {
@@ -355,7 +480,7 @@ object AppLockManager {
     }
 
     fun selectedPackages(context: Context): Set<String> {
-        return try {
+        val stored = try {
             val raw = prefs(context).getString(KEY_PACKAGES, "[]") ?: "[]"
             val array = JSONArray(raw)
             (0 until array.length()).map { array.getString(it) }.toSet()
@@ -363,7 +488,26 @@ object AppLockManager {
             // Corrupt prefs must never crash the receiver/service.
             emptySet()
         }
+        // B5: legacy selections may still hold never-lock/own
+        // packages; enforcement and counts must exclude them
+        // even before the next sync rewrites the stored set.
+        val neverLock = neverLockPackages(context)
+        return stored.filter {
+            it != context.packageName && it !in neverLock
+        }.toSet()
     }
+
+    /** Honest selected count (B5): installed, launchable,
+     *  never-lock-filtered — ghosts do not count. */
+    fun selectedCount(context: Context): Int =
+        selectedPackages(context).count { pkg ->
+            try {
+                context.packageManager
+                    .getLaunchIntentForPackage(pkg) != null
+            } catch (_: Exception) {
+                false
+            }
+        }
 
     private fun storedWindows(context: Context): List<JSONObject> {
         return try {
@@ -520,13 +664,24 @@ object AppLockManager {
             .apply()
     }
 
-    fun startTestLock(context: Context, minutes: Int) {
+    fun startTestLock(context: Context, minutes: Int): Boolean {
+        // B3: refuse honestly when the test cannot show —
+        // starting state the user can never see, then claiming
+        // success, is the silent no-op QA-C17 removed.
+        if (!hasUsageAccess(context) || !canOverlay(context)) {
+            setLastError(
+                context,
+                if (!canOverlay(context)) "overlay_failed"
+                else "service_failed",
+            )
+            return false
+        }
         val now = System.currentTimeMillis()
         val end = now + minutes.coerceIn(1, 60) * 60_000L
         if (isTestActive(context)) {
             // Restarting a test keeps the original snapshot.
             startLock(context, end, "test", activeStartMs(context))
-            return
+            return isTestActive(context)
         }
         if (isLockActive(context)) {
             // Snapshot the real window + its bypass so the test
@@ -553,6 +708,7 @@ object AppLockManager {
         }
         prefs(context).edit().putBoolean(KEY_TEST_ACTIVE, true).apply()
         startLock(context, end, "test", now)
+        return isTestActive(context)
     }
 
     /**
@@ -886,8 +1042,8 @@ object AppLockManager {
      * service lives, but if the OEM kills it during the five
      * minutes nothing would ever re-show the overlay.
      */
-    fun snooze(context: Context) {
-        if (!activeWindowFresh(context)) return
+    fun snooze(context: Context): Boolean {
+        if (!activeWindowFresh(context)) return false
         val now = System.currentTimeMillis()
         val snoozeUntil = now + 5 * 60_000L
         val until: Long
@@ -914,6 +1070,7 @@ object AppLockManager {
                 activeStartMs(context),
             )
         }
+        return true
     }
 
     /**
@@ -940,8 +1097,8 @@ object AppLockManager {
      * extension extends this bypass to the new end instead of
      * relocking at the old one.
      */
-    fun bypass(context: Context, kind: String = "emergency") {
-        if (!activeWindowFresh(context)) return
+    fun bypass(context: Context, kind: String = "emergency"): Boolean {
+        if (!activeWindowFresh(context)) return false
         cancelAlarm(context, ALARM_RELOCK_ID, AppLockReceiver.ACTION_RELOCK)
         prefs(context).edit()
             .putLong(KEY_BYPASS_UNTIL, activeEndMs(context))
@@ -951,6 +1108,7 @@ object AppLockManager {
                 if (kind == "prayed") "prayed" else "emergency",
             )
             .apply()
+        return true
     }
 
     fun isBypassed(context: Context): Boolean {
@@ -1143,9 +1301,27 @@ class AppLockService : Service() {
             val shouldLock = !AppLockManager.isBypassed(this@AppLockService) &&
                 foreground != null &&
                 foreground != packageName &&
-                foreground !in AppLockManager.NEVER_LOCK &&
+                foreground !in
+                    AppLockManager.neverLockPackages(this@AppLockService) &&
                 foreground in AppLockManager.selectedPackages(this@AppLockService)
-            if (foreground != closedPackage) closedPackage = null
+            // Remind-later relock fix (Ahmed, Phase 2): a package
+            // closed via shield «Close» must not stay suppressed
+            // through a remind snooze. While bypassed, clear the
+            // suppression so expiry re-shows the shield even if
+            // the user stayed in that same app the whole snooze.
+            if (AppLockManager.isBypassed(this@AppLockService)) {
+                closedPackage = null
+            } else if (foreground != closedPackage ||
+                System.currentTimeMillis() > closedPackageUntilMs
+            ) {
+                // Time-boxed suppression: Close only needs a
+                // grace period for the home transition. Without
+                // an expiry, a fast reopen (< one 800ms poll,
+                // launcher never observed) or a failed home
+                // intent left that app usable for the whole
+                // window — a lock bypass via the Close button.
+                closedPackage = null
+            }
             if (shouldLock && foreground != closedPackage) {
                 // Midnight shield first (Ahmed, 2026-12-27):
                 // «دخول» opens Masjedy's rich themed screen,
@@ -1189,8 +1365,27 @@ class AppLockService : Service() {
     private var lastForeground: String? = null
     private var lastForegroundTime = 0L
     private var firstForegroundQuery = true
+    private var lastUsageCheckMs = 0L
+    private var usageAccessGranted = true
 
     private fun foregroundPackage(): String? {
+        // B4: usage access revoked mid-window makes queryEvents
+        // return empty, and the retained lastForeground then
+        // stuck the overlay over whatever the user opened.
+        // Revoked = foreground unknown, never stale.
+        // Throttled: hasUsageAccess can fall back to a usage
+        // query on MODE_DEFAULT OEM builds; 5s is prompt enough
+        // to hide a stale overlay after revocation.
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastUsageCheckMs >= 5_000L) {
+            lastUsageCheckMs = nowMs
+            usageAccessGranted = AppLockManager.hasUsageAccess(this)
+        }
+        if (!usageAccessGranted) {
+            lastForeground = null
+            lastForegroundTime = 0L
+            return null
+        }
         val usm = getSystemService(Context.USAGE_STATS_SERVICE)
             as UsageStatsManager
         val now = System.currentTimeMillis()
@@ -1200,7 +1395,15 @@ class AppLockService : Service() {
         // last known foreground app between events.
         val lookback = if (firstForegroundQuery) 2 * 60 * 60_000L else 10_000L
         firstForegroundQuery = false
-        val events = usm.queryEvents(now - lookback, now)
+        val events = try {
+            usm.queryEvents(now - lookback, now)
+        } catch (_: Exception) {
+            // B4: a failed query is unknown, not the stale app.
+            firstForegroundQuery = true
+            lastForeground = null
+            lastForegroundTime = 0L
+            return null
+        }
         val event = UsageEvents.Event()
         var latest: String? = null
         var latestTime = 0L
@@ -1224,6 +1427,13 @@ class AppLockService : Service() {
         if (latest != null) {
             lastForeground = latest
             lastForegroundTime = latestTime
+        } else if (lookback > 10_000L) {
+            // B4: first (2h) query with no resumed app at all is
+            // unknown — do not invent a foreground app. Later
+            // short-window polls legitimately see no transition
+            // while the user stays in one app, so they retain.
+            lastForeground = null
+            lastForegroundTime = 0L
         }
         // QA-C15 stale foreground: if the app we think is in
         // front has since paused and nothing resumed after it
@@ -1242,6 +1452,7 @@ class AppLockService : Service() {
     }
 
     private var closedPackage: String? = null
+    private var closedPackageUntilMs = 0L
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
@@ -1323,8 +1534,10 @@ class AppLockService : Service() {
     }
 
     /**
-     * Midnight shield (Ahmed's approved option 1, 2026-12-27):
-     * app logo, «التطبيق مقفول من قبل تطبيق مسجدي / روح صلي
+     * Simple shield matching Apple's template (Ahmed,
+     * 2027-01-02): solid background, app logo, title,
+     * subtitle, filled Enter, plain-text Close — same as iOS.
+     * «التطبيق مقفول من قبل تطبيق مسجدي / روح صلي
      * وتعال» (EN: "Locked by Masjedy / Go pray, then come
      * back"), no prayer name, no unlock countdown. «دخول /
      * Enter» opens Masjedy's rich themed lock screen (the exact
@@ -1347,13 +1560,7 @@ class AppLockService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(36), dp(24), dp(36), dp(28))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#071426"),
-                    Color.parseColor("#030B18"),
-                ),
-            )
+            setBackgroundColor(Color.parseColor("#071426"))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1362,12 +1569,10 @@ class AppLockService : Service() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(48), 0, 0)
+            setPadding(0, dp(72), 0, 0)
         }
         content.addView(FrameLayout(this).apply {
-            background = rounded("#0A1B33", 42)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+            layoutParams = LinearLayout.LayoutParams(dp(120), dp(120))
                 .apply { gravity = Gravity.CENTER_HORIZONTAL }
             addView(ImageView(this@AppLockService).apply {
                 // The exact logo asset the Flutter shield shows
@@ -1399,29 +1604,16 @@ class AppLockService : Service() {
         content.addView(label(
             if (arabic) "التطبيق مقفول من قبل تطبيق مسجدي"
             else "Locked by Masjedy",
-            34f, "#FFFFFF", bold = true,
+            28f, "#FFFFFF", bold = true,
         ).apply {
-            setPadding(0, dp(40), 0, 0)
+            setPadding(0, dp(28), 0, 0)
             setLineSpacing(0f, 1.35f)
-        })
-        content.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor("#0E9488"))
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(3))
-                .apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    topMargin = dp(14)
-                }
         })
         content.addView(label(
             if (arabic) "روح صلي وتعال"
             else "Go pray, then come back",
-            19f, "#A9BDD3",
-        ).apply { setPadding(0, dp(16), 0, 0) })
-        content.addView(ShieldMosqueLineView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(92),
-            ).apply { topMargin = dp(44) }
-        })
+            17f, "#A9BDD3",
+        ).apply { setPadding(0, dp(10), 0, 0) })
         // Small heights / large fonts scroll the content; the
         // Enter and Close buttons stay pinned and reachable.
         root.addView(ScrollView(this).apply {
@@ -1433,8 +1625,8 @@ class AppLockService : Service() {
         })
         root.addView(actionButton(
             if (arabic) "دخول" else "Enter",
-            "#0E9488", "#FFFFFF", radiusDp = 32, minHeightDp = 64,
-            textSizeSp = 19f, topMarginDp = 20,
+            "#0E9488", "#FFFFFF", radiusDp = 28, minHeightDp = 56,
+            textSizeSp = 18f, topMarginDp = 20,
         ) {
             // Enter: Masjedy opens on its rich themed screen.
             // If the launch is refused, stay on the shield
@@ -1456,12 +1648,13 @@ class AppLockService : Service() {
         })
         root.addView(actionButton(
             if (arabic) "إغلاق" else "Close",
-            "#1B2739", "#A9BDD3", radiusDp = 32, minHeightDp = 64,
-            textSizeSp = 17f, topMarginDp = 12, semibold = true,
+            "#00000000", "#A9BDD3", radiusDp = 28, minHeightDp = 52,
+            textSizeSp = 17f, topMarginDp = 6, semibold = true,
         ) {
             // Close: leave to home; the lock stays armed and
             // the shield returns on the next open of this app.
             closedPackage = foregroundPackage()
+            closedPackageUntilMs = System.currentTimeMillis() + 2_500L
             hideOverlay()
             try {
                 startActivity(Intent(Intent.ACTION_MAIN).apply {
@@ -1582,62 +1775,5 @@ class AppLockService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 7103
-    }
-}
-
-/**
- * Faint mosque skyline under the shield subtitle — geometry,
- * colour and stroke copied 1:1 from the Flutter reference
- * painter (_MosqueLinePainter in app_lock_shield_screen.dart)
- * so the native overlay matches the approved mockup exactly
- * (parity fix 2026-12-29; previously the Lines-theme mosque
- * artwork at 35% alpha, 110dp, was drawn here instead).
- *
- * The rich themed screens have NO native Android copy any
- * more: Enter opens Masjedy, which shows the same Flutter
- * widget as the picker preview. The old native rich sections
- * (progress/dua/tasbih/today/mihrab/midnight/andalus) were
- * unreachable since the shield-first flow and diverged from
- * the preview, so they were removed rather than kept as a
- * second, wrong copy of the design.
- */
-class ShieldMosqueLineView(context: Context) : View(context) {
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w == 0f || h == 0f) return
-        val density = resources.displayMetrics.density
-        val paint = Paint().apply {
-            color = Color.parseColor("#35506E")
-            style = Paint.Style.STROKE
-            strokeWidth = 1.4f * density
-            isAntiAlias = true
-        }
-        val base = h - 2f * density
-        canvas.drawLine(0f, base, w, base, paint)
-        // Central dome: elliptical arc, radii (0.18w, 0.72h).
-        canvas.drawArc(
-            RectF(
-                w * 0.5f - w * 0.18f, base - h * 0.72f,
-                w * 0.5f + w * 0.18f, base + h * 0.72f,
-            ),
-            180f, 180f, false, paint,
-        )
-        canvas.drawLine(
-            w * 0.5f, base - h * 0.72f,
-            w * 0.5f, base - h * 0.86f, paint,
-        )
-        // Minarets with elliptical caps (9dp x 16dp radii).
-        for (x in listOf(w * 0.14f, w * 0.86f)) {
-            canvas.drawLine(x, base, x, h * 0.34f, paint)
-            canvas.drawArc(
-                RectF(
-                    x - 9f * density, h * 0.34f - 16f * density,
-                    x + 9f * density, h * 0.34f + 16f * density,
-                ),
-                180f, 180f, false, paint,
-            )
-        }
     }
 }

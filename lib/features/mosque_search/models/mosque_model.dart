@@ -27,6 +27,12 @@ class MosqueModel {
   final String? website;
   final MosqueImage? image;
 
+  /// Exact Wikimedia Commons file from the OSM `wikimedia_commons`
+  /// tag (e.g. `Al-Azhar Mosque.jpg`), when the mapper linked one.
+  /// This is the most reliable photo source: no distance/name
+  /// guessing. Resolved to a URL by the enrichment service.
+  final String? commonsFile;
+
   const MosqueModel({
     required this.id,
     required this.name,
@@ -43,6 +49,7 @@ class MosqueModel {
     this.phoneNumber,
     this.website,
     this.image,
+    this.commonsFile,
   });
 
   static const int maxNameLength = 120;
@@ -150,6 +157,7 @@ class MosqueModel {
       phoneNumber: phoneNumber,
       website: website,
       image: clearImage ? null : (image ?? this.image),
+      commonsFile: commonsFile,
     );
   }
 
@@ -169,6 +177,7 @@ class MosqueModel {
     'phoneNumber': phoneNumber,
     'website': website,
     'image': image?.toJson(),
+    'commonsFile': commonsFile,
   };
 
   /// Reads both the current cache format and legacy Google Places-era
@@ -208,7 +217,39 @@ class MosqueModel {
       image: imageJson is Map
           ? MosqueImage.tryFromJson(Map<String, dynamic>.from(imageJson))
           : null,
+      commonsFile: sanitizeCommonsFile(json['commonsFile']),
     );
+  }
+
+  /// Validates an OSM `wikimedia_commons` value: only a plain
+  /// `File:<name>.<ext>` reference is kept (categories and paths
+  /// are dropped), so enrichment can fetch that exact file.
+  static String? sanitizeCommonsFile(Object? value) {
+    if (value is! String) return null;
+    var v = value.trim();
+    if (v.length > 255) return null;
+    final lower = v.toLowerCase();
+    if (lower.startsWith('file:')) {
+      v = v.substring(5).trim();
+    } else if (lower.startsWith('category:') || v.contains(':')) {
+      return null;
+    }
+    if (v.isEmpty ||
+        v.contains('/') ||
+        v.contains('\\') ||
+        v.contains('[') ||
+        v.contains(']') ||
+        v.contains('|')) {
+      return null;
+    }
+    final ext = v.toLowerCase();
+    if (!ext.endsWith('.jpg') &&
+        !ext.endsWith('.jpeg') &&
+        !ext.endsWith('.png') &&
+        !ext.endsWith('.webp')) {
+      return null;
+    }
+    return v;
   }
 
   /// Parses one Overpass element (node with lat/lon, or way/relation
@@ -274,6 +315,11 @@ class MosqueModel {
         tag('website', OsmLinks.maxWebsiteLength) ??
             tag('contact:website', OsmLinks.maxWebsiteLength),
       )?.toString(),
+      // A photo the mapper linked directly in OSM. Only the
+      // whitelisted Wikimedia host is ever loaded; anything else
+      // in the untrusted `image` tag is dropped.
+      image: MosqueImage.tryCreate(url: tag('image', 1024)),
+      commonsFile: sanitizeCommonsFile(tag('wikimedia_commons', 255)),
     );
   }
 

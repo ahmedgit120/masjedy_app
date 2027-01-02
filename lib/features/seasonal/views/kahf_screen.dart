@@ -4,7 +4,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_style.dart';
@@ -153,7 +152,6 @@ class _KahfScreenState extends State<KahfScreen> {
         children: [
           _header(),
           for (final verse in verses) _verseCard(verse),
-          _attribution(),
         ],
       ),
     );
@@ -253,48 +251,4 @@ class _KahfScreenState extends State<KahfScreen> {
     );
   }
 
-  Widget _attribution() {
-    return Padding(
-      padding: EdgeInsets.only(top: 8.h),
-      child: SeasonalCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('kahf_source'.tr(), style: AppStyle.semiBold16),
-            SizedBox(height: 8.h),
-            Text(
-              kTanzilAttribution,
-              textDirection: ui.TextDirection.ltr,
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 13,
-                height: 1.6,
-                color: AppColor.onSurfaceVariant,
-              ),
-            ),
-            SizedBox(height: 8.h),
-            Wrap(
-              spacing: 8.w,
-              children: [
-                TextButton(
-                  onPressed: () => launchUrl(
-                    Uri.parse('https://tanzil.net'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  child: const Text('tanzil.net'),
-                ),
-                TextButton(
-                  onPressed: () => launchUrl(
-                    Uri.parse('https://creativecommons.org/licenses/by/3.0/'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  child: const Text('CC BY 3.0'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

@@ -8,7 +8,7 @@ class HomeSkeletonView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double circleSize = MediaQuery.of(context).size.height * 0.26;
+    const double circleSize = 230;
 
     return Skeletonizer(
       enabled: true,
@@ -17,72 +17,75 @@ class HomeSkeletonView extends StatelessWidget {
         highlightColor: AppColor.surfaceBright,
         duration: Duration(milliseconds: 1200),
       ),
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20.w),
-          child: Column(
-            children: [
-              SizedBox(height: 12.h),
+      child: FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          width: 390,
+          height: 780,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20.w),
+            child: Column(
+              children: [
+                SizedBox(height: 12.h),
 
-              // "NOW PRAYING" label
-              Center(
-                child: Container(
-                  width: 100.w,
-                  height: 11.h,
+                // "NOW PRAYING" label
+                Center(
+                  child: Container(
+                    width: 100.w,
+                    height: 11.h,
+                    decoration: BoxDecoration(
+                      color: AppColor.darkCard,
+                      borderRadius: BorderRadius.circular(6.r),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                // Countdown circle
+                Center(
+                  child: Container(
+                    width: circleSize,
+                    height: circleSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColor.darkCard,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 16.h),
+
+                // Sunrise / Sunset cards
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [_SunCardSkeleton(), _SunCardSkeleton()],
+                ),
+                SizedBox(height: 16.h),
+
+                // Schedule section header
+                Container(
+                  width: 140.w,
+                  height: 20.h,
                   decoration: BoxDecoration(
                     color: AppColor.darkCard,
                     borderRadius: BorderRadius.circular(6.r),
                   ),
                 ),
-              ),
-              SizedBox(height: 8.h),
+                SizedBox(height: 8.h),
 
-              // Countdown circle
-              Center(
-                child: Container(
-                  width: circleSize,
-                  height: circleSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColor.darkCard,
+                // 6 prayer rows
+                for (int i = 0; i < 6; i++) ...[
+                  Container(
+                    height: 48.h,
+                    decoration: BoxDecoration(
+                      color: AppColor.darkCard,
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
                   ),
-                ),
-              ),
-              SizedBox(height: 16.h),
-
-              // Sunrise / Sunset cards
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [_SunCardSkeleton(), _SunCardSkeleton()],
-              ),
-              SizedBox(height: 16.h),
-
-              // Schedule section header
-              Container(
-                width: 140.w,
-                height: 20.h,
-                decoration: BoxDecoration(
-                  color: AppColor.darkCard,
-                  borderRadius: BorderRadius.circular(6.r),
-                ),
-              ),
-              SizedBox(height: 8.h),
-
-              // 6 prayer rows
-              for (int i = 0; i < 6; i++) ...[
-                Container(
-                  height: 48.h,
-                  decoration: BoxDecoration(
-                    color: AppColor.darkCard,
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                ),
-                if (i < 5) SizedBox(height: 8.h),
+                  if (i < 5) SizedBox(height: 8.h),
+                ],
               ],
-
-              SizedBox(height: 80.h),
-            ],
+            ),
           ),
         ),
       ),

@@ -59,7 +59,7 @@ class _Body extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 24.w),
+                    padding: EdgeInsets.symmetric(horizontal: 20.w),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -70,49 +70,9 @@ class _Body extends StatelessWidget {
                           alignment: AlignmentDirectional.centerEnd,
                           child: const _LanguageToggle(),
                         ),
-                        SizedBox(
-                          height: (constraints.maxHeight * 0.07).clamp(
-                            16.0,
-                            72.0,
-                          ),
-                        ),
-
-                        // ── Logo ────────────────────────────────────────────────────
-                        Center(
-                          child: Image.asset(
-                            'assets/images/slogo.png',
-                            height: 72.h,
-                          ),
-                        ),
-                        SizedBox(height: 20.h),
-
-                        // ── Title ───────────────────────────────────────────────────
-                        Text(
-                          'app_title'.tr(),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            color: AppColor.primaryColor1,
-                            fontSize: 32.sp,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1.0,
-                          ),
-                        ),
-                        SizedBox(height: 8.h),
-
-                        // ── Subtitle ─────────────────────────────────────────────
-                        Text(
-                          'onboarding_subtitle'.tr(),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            color: AppColor.textSecondary,
-                            fontSize: 14.sp,
-                            height: 1.5,
-                          ),
-                        ),
-
-                        SizedBox(height: 28.h),
+                        SizedBox(height: 18.h),
+                        const _WelcomeHero(),
+                        SizedBox(height: 22.h),
 
                         // ── Country selector ────────────────────────────────────────
                         _SelectorTile(
@@ -210,7 +170,7 @@ class _Body extends StatelessWidget {
                             disabledForegroundColor: AppColor.textSecondary,
                             padding: EdgeInsets.symmetric(vertical: 16.h),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14.r),
+                              borderRadius: BorderRadius.circular(18.r),
                             ),
                             elevation: 0,
                           ),
@@ -279,6 +239,128 @@ class _Body extends StatelessWidget {
   }
 }
 
+class _WelcomeHero extends StatelessWidget {
+  const _WelcomeHero();
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('onboarding-welcome-hero'),
+      padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 20.h),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: AppColor.isDark
+              ? [AppColor.surfaceContainerHigh, AppColor.surfaceContainer]
+              : [AppColor.surfaceContainer, AppColor.surfaceContainerHigh],
+        ),
+        borderRadius: BorderRadius.circular(28.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.38),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColor.primaryColor1.withValues(
+              alpha: AppColor.isDark ? 0.10 : 0.14,
+            ),
+            blurRadius: 20,
+            offset: const Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 92.r,
+            height: 92.r,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColor.primaryColor1.withValues(alpha: 0.10),
+              border: Border.all(
+                color: AppColor.primaryColor1.withValues(alpha: 0.45),
+              ),
+            ),
+            padding: EdgeInsets.all(12.r),
+            child: Image.asset('assets/images/slogo.png', fit: BoxFit.contain),
+          ),
+          SizedBox(height: 14.h),
+          Text(
+            'app_title'.tr(),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              color: AppColor.onSurface,
+              fontSize: 34.sp,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          SizedBox(height: 6.h),
+          Container(
+            width: 54.w,
+            height: 3.h,
+            decoration: BoxDecoration(
+              color: AppColor.primaryColor1,
+              borderRadius: BorderRadius.circular(99.r),
+            ),
+          ),
+          SizedBox(height: 10.h),
+          Text(
+            'onboarding_subtitle'.tr(),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              color: AppColor.textSecondary,
+              fontSize: 14.sp,
+              height: 1.55,
+            ),
+          ),
+          SizedBox(height: 16.h),
+          Row(
+            children: [
+              _Feature(
+                icon: Icons.schedule_rounded,
+                label: 'prayer_times'.tr(),
+              ),
+              _Feature(
+                icon: Icons.mosque_rounded,
+                label: 'nearby_sanctuaries'.tr(),
+              ),
+              _Feature(icon: Icons.auto_stories_rounded, label: 'adhkar'.tr()),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Feature extends StatelessWidget {
+  const _Feature({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      children: [
+        Icon(icon, color: AppColor.primaryColor1, size: 21.sp),
+        SizedBox(height: 5.h),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            color: AppColor.onSurface,
+            fontSize: 11.5.sp,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // _SelectorTile
 // ─────────────────────────────────────────────────────────────────────────────
@@ -311,25 +393,30 @@ class _SelectorTile extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         opacity: enabled ? 1.0 : 0.4,
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 17.h),
           decoration: BoxDecoration(
             color: AppColor.surfaceContainer,
-            borderRadius: BorderRadius.circular(14.r),
+            borderRadius: BorderRadius.circular(18.r),
             border: Border.all(
               color: hasValue
-                  ? AppColor.primaryColor1.withValues(alpha: 0.5)
-                  : AppColor.outlineVariant,
+                  ? AppColor.primaryColor1.withValues(alpha: 0.65)
+                  : AppColor.primaryColor1.withValues(alpha: 0.22),
               width: 1.0,
             ),
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                color: hasValue
-                    ? AppColor.primaryColor1
-                    : AppColor.textSecondary,
-                size: 20.sp,
+              Container(
+                width: 42.r,
+                height: 42.r,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColor.primaryColor1.withValues(alpha: 0.12),
+                  border: Border.all(
+                    color: AppColor.primaryColor1.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(icon, color: AppColor.primaryColor1, size: 20.sp),
               ),
               SizedBox(width: 12.w),
               Expanded(
@@ -545,8 +632,13 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
       builder: (_, scrollController) {
         return Container(
           decoration: BoxDecoration(
-            color: AppColor.surfaceContainer,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+            color: AppColor.surfaceDim,
+            border: Border(
+              top: BorderSide(
+                color: AppColor.primaryColor1.withValues(alpha: 0.35),
+              ),
+            ),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
           ),
           child: Column(
             children: [
@@ -605,7 +697,7 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
                     filled: true,
                     fillColor: AppColor.surfaceContainerHigh,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.r),
+                      borderRadius: BorderRadius.circular(16.r),
                       borderSide: BorderSide.none,
                     ),
                     contentPadding: EdgeInsets.symmetric(vertical: 12.h),
@@ -618,33 +710,46 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
               Expanded(
                 child: ListView.builder(
                   controller: scrollController,
+                  padding: EdgeInsets.fromLTRB(16.w, 6.h, 16.w, 20.h),
                   itemCount: _filtered.length,
                   itemBuilder: (_, i) {
                     final item = _filtered[i];
                     final isAr = context.locale.languageCode == 'ar';
-                    return ListTile(
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 20.w,
-                        vertical: 2.h,
-                      ),
-                      title: Text(
-                        isAr ? widget.labelArOf(item) : widget.labelOf(item),
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          color: AppColor.onSurface,
-                          fontSize: 15.sp,
-                        ),
-                      ),
-                      subtitle: isAr
-                          ? null
-                          : Text(
-                              widget.labelArOf(item),
-                              style: TextStyle(
-                                color: AppColor.textSecondary,
-                                fontSize: 12.sp,
-                              ),
+                    return Padding(
+                      padding: EdgeInsets.only(bottom: 8.h),
+                      child: ListTile(
+                        tileColor: AppColor.surfaceContainer,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14.r),
+                          side: BorderSide(
+                            color: AppColor.primaryColor1.withValues(
+                              alpha: 0.16,
                             ),
-                      onTap: () => Navigator.of(context).pop(item),
+                          ),
+                        ),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 20.w,
+                          vertical: 2.h,
+                        ),
+                        title: Text(
+                          isAr ? widget.labelArOf(item) : widget.labelOf(item),
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            color: AppColor.onSurface,
+                            fontSize: 15.sp,
+                          ),
+                        ),
+                        subtitle: isAr
+                            ? null
+                            : Text(
+                                widget.labelArOf(item),
+                                style: TextStyle(
+                                  color: AppColor.textSecondary,
+                                  fontSize: 12.sp,
+                                ),
+                              ),
+                        onTap: () => Navigator.of(context).pop(item),
+                      ),
                     );
                   },
                 ),

@@ -108,11 +108,7 @@ class _ContactCard extends StatelessWidget {
               ],
             ),
           ),
-          Icon(
-            Icons.chevron_right,
-            color: AppColor.outlineVariant,
-            size: 20.sp,
-          ),
+          Icon(Icons.chevron_right, color: AppColor.textSecondary, size: 20.sp),
         ],
       ),
     );

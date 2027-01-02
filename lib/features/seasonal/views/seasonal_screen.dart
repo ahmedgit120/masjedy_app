@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -55,45 +56,62 @@ class _SeasonalScreenState extends State<SeasonalScreen> {
           scrollBottomPadding(context),
         ),
         children: [
-          Text(
-            'seasonal_subtitle'.tr(),
-            style: AppStyle.regular14.copyWith(height: 1.6),
+          StaggeredAppear(
+            index: 0,
+            child: SeasonalHero(
+              icon: Icons.nightlight_round_outlined,
+              title: 'seasonal'.tr(),
+              subtitle: 'seasonal_subtitle'.tr(),
+              chip: 'hub_seasonal_sub'.tr(),
+            ),
           ),
           SizedBox(height: 16.h),
-          _hubCard(
-            icon: Icons.nightlight_round_outlined,
-            title: 'ramadan'.tr(),
-            subtitle: _ramadanSubtitle(state),
-            highlighted: state.isRamadan || state.ramadanNear,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const RamadanScreen()),
+          StaggeredAppear(
+            index: 1,
+            child: _hubCard(
+              icon: Icons.nightlight_round_outlined,
+              title: 'ramadan'.tr(),
+              subtitle: _ramadanSubtitle(state),
+              detail: '${'iftar'.tr()} · ${'imsak'.tr()}',
+              highlighted: state.isRamadan || state.ramadanNear,
+              onTap: () => Navigator.of(
+                context,
+              ).push(AppPageRoute<void>(builder: (_) => const RamadanScreen())),
             ),
           ),
           SizedBox(height: 12.h),
-          _hubCard(
-            icon: Icons.mosque_outlined,
-            title: 'friday_section'.tr(),
-            subtitle: state.isFriday
-                ? 'friday_today'.tr()
-                : state.daysUntilFriday == 1
-                ? 'friday_tomorrow'.tr()
-                : 'friday_in_days'.tr(
-                    namedArgs: {'count': '${state.daysUntilFriday}'},
-                  ),
-            highlighted: state.kahfHighlighted,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const FridayScreen()),
+          StaggeredAppear(
+            index: 2,
+            child: _hubCard(
+              icon: Icons.mosque_outlined,
+              title: 'friday_section'.tr(),
+              subtitle: state.isFriday
+                  ? 'friday_today'.tr()
+                  : state.daysUntilFriday == 1
+                  ? 'friday_tomorrow'.tr()
+                  : 'friday_in_days'.tr(
+                      namedArgs: {'count': '${state.daysUntilFriday}'},
+                    ),
+              detail: 'friday_sunan'.tr(),
+              highlighted: state.kahfHighlighted,
+              onTap: () => Navigator.of(
+                context,
+              ).push(AppPageRoute<void>(builder: (_) => const FridayScreen())),
             ),
           ),
           SizedBox(height: 12.h),
-          _hubCard(
-            icon: Icons.menu_book_outlined,
-            title: 'kahf'.tr(),
-            subtitle: 'kahf_subtitle'.tr(),
-            highlighted: state.kahfHighlighted,
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const KahfScreen())),
+          StaggeredAppear(
+            index: 3,
+            child: _hubCard(
+              icon: Icons.menu_book_outlined,
+              title: 'kahf'.tr(),
+              subtitle: 'kahf_subtitle'.tr(),
+              detail: 'kahf_read'.tr(),
+              highlighted: state.kahfHighlighted,
+              onTap: () => Navigator.of(
+                context,
+              ).push(AppPageRoute<void>(builder: (_) => const KahfScreen())),
+            ),
           ),
         ],
       ),
@@ -119,6 +137,7 @@ class _SeasonalScreenState extends State<SeasonalScreen> {
     required IconData icon,
     required String title,
     required String subtitle,
+    required String detail,
     required bool highlighted,
     required VoidCallback onTap,
   }) {
@@ -128,7 +147,7 @@ class _SeasonalScreenState extends State<SeasonalScreen> {
         onTap: onTap,
         child: Row(
           children: [
-            Icon(icon, color: AppColor.primaryColor1, size: 28.sp),
+            SeasonalMedallion(icon: icon),
             SizedBox(width: 14.w),
             Expanded(
               child: Column(
@@ -137,12 +156,17 @@ class _SeasonalScreenState extends State<SeasonalScreen> {
                   Text(title, style: AppStyle.semiBold18),
                   SizedBox(height: 4.h),
                   Text(subtitle, style: AppStyle.regular14),
+                  SizedBox(height: 9.h),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SeasonalChip(detail),
+                  ),
                 ],
               ),
             ),
             Icon(
               Icons.chevron_right,
-              color: AppColor.outlineVariant,
+              color: AppColor.textSecondary,
               size: 20.sp,
             ),
           ],

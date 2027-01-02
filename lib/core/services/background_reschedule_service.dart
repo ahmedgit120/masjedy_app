@@ -875,8 +875,25 @@ class BackgroundRescheduleService {
       // registered and this no-ops — the multi-day stored
       // horizon from the last foreground sync is the guarantee
       // there. Gate/mode re-checked after, before scheduling.
+      // Lock horizon (60 days) is longer than the notification
+      // horizon (8 iOS / 30 Android): build the lock set
+      // separately so background renewal never SHRINKS the
+      // stored 60-day set to the notification horizon. Today's
+      // entry reuses the API-verified merged day above.
+      final lockBuilt = buildPrayerDaysDetailed(
+        latitude: latF,
+        longitude: lngF,
+        countryCode: countryCode,
+        ianaTimezone: ianaTimezone,
+        settings: settings,
+        days: AppLockService.horizonDays,
+      );
+      final lockDays = lockBuilt.days;
+      if (lockDays.isNotEmpty && prayerDays.isNotEmpty) {
+        lockDays[0] = prayerDays.first;
+      }
       await AppLockService.syncFromPrayerDays(
-        prayerDays,
+        lockDays,
         epoch: startEpoch,
         requireOnboardingGate: true,
         tombstoneCapture: capture,

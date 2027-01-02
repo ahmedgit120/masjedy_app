@@ -151,7 +151,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('مشكلة'), findsWidgets);
+    expect(find.textContaining('تعذّر'), findsWidgets);
     await tester.tap(find.byType(ElevatedButton).first);
     expect(retries, 2);
   });

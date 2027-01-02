@@ -600,6 +600,7 @@ void main() {
         clearImageCache: () async {},
         shareTempRoot: Directory.systemTemp,
         shareCacheRoot: Directory.systemTemp,
+        clearRecitations: () async {},
       );
       expect(result.isComplete, isTrue);
       expect(prefs.getKeys(), {'delete_my_data_tombstone_v1'});

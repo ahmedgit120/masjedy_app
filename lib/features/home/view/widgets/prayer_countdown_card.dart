@@ -98,7 +98,7 @@ class PrayerCountdownCard extends StatelessWidget {
             formattedCountdown,
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
-              color: AppColor.white,
+              color: AppColor.onSurface,
               fontSize: countFont,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],

@@ -190,6 +190,10 @@ enum AppLockManager {
       // the stored horizon); 0 when nothing is armed. Written
       // on every arm/disarm path, removed when disarmed.
       "armedUntilEpoch": armedUntilEpoch,
+      // Full stored horizon end (60-day window set the monitor
+      // chains through); armedUntil alone only covers the
+      // soonest 18 activities Apple lets us arm at once.
+      "storedUntilEpoch": storedUntilEpoch,
       "timeZoneChanged": timeZoneChanged,
       // Explicit NSNull: a boxed nil Optional in [String: Any]
       // is not a value Flutter's codec can encode reliably.
@@ -230,6 +234,14 @@ enum AppLockManager {
   static var armedUntilEpoch: Double {
     (defaults?.object(forKey: armedUntilKey) as? NSNumber)?
       .doubleValue ?? 0
+  }
+
+  /// Last end among stored EFFECTIVE windows: coverage the
+  /// monitor will chain through without the app opening.
+  static var storedUntilEpoch: Double {
+    storedWindows(key: windowsKey)
+      .map { $0.end.timeIntervalSince1970 }
+      .max() ?? 0
   }
 
   @available(iOS 16.0, *)
@@ -551,10 +563,54 @@ enum AppLockManager {
     // re-register the test interval first; if registration
     // fails the shield stays up and failure is reported.
     let relock: Date
+    // B6 rollback state: extending a test stops its working
+    // interval first, so any registration failure below must
+    // restore the original test end/interval — or end the test
+    // cleanly — never leave the shield up with no end coming,
+    // and never silently extend the test without the snooze.
+    var testRollback: (() -> Void)?
     if testLockActive {
       relock = Date().addingTimeInterval(5 * 60)
       let newEnd = relock.addingTimeInterval(60)
       guard #available(iOS 16.0, *) else { return false }
+      let originalTestEnd =
+        (defaults?.object(forKey: testEndKey) as? NSNumber)?
+        .doubleValue
+      let originalActiveEnd = activeEnd
+      testRollback = {
+        if #available(iOS 16.0, *) {
+          stopActivities(prefix: "masjedyAppLockTest.")
+          stopActivities(prefix: "masjedyAppLock.test.")
+        }
+        if let originalTestEnd {
+          defaults?.set(originalTestEnd, forKey: testEndKey)
+        }
+        defaults?.set(
+          originalActiveEnd.timeIntervalSince1970,
+          forKey: activeEndKey)
+        flushDefaults()
+        let restored: Bool
+        if #available(iOS 16.0, *) {
+          restored = originalTestEnd.map {
+            startMonitoring(
+              DeviceActivityName(
+                "masjedyAppLockTest.\(Int(Date().timeIntervalSince1970))"
+                  + ".\(UUID().uuidString)"),
+              start: Date(),
+              end: Date(timeIntervalSince1970: $0))
+          } ?? false
+        } else {
+          restored = false
+        }
+        if !restored {
+          // Original interval cannot be re-registered either:
+          // end the test and restore the real state instead of
+          // sticking the shield.
+          endTestLock()
+        }
+        recordError("device_activity_failed")
+        flushDefaults()
+      }
       stopActivities(prefix: "masjedyAppLockTest.")
       stopActivities(prefix: "masjedyAppLock.test.")
       let registered = startMonitoring(
@@ -563,8 +619,7 @@ enum AppLockManager {
             + ".\(UUID().uuidString)"),
         start: Date(), end: newEnd)
       guard registered else {
-        recordError("device_activity_failed")
-        flushDefaults()
+        testRollback?()
         return false
       }
       defaults?.set(newEnd.timeIntervalSince1970, forKey: testEndKey)
@@ -578,7 +633,11 @@ enum AppLockManager {
     // registration fails the shield stays up and the caller
     // reports failure, instead of the lock silently staying
     // off for the rest of the window with no relock coming.
-    guard armRelock(at: relock) else { return false }
+    guard armRelock(at: relock) else {
+      // Shield was never lifted; undo the test extension too.
+      testRollback?()
+      return false
+    }
     setBypass(kind: "remind", until: relock)
     clearShield()
     return true
@@ -685,8 +744,8 @@ enum AppLockManager {
   ///   horizon must fire on its own day, not the next occurrence
   ///   of that clock time). A future interval shorter than
   ///   15 minutes (5/10-minute duration, short relock tail) has
-  ///   its end padded to 15 minutes and records
-  ///   `interval_too_short`; the monitor clears at the padded end
+  ///   its end padded to 15 minutes (internal only, never a
+  ///   user-facing error — B8); the monitor clears at the padded end
   ///   after checking no effective window is active. Whether
   ///   Apple truly rejects <15-minute intervals needs device
   ///   proof; this is defensive, not verified.
@@ -708,7 +767,14 @@ enum AppLockManager {
         end.addingTimeInterval(-15 * 60))
     } else if end.timeIntervalSince(start) < 15 * 60 {
       scheduleEnd = start.addingTimeInterval(15 * 60)
-      recordError("interval_too_short")
+    }
+    // Midnight-wrap guard (B1, mirrors the monitor): time-only
+    // components crossing midnight wrap to another day, so use
+    // full date components with the real instants instead.
+    if timeOnly
+      && !calendar.isDate(scheduleStart, inSameDayAs: scheduleEnd)
+    {
+      timeOnly = false
     }
     func components(_ date: Date) -> DateComponents {
       timeOnly

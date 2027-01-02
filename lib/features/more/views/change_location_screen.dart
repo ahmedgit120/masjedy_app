@@ -6,6 +6,7 @@ import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/data/cities_data.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_cubit.dart';
 import 'package:mosques_app/features/onboarding/viewmodels/onboarding_state.dart';
+import 'package:mosques_app/features/more/views/widgets/settings_hero.dart';
 
 class ChangeLocationScreen extends StatelessWidget {
   const ChangeLocationScreen({super.key});
@@ -75,20 +76,18 @@ class _Body extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(height: 32.h),
-
-                  Text(
-                    'change_location_subtitle'.tr(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      color: AppColor.textSecondary,
-                      fontSize: 14.sp,
-                      height: 1.5,
-                    ),
+                  SizedBox(height: 16.h),
+                  SettingsHero(
+                    icon: Icons.location_on_rounded,
+                    title: 'change_location'.tr(),
+                    subtitle: 'change_location_subtitle'.tr(),
+                    chip: city == null
+                        ? null
+                        : (context.locale.languageCode == 'ar'
+                              ? (city.nameAr)
+                              : city.name),
                   ),
-
-                  SizedBox(height: 32.h),
+                  SizedBox(height: 20.h),
 
                   // ── Country selector ────────────────────────────────────────
                   _SelectorTile(
@@ -283,22 +282,27 @@ class _SelectorTile extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
           decoration: BoxDecoration(
             color: AppColor.surfaceContainer,
-            borderRadius: BorderRadius.circular(14.r),
+            borderRadius: BorderRadius.circular(18.r),
             border: Border.all(
               color: hasValue
                   ? AppColor.primaryColor1.withValues(alpha: 0.5)
-                  : AppColor.outlineVariant,
+                  : AppColor.primaryColor1.withValues(alpha: 0.22),
               width: 1.0,
             ),
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                color: hasValue
-                    ? AppColor.primaryColor1
-                    : AppColor.textSecondary,
-                size: 20.sp,
+              Container(
+                width: 40.w,
+                height: 40.w,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColor.primaryColor1.withValues(alpha: 0.14),
+                  border: Border.all(
+                    color: AppColor.primaryColor1.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(icon, color: AppColor.primaryColor1, size: 20.sp),
               ),
               SizedBox(width: 12.w),
               Expanded(

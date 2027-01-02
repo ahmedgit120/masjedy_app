@@ -15,6 +15,7 @@ import 'package:mosques_app/features/home/model/home_repo.dart';
 import 'package:mosques_app/features/home/view/cubit/home_cubit.dart';
 import 'package:mosques_app/features/home/view/home_screen.dart';
 import 'package:mosques_app/features/more/views/more_screen.dart';
+import 'package:mosques_app/features/worship_hub/worship_hub_screen.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
 import 'package:mosques_app/features/mosque_search/views/mosque_search_screen.dart';
 
@@ -24,6 +25,7 @@ class BottomNavScreen extends StatelessWidget {
   static const List<Widget> _screens = [
     HomeScreen(),
     MosqueSearchScreen(),
+    WorshipHubScreen(),
     FavoriteScreen(),
     MoreScreen(),
   ];

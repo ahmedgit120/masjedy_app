@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -23,6 +24,7 @@ class AdhkarChapterScreen extends StatefulWidget {
     this.preferredVariationId,
     this.highlightEntryId,
     this.initialFavorites,
+    this.nowOverride,
   });
 
   final AdhkarDataset dataset;
@@ -35,6 +37,9 @@ class AdhkarChapterScreen extends StatefulWidget {
 
   /// Test seam / already-loaded favorites; loaded from prefs if null.
   final Set<String>? initialFavorites;
+
+  /// Test seam for the time-aware morning/evening wording.
+  final DateTime? nowOverride;
 
   @override
   State<AdhkarChapterScreen> createState() => _AdhkarChapterScreenState();
@@ -165,20 +170,24 @@ class _AdhkarChapterScreenState extends State<AdhkarChapterScreen> {
                 return const AdhkarAttributionFooter();
               }
               final entry = widget.entries[index - 1];
-              return Padding(
-                key: _entryKeys.putIfAbsent(entry.id, GlobalKey.new),
-                padding: EdgeInsets.only(bottom: 14.h),
-                child: AdhkarEntryCard(
-                  entry: entry,
-                  chapterTitle: widget.dataset
-                      .chapterById(entry.chapterId)
-                      .title(_isAr),
-                  isAr: _isAr,
-                  showTransliteration: _transliteration,
-                  showTranslation: _translation,
-                  preferredVariationId: widget.preferredVariationId,
-                  isFavorite: _favorites.contains(entry.id),
-                  onToggleFavorite: () => _toggleFavorite(entry),
+              return StaggeredAppear(
+                index: index - 1,
+                child: Padding(
+                  key: _entryKeys.putIfAbsent(entry.id, GlobalKey.new),
+                  padding: EdgeInsets.only(bottom: 14.h),
+                  child: AdhkarEntryCard(
+                    entry: entry,
+                    chapterTitle: widget.dataset
+                        .chapterById(entry.chapterId)
+                        .title(_isAr),
+                    isAr: _isAr,
+                    showTransliteration: _transliteration,
+                    showTranslation: _translation,
+                    preferredVariationId: widget.preferredVariationId,
+                    nowOverride: widget.nowOverride,
+                    isFavorite: _favorites.contains(entry.id),
+                    onToggleFavorite: () => _toggleFavorite(entry),
+                  ),
                 ),
               );
             },
@@ -302,9 +311,9 @@ class _ToggleChip extends StatelessWidget {
       selected: selected,
       label: label,
       child: Material(
-        color: selected
-            ? AppColor.primaryColor1.withValues(alpha: 0.22)
-            : AppColor.surfaceContainerLow,
+        // Solid gold when selected (like ChipTheme): a translucent
+        // wash left the label/icon low-contrast, esp. in dark.
+        color: selected ? AppColor.primaryColor1 : AppColor.surfaceContainerLow,
         borderRadius: BorderRadius.circular(24.r),
         child: InkWell(
           onTap: onTap,
@@ -326,13 +335,16 @@ class _ToggleChip extends StatelessWidget {
                 Icon(
                   selected ? Icons.check_circle : Icons.circle_outlined,
                   size: 18.sp,
-                  color: AppColor.primaryColor1,
+                  color: selected ? AppColor.onPrimary : AppColor.primaryColor1,
                 ),
                 SizedBox(width: 6.w),
                 Flexible(
                   child: Text(
                     label,
-                    style: AppStyle.medium14,
+                    style: AppStyle.medium14.copyWith(
+                      color: selected ? AppColor.onPrimary : AppColor.onSurface,
+                      fontWeight: selected ? FontWeight.w700 : null,
+                    ),
                     maxLines: 2,
                     textAlign: TextAlign.center,
                   ),
@@ -387,6 +399,7 @@ class AdhkarEntryCard extends StatefulWidget {
     required this.isFavorite,
     required this.onToggleFavorite,
     this.preferredVariationId,
+    this.nowOverride,
   });
 
   final AdhkarEntry entry;
@@ -397,6 +410,7 @@ class AdhkarEntryCard extends StatefulWidget {
   final bool isFavorite;
   final VoidCallback onToggleFavorite;
   final String? preferredVariationId;
+  final DateTime? nowOverride;
 
   @override
   State<AdhkarEntryCard> createState() => _AdhkarEntryCardState();
@@ -410,7 +424,12 @@ class _AdhkarEntryCardState extends State<AdhkarEntryCard> {
   void initState() {
     super.initState();
     _counter = AdhkarCounter(widget.entry.repeat);
-    _variationId = widget.entry.variationById(widget.preferredVariationId).id;
+    _variationId = widget.entry
+        .defaultVariation(
+          widget.preferredVariationId,
+          widget.nowOverride ?? DateTime.now(),
+        )
+        .id;
   }
 
   @override
@@ -418,7 +437,12 @@ class _AdhkarEntryCardState extends State<AdhkarEntryCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.id != widget.entry.id) {
       _counter = AdhkarCounter(widget.entry.repeat);
-      _variationId = widget.entry.variationById(widget.preferredVariationId).id;
+      _variationId = widget.entry
+          .defaultVariation(
+            widget.preferredVariationId,
+            widget.nowOverride ?? DateTime.now(),
+          )
+          .id;
     }
   }
 

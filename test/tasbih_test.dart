@@ -13,6 +13,28 @@ void main() {
     expect(tasbihSelectTarget(state, 0).isFree, isTrue);
   });
 
+  test('bead ring layout adapts to 33/100/500/1000/free', () {
+    expect(tasbihBeadLayout(33), (beads: 33, perBead: 1, milestoneEvery: 0));
+    expect(
+      tasbihBeadLayout(100),
+      (beads: 100, perBead: 1, milestoneEvery: 33),
+    );
+    expect(
+      tasbihBeadLayout(500),
+      (beads: 100, perBead: 5, milestoneEvery: 100),
+    );
+    expect(
+      tasbihBeadLayout(1000),
+      (beads: 100, perBead: 10, milestoneEvery: 100),
+    );
+    expect(tasbihBeadLayout(0).beads, 33);
+    // Every grouped layout exactly covers its target.
+    for (final target in [100, 500, 1000]) {
+      final layout = tasbihBeadLayout(target);
+      expect(layout.beads * layout.perBead, target);
+    }
+  });
+
   test('increment counts, totals, and completes exactly at target', () {
     var state = TasbihState(
       target: 33,

@@ -493,10 +493,18 @@ void main() {
         ]),
         isNotNull,
       );
-      // ~200 m even with a token: rejected now.
+      // ~200 m with a shared token: accepted (Commons photo
+      // coordinates are often the street in front of the mosque).
       expect(
         WikimediaImageService.matchImage(azhar, [
           at(0.0018, 'File:الجامع الأزهر.jpg'),
+        ]),
+        isNotNull,
+      );
+      // ~390 m even with a token: rejected.
+      expect(
+        WikimediaImageService.matchImage(azhar, [
+          at(0.0035, 'File:الجامع الأزهر.jpg'),
         ]),
         isNull,
       );

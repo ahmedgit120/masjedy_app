@@ -31,7 +31,9 @@ class PrayerCountdownSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final use24Hour = context.watch<TimeFormatCubit>().state.is24Hour;
-    final double circleSize = MediaQuery.of(context).size.height * 0.26;
+    // Fixed design size: LoadedView's FittedBox canvas scales
+    // the whole home screen to the device (no scroll).
+    const double circleSize = 230;
 
     return Column(
       children: [

@@ -22,7 +22,13 @@ class MosqueCard extends StatelessWidget {
       distanceLabel:
           '${mosque.distanceLabelFor(arabic: context.locale.languageCode == 'ar')}'
           ' · ${mosque.bearingLabelKey.tr()}',
-      subtitle: mosque.address.isEmpty ? null : mosque.address,
+      // Never repeat the name as its own address line.
+      subtitle:
+          mosque.address.trim().isEmpty ||
+              mosque.address.trim().toLowerCase() ==
+                  mosque.name.trim().toLowerCase()
+          ? null
+          : mosque.address,
       statusLabel: mosque.openingHours,
       amenities: mosque.amenities,
       imageUrl: mosque.imageUrl,

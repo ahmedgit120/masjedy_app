@@ -96,7 +96,8 @@ void main() {
     // Exact Flutter shield logo asset, launcher icon only as
     // fallback (parity 2026-12-29).
     expect(kt, contains('flutter_assets/assets/images/slogo.png'));
-    expect(kt, contains('ShieldMosqueLineView'));
+    // Simple Apple-template shield (Ahmed 2027-01-02): no artwork.
+    expect(kt, isNot(contains('ShieldMosqueLineView')));
     expect(kt, contains('CATEGORY_HOME'));
     // No auto-open of Masjedy from the polling tick any more:
     // the rich screen opens only from the shield's Enter tap.

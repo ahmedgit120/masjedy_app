@@ -46,6 +46,22 @@ class MosqueDetailsCubit extends Cubit<MosqueDetailsState> {
       _safeEmit(
         MosqueDetailsSuccess(previewDetails.copyWith(isFavorite: isFavorite)),
       );
+      // Opened without a photo: try to fetch one in the background
+      // and swap it into the hero when it arrives.
+      if (_preview!.image == null) {
+        final preview = _preview!;
+        _repo.fetchPhoto(preview).then((image) {
+          if (image == null ||
+              isClosed ||
+              generation != _loadGeneration ||
+              state is! MosqueDetailsSuccess) {
+            return;
+          }
+          final current = (state as MosqueDetailsSuccess).mosque;
+          if (current.id != preview.id || current.image != null) return;
+          _safeEmit(MosqueDetailsSuccess(current.copyWith(image: image)));
+        });
+      }
       return;
     }
 

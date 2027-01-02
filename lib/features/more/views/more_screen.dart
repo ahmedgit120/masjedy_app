@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -16,10 +17,11 @@ import 'package:mosques_app/features/bottom_nav/viewmodels/bottom_nav_cubit.dart
 import 'package:mosques_app/features/bottom_nav/views/widgets/glass_nav_bar.dart';
 import 'package:mosques_app/features/favorite/viewmodels/favorite_cubit.dart';
 import 'package:mosques_app/features/more/viewmodels/theme_cubit.dart';
+import 'package:mosques_app/features/more/viewmodels/theme_state.dart';
+import 'package:mosques_app/features/more/views/theme_screen.dart';
 import 'package:mosques_app/features/mosque_search/viewmodels/mosque_search_cubit.dart';
 import 'package:mosques_app/features/more/views/widgets/delete_progress_dialog.dart';
-import 'package:mosques_app/core/calendar/hijri_calendar.dart';
-import 'package:mosques_app/features/seasonal/seasonal_logic.dart';
+import 'package:mosques_app/features/more/views/licenses_screen.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key, this.seasonalNow});
@@ -65,22 +67,24 @@ class MoreScreen extends StatelessWidget {
             bottom: false,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
-                24.w,
-                16.h,
-                24.w,
+                20.w,
+                8.h,
+                20.w,
                 GlassNavBar.clearance(context),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _HeaderSection(),
-                  SizedBox(height: 32.h),
-                  _PreferencesGroup(seasonalNow: seasonalNow),
-                  SizedBox(height: 24.h),
+                  SizedBox(height: 18.h),
+                  const _PrayerGroup(),
+                  SizedBox(height: 18.h),
+                  const _AppGroup(),
+                  SizedBox(height: 18.h),
                   _HelpInfoGroup(),
-                  SizedBox(height: 24.h),
+                  SizedBox(height: 18.h),
                   const _DedicationCard(),
-                  SizedBox(height: 24.h),
+                  SizedBox(height: 18.h),
                   _VersionFooter(),
                 ],
               ),
@@ -96,22 +100,31 @@ class _HeaderSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: 8.h),
+        SizedBox(height: 4.h),
         Text(
           'settings_and_more'.tr(),
           style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
-            fontSize: 32.sp,
+            fontSize: 22.sp,
             fontWeight: FontWeight.w800,
             color: AppColor.onSurface,
             height: 1.1,
           ),
         ),
+        SizedBox(height: 6.h),
+        Container(
+          width: 44.w,
+          height: 3.h,
+          decoration: BoxDecoration(
+            color: AppColor.primaryColor1,
+            borderRadius: BorderRadius.circular(2.r),
+          ),
+        ),
         SizedBox(height: 8.h),
         Text(
           'settings_subtitle'.tr(),
-          textAlign: TextAlign.center,
           style: AppStyle.regular14.copyWith(height: 1.5),
         ),
       ],
@@ -130,8 +143,8 @@ class _SectionLabel extends StatelessWidget {
       child: Text(
         title,
         style: TextStyle(
-          color: AppColor.secondaryColor,
-          fontSize: 11.sp,
+          color: AppColor.primaryColor1,
+          fontSize: 12.sp,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -148,23 +161,30 @@ class _SectionCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(12.r),
+        borderRadius: BorderRadius.circular(20.r),
         border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+          color: AppColor.primaryColor1.withValues(alpha: 0.14),
           width: 1,
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12.r),
+        borderRadius: BorderRadius.circular(20.r),
         child: Column(children: children),
       ),
     );
   }
 }
 
+/// Chevron pointing the way rows open. Material icons
+/// auto-mirror in RTL, so chevron_right renders pointing
+/// left in Arabic and right in English.
+Widget rowChevron(BuildContext context) =>
+    Icon(Icons.chevron_right, color: AppColor.textSecondary, size: 20.sp);
+
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String title;
+  final String? subtitle;
   final Color? iconColor;
   final Widget trailing;
   final VoidCallback? onTap;
@@ -172,6 +192,7 @@ class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.icon,
     required this.title,
+    this.subtitle,
     this.iconColor,
     required this.trailing,
     this.onTap,
@@ -187,19 +208,45 @@ class _SettingsRow extends StatelessWidget {
         highlightColor: AppColor.surfaceContainerHigh.withValues(alpha: 0.3),
         child: Container(
           width: double.infinity,
-          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 13.h),
           child: Row(
             children: [
-              Icon(
-                icon,
-                color: iconColor ?? AppColor.primaryColor1,
-                size: 24.sp,
+              Container(
+                width: 40.w,
+                height: 40.w,
+                decoration: BoxDecoration(
+                  color: (iconColor ?? AppColor.primaryColor1).withValues(
+                    alpha: 0.13,
+                  ),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Icon(
+                  icon,
+                  color: iconColor ?? AppColor.primaryColor1,
+                  size: 22.sp,
+                ),
               ),
-              SizedBox(width: 16.w),
+              SizedBox(width: 14.w),
               Expanded(
-                child: Text(
-                  title,
-                  style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppStyle.medium16.copyWith(
+                        color: AppColor.onSurface,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppStyle.regular12.copyWith(
+                          color: AppColor.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               trailing,
@@ -224,50 +271,96 @@ class _DividerLine extends StatelessWidget {
   }
 }
 
-class _PreferencesGroup extends StatelessWidget {
-  const _PreferencesGroup({this.seasonalNow});
-
-  final DateTime? seasonalNow;
+/// Prayer & alerts only. Worship features moved to their own
+/// tab (WorshipHubScreen, Ahmed 2027-01-02) — More is settings.
+class _PrayerGroup extends StatelessWidget {
+  const _PrayerGroup();
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionLabel(title: 'preferences'.tr()),
+        _SectionLabel(title: 'more_prayer_section'.tr()),
         SizedBox(height: 12.h),
         _SectionCard(
           children: [
-            _LanguageRow(),
-            _DividerLine(),
-            // _ThemeToggleRow(),
-            _DividerLine(),
-            _AzanToggleRow(),
-            _DividerLine(),
-            _AdhanSoundRow(),
-            _DividerLine(),
             _LocationRow(),
             _DividerLine(),
             _PrayerSettingsRow(),
             _DividerLine(),
-            _CalendarRow(),
+            _AzanToggleRow(),
             _DividerLine(),
-            _AdhkarRow(),
-            _DividerLine(),
-            _MushafRow(),
-            _DividerLine(),
-            _QiblaRow(),
-            _DividerLine(),
-            _TasbihRow(),
-            _DividerLine(),
-            _AppLockRow(),
-            _DividerLine(),
-            _SeasonalRow(now: seasonalNow),
-            _DividerLine(),
-            _WorshipRow(),
+            _AdhanSoundRow(),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _AppGroup extends StatelessWidget {
+  const _AppGroup();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionLabel(title: 'more_app_section'.tr()),
+        SizedBox(height: 12.h),
+        _SectionCard(children: [_LanguageRow(), _DividerLine(), _ThemeRow()]),
+      ],
+    );
+  }
+}
+
+class _ThemeRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    // ThemeCubit is provided at the app root; screenshot/test
+    // harnesses may pump MoreScreen without it.
+    ThemeCubit? cubit;
+    try {
+      cubit = context.read<ThemeCubit>();
+    } catch (_) {
+      cubit = null;
+    }
+    if (cubit == null) {
+      return _SettingsRow(
+        icon: Icons.dark_mode_outlined,
+        title: 'theme_mode'.tr(),
+        trailing: rowChevron(context),
+      );
+    }
+    return BlocBuilder<ThemeCubit, ThemeState>(
+      bloc: cubit,
+      builder: (context, state) => _SettingsRow(
+        icon: switch (state.themeMode) {
+          ThemeMode.system => Icons.brightness_auto_outlined,
+          ThemeMode.dark => Icons.dark_mode_outlined,
+          ThemeMode.light => Icons.light_mode_outlined,
+        },
+        title: 'theme_mode'.tr(),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              switch (state.themeMode) {
+                ThemeMode.system => 'theme_system',
+                ThemeMode.dark => 'theme_dark',
+                ThemeMode.light => 'theme_light',
+              }.tr(),
+              style: AppStyle.regular14.copyWith(
+                color: AppColor.onSurfaceVariant,
+              ),
+            ),
+            SizedBox(width: 4.w),
+            rowChevron(context),
+          ],
+        ),
+        onTap: () => showThemeSelectorSheet(context),
+      ),
     );
   }
 }
@@ -291,11 +384,7 @@ class _LanguageRow extends StatelessWidget {
             ),
           ),
           SizedBox(width: 4.w),
-          Icon(
-            Icons.chevron_right,
-            color: AppColor.outlineVariant,
-            size: 20.sp,
-          ),
+          rowChevron(context),
         ],
       ),
       onTap: () => Navigator.of(
@@ -305,74 +394,6 @@ class _LanguageRow extends StatelessWidget {
     );
   }
 }
-
-// class _ThemeToggleRow extends StatelessWidget {
-//   @override
-//   Widget build(BuildContext context) {
-//     return Container(
-//       width: double.infinity,
-//       padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-//       child: Row(
-//         children: [
-//           Icon(Icons.dark_mode, color: AppColor.primaryColor1, size: 24.sp),
-//           SizedBox(width: 16.w),
-//           Expanded(
-//             child: Text(
-//               'theme_mode'.tr(),
-//               style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
-//             ),
-//           ),
-//           BlocBuilder<ThemeCubit, ThemeState>(
-//             builder: (context, state) {
-//               return _ThemeSwitch(
-//                 value: state.isDark,
-//                 onChanged: (_) => context.read<ThemeCubit>().toggleTheme(),
-//               );
-//             },
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-// }
-
-// class _ThemeSwitch extends StatelessWidget {
-//   final bool value;
-//   final ValueChanged<bool> onChanged;
-
-//   const _ThemeSwitch({required this.value, required this.onChanged});
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return GestureDetector(
-//       onTap: () => onChanged(!value),
-//       child: AnimatedContainer(
-//         duration: const Duration(milliseconds: 250),
-//         curve: Curves.easeInOut,
-//         width: 48.w,
-//         height: 24.h,
-//         decoration: BoxDecoration(
-//           color: value ? AppColor.primaryContainer : AppColor.outlineVariant,
-//           borderRadius: BorderRadius.circular(12.r),
-//         ),
-//         child: AnimatedAlign(
-//           duration: const Duration(milliseconds: 250),
-//           curve: Curves.easeInOut,
-//           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-//           child: Container(
-//             width: 16.w,
-//             height: 16.h,
-//             margin: EdgeInsets.symmetric(horizontal: 4.w),
-//             decoration: BoxDecoration(
-//               color: AppColor.primaryColor1,
-//               shape: BoxShape.circle,
-//             ),
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-// }
 
 class _LocationRow extends StatefulWidget {
   @override
@@ -444,15 +465,23 @@ class _LocationRowState extends State<_LocationRow> {
         highlightColor: AppColor.surfaceContainerHigh.withValues(alpha: 0.3),
         child: Container(
           width: double.infinity,
-          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 13.h),
           child: Row(
             children: [
-              Icon(
-                Icons.location_on_outlined,
-                color: AppColor.primaryColor1,
-                size: 24.sp,
+              Container(
+                width: 40.w,
+                height: 40.w,
+                decoration: BoxDecoration(
+                  color: AppColor.primaryColor1.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Icon(
+                  Icons.location_on_outlined,
+                  color: AppColor.primaryColor1,
+                  size: 22.sp,
+                ),
               ),
-              SizedBox(width: 16.w),
+              SizedBox(width: 14.w),
               Text(
                 'prayer_location'.tr(),
                 style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
@@ -470,11 +499,7 @@ class _LocationRowState extends State<_LocationRow> {
                 ),
               ),
               SizedBox(width: 4.w),
-              Icon(
-                Icons.chevron_right,
-                color: AppColor.outlineVariant,
-                size: 20.sp,
-              ),
+              rowChevron(context),
             ],
           ),
         ),
@@ -490,11 +515,7 @@ class _PrayerSettingsRow extends StatelessWidget {
     return _SettingsRow(
       icon: Icons.calculate_outlined,
       title: isAr ? 'إعدادات حساب الصلاة' : 'Prayer calculation',
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
+      trailing: rowChevron(context),
       onTap: () async {
         final homeCubit = context.read<HomeCubit>();
         final changed = await Navigator.of(
@@ -505,117 +526,6 @@ class _PrayerSettingsRow extends StatelessWidget {
           homeCubit.refreshPrayerTimes();
         }
       },
-    );
-  }
-}
-
-class _CalendarRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.calendar_month_outlined,
-      title: 'calendar_and_month'.tr(),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.calendar),
-    );
-  }
-}
-
-class _AdhkarRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.menu_book_outlined,
-      title: 'adhkar'.tr(),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.adhkar),
-    );
-  }
-}
-
-/// Phase 3 entry (Ramadan & Friday). Always visible; a badge
-/// appears in Ramadan / on Thu–Fri (seasonal_logic.highlighted).
-class _SeasonalRow extends StatefulWidget {
-  const _SeasonalRow({this.now});
-
-  /// Pinned date for tests; null uses the real clock.
-  final DateTime? now;
-
-  @override
-  State<_SeasonalRow> createState() => _SeasonalRowState();
-}
-
-class _SeasonalRowState extends State<_SeasonalRow> {
-  SeasonalState? _state;
-
-  @override
-  void initState() {
-    super.initState();
-    _state = seasonalStateFor(widget.now ?? DateTime.now());
-    HijriOffsetService.load().then((offset) {
-      if (mounted) {
-        setState(
-          () => _state = seasonalStateFor(
-            widget.now ?? DateTime.now(),
-            hijriOffset: offset,
-          ),
-        );
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = _state;
-    final badge = state == null
-        ? null
-        : state.isRamadan
-        ? 'seasonal_badge_ramadan'.tr()
-        : state.kahfHighlighted
-        ? 'seasonal_badge_friday'.tr()
-        : null;
-    return _SettingsRow(
-      icon: Icons.nightlight_round_outlined,
-      title: 'seasonal'.tr(),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (badge != null) ...[
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-              decoration: BoxDecoration(
-                color: AppColor.primaryContainer.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(999.r),
-                border: Border.all(
-                  color: AppColor.primaryColor1.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Text(
-                badge,
-                style: AppStyle.medium12.copyWith(color: AppColor.badgeGold),
-              ),
-            ),
-            SizedBox(width: 6.w),
-          ],
-          Icon(
-            Icons.chevron_right,
-            color: AppColor.outlineVariant,
-            size: 20.sp,
-          ),
-        ],
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.seasonal),
     );
   }
 }
@@ -649,11 +559,7 @@ class _HelpInfoGroup extends StatelessWidget {
               icon: Icons.info_outline,
               title: 'about_app'.tr(),
               iconColor: AppColor.accentTeal,
-              trailing: Icon(
-                Icons.chevron_right,
-                color: AppColor.outlineVariant,
-                size: 20.sp,
-              ),
+              trailing: rowChevron(context),
               onTap: () => Navigator.of(
                 context,
                 rootNavigator: true,
@@ -661,32 +567,61 @@ class _HelpInfoGroup extends StatelessWidget {
             ),
             _DividerLine(),
             _SettingsRow(
-              icon: Icons.delete_forever_outlined,
-              title: 'delete_my_data'.tr(),
-              iconColor: Colors.redAccent,
-              trailing: Icon(
-                Icons.chevron_right,
-                color: AppColor.outlineVariant,
-                size: 20.sp,
-              ),
-              onTap: () => _confirmDeleteMyData(context),
-            ),
-            _DividerLine(),
-            // No licenses row here by design: Open Source
-            // Licenses lives inside About only (Ahmed, 2026-12-22).
-            _SettingsRow(
               icon: Icons.policy_outlined,
               title: 'privacy_policy'.tr(),
               iconColor: AppColor.accentTeal,
-              trailing: Icon(
-                Icons.chevron_right,
-                color: AppColor.outlineVariant,
-                size: 20.sp,
-              ),
+              trailing: rowChevron(context),
               onTap: () => Navigator.of(
                 context,
                 rootNavigator: true,
               ).pushNamed(Routes.privacyPolicy),
+            ),
+            _DividerLine(),
+            // Licenses & permits (Ahmed 2027-01-01): collected
+            // at the end of More, deliberately muted/not
+            // prominent; dedication stays at the very bottom.
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => Navigator.of(context, rootNavigator: true).push(
+                  AppPageRoute<void>(builder: (_) => const LicensesScreen()),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 20.w,
+                    vertical: 11.h,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.description_outlined,
+                        size: 17.sp,
+                        color: AppColor.onSurfaceVariant.withValues(alpha: 0.7),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: Text(
+                          'licenses_permits'.tr(),
+                          style: AppStyle.regular14.copyWith(
+                            color: AppColor.onSurfaceVariant.withValues(
+                              alpha: 0.85,
+                            ),
+                          ),
+                        ),
+                      ),
+                      rowChevron(context),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _DividerLine(),
+            _SettingsRow(
+              icon: Icons.delete_forever_outlined,
+              title: 'delete_my_data'.tr(),
+              iconColor: Colors.redAccent,
+              trailing: rowChevron(context),
+              onTap: () => _confirmDeleteMyData(context),
             ),
           ],
         ),
@@ -795,15 +730,19 @@ class _AdhanSoundRow extends StatelessWidget {
     return _SettingsRow(
       icon: Icons.alarm_outlined,
       title: isAr ? 'التنبيه وصوت الأذان' : 'Reminder & adhan sound',
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () => Navigator.of(
-        context,
-        rootNavigator: true,
-      ).pushNamed(Routes.adhanSoundSettings),
+      subtitle: isAr
+          ? 'قبل الصلاة وبصوت من اختيارك'
+          : 'Before prayer, your chosen sound',
+      trailing: rowChevron(context),
+      onTap: () async {
+        final azanCubit = context.read<AzanCubit>();
+        await Navigator.of(
+          context,
+          rootNavigator: true,
+        ).pushNamed(Routes.adhanSoundSettings);
+        // The picker may have synced the azan toggle.
+        await azanCubit.reload();
+      },
     );
   }
 }
@@ -811,33 +750,94 @@ class _AdhanSoundRow extends StatelessWidget {
 class _AzanToggleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-      child: Row(
-        children: [
-          Icon(
-            Icons.notifications_active,
-            color: AppColor.primaryColor1,
-            size: 24.sp,
-          ),
-          SizedBox(width: 16.w),
-          Expanded(
-            child: Text(
-              'azan_sound'.tr(),
-              style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
+    return BlocBuilder<AzanCubit, AzanState>(
+      builder: (context, state) {
+        final on = state.isAzanEnabled;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            // Whole container toggles (Ahmed 2027-01-01), not
+            // just the switch, and the state is written out.
+            onTap: () => context.read<AzanCubit>().toggleAzan(),
+            child: Container(
+              decoration: BoxDecoration(
+                color: on
+                    ? AppColor.primaryColor1.withValues(alpha: 0.08)
+                    : Colors.transparent,
+              ),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 13.h),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40.w,
+                    height: 40.w,
+                    decoration: BoxDecoration(
+                      color: AppColor.primaryColor1.withValues(
+                        alpha: on ? 0.18 : 0.07,
+                      ),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Icon(
+                      on
+                          ? Icons.notifications_active
+                          : Icons.notifications_off_outlined,
+                      color: on
+                          ? AppColor.primaryColor1
+                          : AppColor.onSurfaceVariant,
+                      size: 22.sp,
+                    ),
+                  ),
+                  SizedBox(width: 14.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'azan_sound'.tr(),
+                          style: AppStyle.medium16.copyWith(
+                            color: AppColor.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: on
+                                  ? AppColor.primaryColor1
+                                  : AppColor.outlineVariant.withValues(
+                                      alpha: 0.35,
+                                    ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              (on ? 'azan_on' : 'azan_off').tr(),
+                              style: AppStyle.regular12.copyWith(
+                                color: on
+                                    ? AppColor.surfaceDim
+                                    : AppColor.onSurfaceVariant,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _AzanSwitch(
+                    value: on,
+                    onChanged: (_) => context.read<AzanCubit>().toggleAzan(),
+                  ),
+                ],
+              ),
             ),
           ),
-          BlocBuilder<AzanCubit, AzanState>(
-            builder: (context, state) {
-              return _AzanSwitch(
-                value: state.isAzanEnabled,
-                onChanged: (_) => context.read<AzanCubit>().toggleAzan(),
-              );
-            },
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -850,28 +850,41 @@ class _AzanSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => onChanged(!value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-        width: 48.w,
-        height: 24.h,
-        decoration: BoxDecoration(
-          color: value ? AppColor.primaryContainer : AppColor.outlineVariant,
-          borderRadius: BorderRadius.circular(12.r),
-        ),
-        child: AnimatedAlign(
+    // Directional, like every Material Switch/SwitchListTile in the
+    // app: OFF thumb at the start side, ON at the end side. In
+    // Arabic (RTL) that is off=right/on=left; in English (LTR)
+    // off=left/on=right. Hard-coding centerLeft/centerRight made
+    // this switch move opposite to all other toggles in Arabic.
+    return Semantics(
+      button: true,
+      toggled: value,
+      child: GestureDetector(
+        onTap: () => onChanged(!value),
+        child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeInOut,
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 16.w,
-            height: 16.h,
-            margin: EdgeInsets.symmetric(horizontal: 4.w),
-            decoration: BoxDecoration(
-              color: AppColor.primaryColor1,
-              shape: BoxShape.circle,
+          width: 52.w,
+          height: 28.h,
+          decoration: BoxDecoration(
+            color: value
+                ? AppColor.primaryColor1
+                : AppColor.outlineVariant.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+            alignment: value
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
+            child: Container(
+              width: 20.w,
+              height: 20.h,
+              margin: EdgeInsets.symmetric(horizontal: 4.w),
+              decoration: BoxDecoration(
+                color: value ? AppColor.surfaceDim : AppColor.onSurfaceVariant,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ),
@@ -978,94 +991,4 @@ Future<void> _deleteMyDataFlow(BuildContext context) async {
       ),
     ),
   );
-}
-
-class _WorshipRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ar = context.locale.languageCode == 'ar';
-    return _SettingsRow(
-      icon: Icons.track_changes_outlined,
-      title: ar ? 'تتبع العبادة' : 'Worship tracking',
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.worship),
-    );
-  }
-}
-
-/// Phase 6 entry (full Mushaf reading, offline Tanzil text).
-class _MushafRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.auto_stories_outlined,
-      title: 'mushaf'.tr(),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.mushaf),
-    );
-  }
-}
-
-/// Qibla compass entry.
-class _QiblaRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.explore_outlined,
-      title: 'qibla'.tr(),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.qibla),
-    );
-  }
-}
-
-/// Digital tasbih entry.
-class _TasbihRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.radio_button_checked_outlined,
-      title: 'tasbih'.tr(),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.tasbih),
-    );
-  }
-}
-
-/// Prayer-time app locking entry.
-class _AppLockRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.lock_clock_outlined,
-      title: 'app_lock'.tr(),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: AppColor.outlineVariant,
-        size: 20.sp,
-      ),
-      onTap: () =>
-          Navigator.of(context, rootNavigator: true).pushNamed(Routes.appLock),
-    );
-  }
 }

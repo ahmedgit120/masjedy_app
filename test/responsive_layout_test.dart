@@ -191,6 +191,17 @@ void main() {
     // and times render whole (never shrunk by FittedBox).
     await pump(calendar(CalendarTab.monthTimes), const Size(320, 568), 2.0);
     expect(tester.takeException(), isNull);
+    // Table sits below the fold at this size/scale (lazy ListView):
+    // scroll it into the tree before asserting its geometry.
+    for (var i = 0; i < 12; i++) {
+      final horiz = find.byWidgetPredicate(
+        (w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      );
+      if (horiz.evaluate().isNotEmpty) break;
+      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     expect(
       find.byWidgetPredicate(
         (w) =>

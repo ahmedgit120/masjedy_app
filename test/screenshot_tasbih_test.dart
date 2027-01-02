@@ -96,7 +96,7 @@ void main() {
       TasbihScreen(initialState: state(), onSave: (_) async {}),
       'masjedy-tasbih-02-sheet.png',
       interact: (tester) async {
-        await tester.tap(find.text('سبحان الله'));
+        await tester.tap(find.text('سبحان الله').first);
       },
     );
     expect(find.text('اختر الذكر'), findsOneWidget);

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mosques_app/core/calendar/calendar_location_context.dart';
 import 'package:mosques_app/core/calendar/month_prayer_times.dart';
-import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/features/calendar/views/calendar_screen.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 
@@ -127,8 +126,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('معاينة المشاركة'), findsOneWidget);
     // Share preview sheet: darker, opaque background (round-2 minor).
+    // The share design is fixed dark navy regardless of app theme,
+    // so the dialog matches the card (0xFF0B1528), not AppColor.
     final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
-    expect(dialog.backgroundColor, AppColor.surfaceDim);
+    expect(dialog.backgroundColor, const Color(0xFF0B1528));
     expect(dialog.surfaceTintColor, Colors.transparent);
     expect(find.text('إخفاء المكان وطريقة الحساب من المشاركة'), findsOneWidget);
     // Safe default: hidden, and the times-can-locate-you note shows.
@@ -209,7 +210,7 @@ void main() {
       gate: CalendarLocationGate.staleGps,
     );
     expect(find.text('حدّث موقعك لعرض المواقيت'), findsOneWidget);
-    expect(find.text('استخدام موقعي الحالي (GPS)'), findsOneWidget);
+    expect(find.text('استخدام موقعي الحالي'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('تحويل تاريخ'),
       300,
@@ -254,6 +255,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('مشاركة اليوم'), findsOneWidget);
+    // scrollUntilVisible can stop with the button still below the
+    // viewport (cache extent); bring it fully on screen to tap.
+    await tester.ensureVisible(find.text('مشاركة اليوم'));
+    await tester.pump(const Duration(milliseconds: 300));
     // Open the share preview, then resume -> reload starts.
     await tester.tap(find.text('مشاركة اليوم'));
     await tester.pump(const Duration(milliseconds: 600));

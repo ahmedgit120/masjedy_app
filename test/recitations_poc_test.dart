@@ -84,7 +84,7 @@ void main() {
   RecitationTrack track() => RecitationTrack(
     reciter: defaultReciters.first,
     surah: 1,
-    url: 'https://example.invalid/001.mp3',
+    url: 'https://server8.mp3quran.net/afs/001.mp3',
     durationMs: 52000,
   );
 

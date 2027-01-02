@@ -181,6 +181,16 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
       topUp()
       return
     }
+    // Now-in-window guard (B1): a late/early/duplicate start
+    // delivery (or a time-only interval re-firing on another
+    // day) must not shield outside the window it names. 2s
+    // tolerance matches the start matching above.
+    let nowEpoch = Date().timeIntervalSince1970
+    guard window.start - 2 <= nowEpoch && nowEpoch < window.end
+    else {
+      topUp()
+      return
+    }
     defaults?.set(window.prayer, forKey: "app_lock_active_prayer_v1")
     defaults?.set(window.start, forKey: "app_lock_active_start_v1")
     defaults?.set(window.end, forKey: "app_lock_active_end_v1")
@@ -346,9 +356,20 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         now.addingTimeInterval(-60),
         end.addingTimeInterval(-15 * 60))
     } else if end.timeIntervalSince(start) < 15 * 60 {
+      // Internal padding only (B8): a user-chosen 5/10-minute
+      // duration is valid, never a user-facing error.
       scheduleEnd = start.addingTimeInterval(15 * 60)
-      defaults?.set(
-        "interval_too_short", forKey: "app_lock_last_error_v1")
+    }
+    // Midnight-wrap guard (B1): hour/minute/second-only
+    // components cannot express an interval crossing midnight
+    // (end clock <= start clock reads as a wrap to another
+    // day). Fall back to full date components carrying the
+    // real instants; callers that need the shield now apply
+    // it directly, and the real end still lifts it.
+    if timeOnly
+      && !calendar.isDate(scheduleStart, inSameDayAs: scheduleEnd)
+    {
+      timeOnly = false
     }
     func components(_ date: Date) -> DateComponents {
       timeOnly

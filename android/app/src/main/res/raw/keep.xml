@@ -19,4 +19,4 @@
      icon), so without this entry the shrinker strips it and
      release notifications lose their icon. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/notification_logo,@raw/asr_azan,@raw/asr_call,@raw/dhuhr_azan,@raw/dhuhr_call,@raw/fajr_azan,@raw/fajr_call,@raw/isha_azan,@raw/isha_call,@raw/maghrib_azan,@raw/maghrib_call" />
+    tools:keep="@drawable/notification_logo,@raw/asr_azan,@raw/asr_call,@raw/dhuhr_azan,@raw/dhuhr_call,@raw/fajr_azan,@raw/fajr_call,@raw/isha_azan,@raw/isha_call,@raw/maghrib_azan,@raw/maghrib_call,@raw/adhan_makkah,@raw/adhan_makkah_maghrib,@raw/adhan_madinah,@raw/adhan_beautiful,@raw/adhan_azeez,@raw/adhan_malmo,@raw/adhan_azan,@raw/adhan_hassan,@raw/adhan_istanbul,@raw/adhan_konya,@raw/adhan_isfahan" />

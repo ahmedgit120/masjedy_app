@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -6,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
 import 'package:mosques_app/features/more/views/licenses_screen.dart';
+import 'package:mosques_app/features/more/views/widgets/settings_hero.dart';
 
 class AboutUsScreen extends StatelessWidget {
   const AboutUsScreen({super.key});
@@ -37,38 +39,20 @@ class AboutUsScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(height: 16.h),
-            Center(
-              child: Icon(
-                Icons.mosque,
-                color: AppColor.primaryColor1,
-                size: 64.sp,
-              ),
+            SettingsHero(
+              icon: Icons.mosque,
+              title: 'app_title'.tr(),
+              subtitle: 'version'.tr(),
             ),
-            SizedBox(height: 24.h),
-            Center(
-              child: Text(
-                'app_title'.tr(),
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 28.sp,
-                  fontWeight: FontWeight.w800,
-                  color: AppColor.onSurface,
-                  letterSpacing: -1,
-                ),
-              ),
-            ),
-            SizedBox(height: 8.h),
-            Center(child: Text('version'.tr(), style: AppStyle.regular14)),
-            SizedBox(height: 32.h),
+            SizedBox(height: 20.h),
             Container(
               width: double.infinity,
               padding: EdgeInsets.all(20.w),
               decoration: BoxDecoration(
                 color: AppColor.surfaceContainer,
-                borderRadius: BorderRadius.circular(16.r),
+                borderRadius: BorderRadius.circular(20.r),
                 border: Border.all(
-                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                  color: AppColor.primaryColor1.withValues(alpha: 0.22),
                 ),
               ),
               child: Column(
@@ -95,13 +79,11 @@ class AboutUsScreen extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 14.h),
                 ),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LicensesScreen(),
-                  ),
+                  AppPageRoute<void>(builder: (_) => const LicensesScreen()),
                 ),
                 icon: const Icon(Icons.description_outlined),
                 label: Text(
-                  'open_source_licenses'.tr(),
+                  'licenses_permits'.tr(),
                   style: const TextStyle(fontFamily: 'IBMPlexSansArabic'),
                 ),
               ),

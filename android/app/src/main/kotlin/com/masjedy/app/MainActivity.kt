@@ -144,29 +144,77 @@ class MainActivity : AudioServiceActivity() {
                         "overlay" to AppLockManager.canOverlay(this),
                         "screenTimeAuthorized" to false,
                         "selectedCount" to
-                            AppLockManager.selectedPackages(this).size,
+                            AppLockManager.selectedCount(this),
                         "lockActive" to AppLockManager.isLockActive(this),
                         "supported" to true,
                         "exactAlarm" to AppLockManager.canExactAlarm(this),
                         "testActive" to AppLockManager.isTestActive(this),
                         "lastError" to AppLockManager.lastError(this),
                     ))
-                    "listApps" -> result.success(AppLockManager.listApps(this))
+                    "listApps" -> {
+                        // Phase 2 performance: icon rendering for
+                        // every installed app must not block the UI
+                        // thread (picker/toggle felt frozen).
+                        Thread {
+                            val apps = AppLockManager.listApps(this)
+                            runOnUiThread { result.success(apps) }
+                        }.start()
+                    }
                     "openUsageAccessSettings" -> {
-                        try {
-                            startActivity(
-                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                            )
-                        } catch (_: Exception) { /* ignore */ }
+                        // Directly to Masjedy's own usage-access
+                        // switch (Android 10+ honours the package
+                        // URI), never the searchable app list first.
+                        // Fallbacks only if an OEM lacks that page:
+                        // the usage-access list, then Masjedy's own
+                        // app-details page.
+                        openSettingsFirstAvailable(
+                            Intent(
+                                Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                                Uri.parse("package:$packageName")
+                            ),
+                            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+                            appDetailsIntent()
+                        )
                         result.success(null)
                     }
                     "openOverlaySettings" -> {
-                        try {
-                            startActivity(Intent(
+                        // Package URI opens Masjedy's own overlay
+                        // switch before Android 11. From Android 11
+                        // the platform officially ignores the URI
+                        // and always opens the top-level list (no
+                        // supported direct route exists); some OEM
+                        // builds still honour it, so keep sending it.
+                        openSettingsFirstAvailable(
+                            Intent(
                                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 Uri.parse("package:$packageName")
-                            ))
-                        } catch (_: Exception) { /* ignore */ }
+                            ),
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+                            ),
+                            appDetailsIntent()
+                        )
+                        result.success(null)
+                    }
+                    "openExactAlarmSettings" -> {
+                        // Directly to Masjedy's own "Alarms &
+                        // reminders" switch on Android 12+.
+                        if (Build.VERSION.SDK_INT >= 31) {
+                            openSettingsFirstAvailable(
+                                Intent(
+                                    Settings
+                                        .ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:$packageName")
+                                ),
+                                Intent(
+                                    Settings
+                                        .ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+                                ),
+                                appDetailsIntent()
+                            )
+                        } else {
+                            openSettingsFirstAvailable(appDetailsIntent())
+                        }
                         result.success(null)
                     }
                     "syncSchedule" -> {
@@ -200,7 +248,7 @@ class MainActivity : AudioServiceActivity() {
                             call.argument<Boolean>(
                                 "prayerTimesProvided"
                             ) ?: prayerTimes.isNotEmpty()
-                        AppLockManager.sync(
+                        val synced = AppLockManager.sync(
                             this, enabled, packages, windows,
                             theme, prayerTimes,
                             includedPrayers, durationMinutes,
@@ -211,17 +259,18 @@ class MainActivity : AudioServiceActivity() {
                             // parity with the rich screen).
                             call.argument<String>("language"),
                         )
-                        result.success(null)
+                        result.success(synced)
                     }
                     "startTestLock" -> {
                         val minutes = call.argument<Number>("minutes")
                             ?.toInt() ?: 1
-                        AppLockManager.startTestLock(this, minutes)
-                        result.success(null)
+                        result.success(
+                            AppLockManager.startTestLock(this, minutes)
+                        )
                     }
                     "stopLock" -> {
                         AppLockManager.stopLock(this)
-                        result.success(null)
+                        result.success(true)
                     }
                     "clearAll" -> {
                         // Delete-my-data (QA-C2): wipe native lock
@@ -231,22 +280,22 @@ class MainActivity : AudioServiceActivity() {
                     // Simplified flow parity with iOS (the Android
                     // overlay normally carries these buttons).
                     "prayed" -> {
-                        AppLockManager.bypass(this, "prayed")
-                        result.success(null)
+                        result.success(
+                            AppLockManager.bypass(this, "prayed")
+                        )
                     }
                     "emergencyOpen" -> {
-                        AppLockManager.bypass(this, "emergency")
-                        result.success(null)
+                        result.success(
+                            AppLockManager.bypass(this, "emergency")
+                        )
                     }
                     "remindLater" -> {
-                        AppLockManager.snooze(this)
-                        result.success(null)
+                        result.success(AppLockManager.snooze(this))
                     }
                     "pendingLockScreen" ->
                         result.success(AppLockManager.consumePendingFlow(this))
                     "returnToPreviousApp" -> {
-                        moveTaskToBack(true)
-                        result.success(null)
+                        result.success(moveTaskToBack(true))
                     }
                     else -> result.notImplemented()
                 }
@@ -265,5 +314,28 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// Masjedy's own page in system Settings.
+    private fun appDetailsIntent(): Intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:$packageName")
+    )
+
+    /// Starts the first settings intent this device accepts, so a
+    /// permission button is never a dead tap on an OEM build that
+    /// lacks the preferred per-app page.
+    private fun openSettingsFirstAvailable(
+        vararg intents: Intent
+    ): Boolean {
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // Try the next, less specific destination.
+            }
+        }
+        return false
     }
 }

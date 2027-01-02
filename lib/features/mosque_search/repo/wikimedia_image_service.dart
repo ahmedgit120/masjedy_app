@@ -55,7 +55,7 @@ class WikimediaImageService {
   static const _userAgent =
       'Masjedy/1.0 (Flutter prayer app; mosque photo enrichment)';
 
-  static const int maxEnrichedMosques = 12;
+  static const int maxEnrichedMosques = 25;
   static const int maxCandidates = 20;
   static const int maxResponseBytes = 1024 * 1024;
   static const int maxCacheEntries = 100;
@@ -108,7 +108,7 @@ class WikimediaImageService {
         'format': 'json',
         'generator': 'geosearch',
         'ggscoord': '$lat|$lng',
-        'ggsradius': '300',
+        'ggsradius': '500',
         'ggsnamespace': '6',
         'ggslimit': '$maxCandidates',
         'prop': 'imageinfo|coordinates',
@@ -116,12 +116,60 @@ class WikimediaImageService {
         'iiurlwidth': '800',
       });
 
+  /// Exact-file lookup for an OSM `wikimedia_commons` tag: the
+  /// mapper linked this very photo to this very mosque.
+  Uri exactFileUri(String fileName) =>
+      Uri.https('commons.wikimedia.org', '/w/api.php', {
+        'action': 'query',
+        'format': 'json',
+        'titles': 'File:$fileName',
+        'prop': 'imageinfo',
+        'iiprop': 'url|size|extmetadata',
+        'iiurlwidth': '800',
+      });
+
   /// Returns [mosques] with images attached where a cautious match
   /// was found. Never throws. Lookups run [maxConcurrency] at a time.
+  /// Identity of a photo for de-duplication: the same Commons file
+  /// at different thumbnail widths is the same photo, so the
+  /// `/thumb/.../<width>px-<file>` tail is normalised away.
+  static String photoKey(String url) {
+    var u = url.trim().toLowerCase();
+    final q = u.indexOf('?');
+    if (q >= 0) u = u.substring(0, q);
+    final thumb = u.indexOf('/thumb/');
+    if (thumb >= 0) {
+      final rest = u.substring(thumb + '/thumb/'.length);
+      final slash = rest.lastIndexOf('/');
+      if (slash > 0) {
+        u = '${u.substring(0, thumb)}/$rest'.substring(0, thumb + 1 + slash);
+      }
+    }
+    return u;
+  }
+
   Future<List<MosqueModel>> enrich(List<MosqueModel> mosques) async {
     final result = List<MosqueModel>.of(mosques);
     final cache = _useCache ? await _readCache() : <String, dynamic>{};
     var cacheDirty = false;
+
+    // One photo, one mosque: nearby mosques geosearch the same
+    // Commons files, so without a seen set the same photo was
+    // attached to several mosques in the list. Seed with photos
+    // already present (OSM `image` tag / earlier enrichment),
+    // clearing later duplicates; every new assignment claims its
+    // photo synchronously before any await, so concurrent
+    // workers cannot both take it.
+    final seen = <String>{};
+    for (var i = 0; i < result.length; i++) {
+      final url = result[i].imageUrl;
+      if (url == null) continue;
+      if (!seen.add(photoKey(url))) {
+        result[i] = result[i].copyWith(clearImage: true);
+      }
+    }
+    bool claim(MosqueImage? image) =>
+        image != null && seen.add(photoKey(image.url));
 
     // Enrich the closest mosques only; the rest keep the placeholder.
     final limit = result.length < maxEnrichedMosques
@@ -144,8 +192,15 @@ class WikimediaImageService {
             final image = MosqueImage.tryFromJson(
               Map<String, dynamic>.from(img),
             );
-            if (image != null) {
+            if (image != null && claim(image)) {
               result[i] = mosque.copyWith(image: image);
+            } else if (image != null) {
+              // Cached photo already claimed by another mosque in
+              // this list: show none here, and drop the cache entry
+              // so a later list (without the other mosque) retries
+              // instead of re-showing the duplicate.
+              cache.remove(mosque.id);
+              cacheDirty = true;
             } else {
               cache.remove(mosque.id);
               cacheDirty = true;
@@ -153,16 +208,43 @@ class WikimediaImageService {
           }
           return;
         }
-        final json = await _fetch(
-          geosearchUri(mosque.lat, mosque.lng),
-          headers: const {'User-Agent': _userAgent},
-        );
-        try {
-          if (jsonEncode(json).length > maxResponseBytes) return;
-        } catch (_) {
-          return;
+        MosqueImage? image;
+        List<WikimediaCandidate>? candidates;
+        if (mosque.commonsFile != null) {
+          final exact = await _fetch(
+            exactFileUri(mosque.commonsFile!),
+            headers: const {'User-Agent': _userAgent},
+          );
+          image = parseExactFile(exact);
+          // Exact file already shown for another mosque: fall
+          // through to geosearch for a different photo.
+          if (image != null && seen.contains(photoKey(image.url))) {
+            image = null;
+          }
         }
-        final image = matchImage(mosque, parseCandidates(json));
+        if (image == null) {
+          final json = await _fetch(
+            geosearchUri(mosque.lat, mosque.lng),
+            headers: const {'User-Agent': _userAgent},
+          );
+          try {
+            if (jsonEncode(json).length > maxResponseBytes) return;
+          } catch (_) {
+            return;
+          }
+          candidates = parseCandidates(json);
+          image = matchImage(mosque, candidates, excludedPhotoKeys: seen);
+        }
+        // Claim synchronously; losing a race to a concurrent
+        // worker means re-matching the same candidates without
+        // the taken photo (next-best), not showing a duplicate.
+        while (image != null && !claim(image)) {
+          if (candidates == null) {
+            image = null;
+            break;
+          }
+          image = matchImage(mosque, candidates, excludedPhotoKeys: seen);
+        }
         if (image != null) result[i] = mosque.copyWith(image: image);
         cache[mosque.id] = {
           'savedAt': DateTime.now().millisecondsSinceEpoch,
@@ -265,6 +347,40 @@ class WikimediaImageService {
     return kept;
   }
 
+  /// Parses an exact-file response (no coordinates needed: the
+  /// OSM tag already asserts this photo belongs to the mosque).
+  static MosqueImage? parseExactFile(Map<String, dynamic> json) {
+    final pages = (json['query'] as Map?)?['pages'];
+    if (pages is! Map) return null;
+    for (final page in pages.values) {
+      if (page is! Map) continue;
+      final info = (page['imageinfo'] as List?)?.firstOrNull;
+      if (info is! Map) continue;
+      final thumbUrl = info['thumburl']?.toString();
+      final url = thumbUrl ?? info['url']?.toString();
+      if (!MosqueImage.isAllowedImageUrl(url)) continue;
+      if (!_withinSizeLimits(info, usingThumb: thumbUrl != null)) continue;
+      final meta = (info['extmetadata'] as Map?) ?? const {};
+      String? metaValue(String key, int max) {
+        final v = (meta[key] as Map?)?['value']?.toString();
+        if (v == null) return null;
+        final clean = stripHtml(v).trim();
+        if (clean.isEmpty) return null;
+        return clean.length <= max ? clean : clean.substring(0, max);
+      }
+
+      return MosqueImage.tryCreate(
+        url: url,
+        attribution: metaValue('Artist', MosqueImage.maxAttributionLength),
+        license: metaValue('LicenseShortName', MosqueImage.maxLicenseLength),
+        sourcePageUrl: MosqueImage.sanitizeSourcePageUrl(
+          info['descriptionurl']?.toString(),
+        ),
+      );
+    }
+    return null;
+  }
+
   static List<WikimediaCandidate> parseCandidates(Map<String, dynamic> json) {
     final pages = (json['query'] as Map?)?['pages'];
     if (pages is! Map) return const [];
@@ -329,30 +445,35 @@ class WikimediaImageService {
     return true;
   }
 
-  /// Cautious match: essentially on top of the mosque (≤25 m), or
-  /// close (≤150 m) with a shared distinctive name token. A wrong
-  /// photo is worse than no photo.
+  /// Cautious match: essentially on top of the mosque (≤40 m), or
+  /// nearby (≤300 m) with a shared distinctive name token — photo
+  /// coordinates on Commons are often the photographer's spot or
+  /// the street in front, not the mosque centroid. A wrong photo
+  /// is still worse than no photo, so a token is required beyond
+  /// 40 m.
   static MosqueImage? matchImage(
     MosqueModel mosque,
-    List<WikimediaCandidate> candidates,
-  ) {
+    List<WikimediaCandidate> candidates, {
+    Set<String> excludedPhotoKeys = const {},
+  }) {
     WikimediaCandidate? best;
     var bestScore = double.negativeInfinity;
     for (final c in candidates) {
       if (!MosqueImage.isAllowedImageUrl(c.imageUrl)) continue;
+      if (excludedPhotoKeys.contains(photoKey(c.imageUrl))) continue;
       final distance = MosqueModel.haversineMeters(
         mosque.lat,
         mosque.lng,
         c.lat,
         c.lng,
       );
-      if (distance > 150) continue;
+      if (distance > 300) continue;
       final shared =
           sharedNameTokens(mosque.name, c.title) +
           (mosque.arabicName == null
               ? 0
               : sharedNameTokens(mosque.arabicName!, c.title));
-      final acceptable = distance <= 25 || (distance <= 150 && shared >= 1);
+      final acceptable = distance <= 40 || (distance <= 300 && shared >= 1);
       if (!acceptable) continue;
       final score = shared * 1000.0 - distance;
       if (score > bestScore) {

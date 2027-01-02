@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:mosques_app/core/routing/routes.dart';
 import 'package:mosques_app/features/bottom_nav/views/bottom_nav_screen.dart';
 import 'package:mosques_app/features/home/view/home_screen.dart';
@@ -114,14 +115,7 @@ class AppRouter {
     }
   }
 
-  PageRouteBuilder _createRoute(Widget page, [RouteSettings? settings]) {
-    return PageRouteBuilder(
-      settings: settings,
-      transitionDuration: const Duration(milliseconds: 400),
-      pageBuilder: (context, animation, secondaryAnimation) => page,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        return FadeTransition(opacity: animation, child: child);
-      },
-    );
+  AppPageRoute<void> _createRoute(Widget page, [RouteSettings? settings]) {
+    return AppPageRoute<void>(settings: settings, builder: (_) => page);
   }
 }

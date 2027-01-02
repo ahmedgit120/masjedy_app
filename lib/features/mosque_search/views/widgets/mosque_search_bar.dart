@@ -15,6 +15,9 @@ class MosqueSearchBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColor.surfaceContainer,
         borderRadius: BorderRadius.circular(28.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.3),
+        ),
       ),
       child: TextField(
         onChanged: onChanged,

@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
+import 'package:mosques_app/core/services/prayer_cache_service.dart';
+import 'package:mosques_app/core/utils/timezone_resolver.dart';
 import 'package:mosques_app/features/worship/worship_store.dart';
 
 /// Period shown on the worship screen: a single day to tick,
@@ -15,18 +18,35 @@ class WorshipScreen extends StatefulWidget {
   final DateTime? now;
   final Map<String, Set<String>>? initialData;
   final WorshipPeriod initialPeriod;
+
+  /// Today's prayer times ('HH:mm' per prayer key) for the
+  /// future-prayer guard. Production loads them from the prayer
+  /// cache; tests inject them. Null = load from cache.
+  final Map<String, String>? todayPrayerTimes;
   const WorshipScreen({
     super.key,
     this.now,
     this.initialData,
     this.initialPeriod = WorshipPeriod.day,
+    this.todayPrayerTimes,
   });
   @override
   State<WorshipScreen> createState() => _State();
 }
 
 class _State extends State<WorshipScreen> with WidgetsBindingObserver {
+  static const _taskIcons = {
+    'fajr': Icons.wb_twilight,
+    'dhuhr': Icons.wb_sunny_outlined,
+    'asr': Icons.light_mode_outlined,
+    'maghrib': Icons.brightness_6_outlined,
+    'isha': Icons.nights_stay_outlined,
+    'morning_adhkar': Icons.wb_sunny,
+    'evening_adhkar': Icons.bedtime_outlined,
+    'quran': Icons.menu_book_outlined,
+  };
   Map<String, Set<String>> _data = {};
+  Map<String, Map<String, PrayerRecordKind>> _kinds = {};
   late DateTime _today;
 
   /// Day being viewed/edited: today by default, earlier days for
@@ -40,6 +60,13 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
   late WorshipPeriod _period = widget.initialPeriod;
   bool _loaded = false;
   final _pendingToggles = <({String dayKey, String task})>[];
+
+  /// Today's prayer start times (location clock), for refusing to
+  /// tick a prayer that has not come yet. Null while unknown
+  /// (no cache yet): then ticking stays allowed rather than
+  /// blocking recording altogether.
+  Map<String, String>? _todayTimes;
+  DateTime? _todayTimesNow;
   @override
   void initState() {
     super.initState();
@@ -48,6 +75,33 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
     _selectedDay = _today;
     WidgetsBinding.instance.addObserver(this);
     _armMidnightTimer();
+    WorshipStore.loadKinds()
+        .then((k) {
+          if (mounted) setState(() => _kinds = k);
+        })
+        .catchError((Object _) {});
+    _todayTimes = widget.todayPrayerTimes;
+    if (_todayTimes == null && widget.initialData == null) {
+      PrayerCacheService.loadCachedPrayerTimes()
+          .then((cached) {
+            if (!mounted || cached == null) return;
+            // Only today's cached times guard today's ticks.
+            final locNow = TimezoneResolver.nowAt(cached.ianaTimezone);
+            if (worshipDayKey(cached.date) != worshipDayKey(locNow)) return;
+            setState(() {
+              _todayTimes = {
+                'fajr': cached.fajr,
+                'dhuhr': cached.dhuhr,
+                'asr': cached.asr,
+                'maghrib': cached.maghrib,
+                'isha': cached.isha,
+              };
+              _todayTimesNow = locNow;
+              _todayTimesLoadedAt = DateTime.now();
+            });
+          })
+          .catchError((Object _) {});
+    }
     if (widget.initialData != null) {
       _data = Map.of(widget.initialData!);
       _loaded = true;
@@ -143,11 +197,54 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
     // (also enforced by the selector disabling "next" at today
     // and by prune() on save).
     if (!WorshipStore.isEditableDay(_selectedDay, _today)) return;
+    final dayKey = worshipDayKey(_selectedDay);
+    final wasDone = (_data[dayKey] ?? {}).contains(task);
+    // Future-prayer guard (today only): a prayer whose time has
+    // not come yet cannot be ticked as prayed. Past days are
+    // backfill and always allowed.
+    if (!wasDone &&
+        worshipPrayerTasks.contains(task) &&
+        _selectedDay == _today &&
+        _isFuturePrayer(task)) {
+      final ar = context.locale.languageCode == 'ar';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ar ? 'لسه ما جاش وقت الصلاة دي' : 'This prayer has not come yet',
+          ),
+        ),
+      );
+      return;
+    }
+    PrayerRecordKind? kind;
+    // Ask on-time vs qada for every prayer tick, today included:
+    // a prayer ticked hours after its time today may be qada.
+    // (Previously only past days asked, so today silently
+    // recorded everything as on-time.)
+    if (!wasDone &&
+        worshipPrayerTasks.contains(task) &&
+        widget.initialData == null) {
+      kind = await _askKind(task);
+      if (kind == null || !mounted) return;
+    }
     final next = {
       for (final e in _data.entries) e.key: {...e.value},
     };
     _applyToggle(next, task);
-    setState(() => _data = next);
+    final nextKinds = {
+      for (final e in _kinds.entries) e.key: {...e.value},
+    };
+    if (worshipPrayerTasks.contains(task)) {
+      if (wasDone) {
+        nextKinds[dayKey]?.remove(task);
+      } else if (kind != null) {
+        (nextKinds[dayKey] ??= {})[task] = kind;
+      }
+    }
+    setState(() {
+      _data = next;
+      _kinds = nextKinds;
+    });
     if (widget.initialData != null) return;
     if (!_loaded) {
       // Do not save yet: saving the partial in-memory map would
@@ -156,6 +253,104 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
       return;
     }
     await WorshipStore.save(_data);
+    await WorshipStore.saveKinds(_kinds);
+  }
+
+  bool _isFuturePrayer(String task) {
+    final time = _todayTimes?[task];
+    if (time == null || time.length < 5) return false;
+    final h = int.tryParse(time.substring(0, 2));
+    final m = int.tryParse(time.substring(3, 5));
+    if (h == null || m == null) return false;
+    // Compare on the location clock the times belong to; tests
+    // inject `now`, production re-reads it (cache load time would
+    // go stale while the screen stays open).
+    final now = widget.now ?? _todayTimesNow ?? DateTime.now();
+    final at = DateTime(now.year, now.month, now.day, h, m);
+    // _todayTimesNow is a snapshot: advance it by real elapsed
+    // time so a prayer that comes while viewing unlocks.
+    final effectiveNow = widget.now == null && _todayTimesNow != null
+        ? _todayTimesNow!.add(
+            DateTime.now().difference(_todayTimesLoadedAt ?? DateTime.now()),
+          )
+        : now;
+    return effectiveNow.isBefore(at);
+  }
+
+  DateTime? _todayTimesLoadedAt;
+
+  Future<PrayerRecordKind?> _askKind(String task) {
+    final ar = context.locale.languageCode == 'ar';
+    return showModalBottomSheet<PrayerRecordKind>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: AppColor.isDark
+                ? const [Color(0xFF14264C), Color(0xFF081426)]
+                : const [Color(0xFFFFFDF7), Color(0xFFF3E9D2)],
+          ),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(
+            color: AppColor.primaryColor1.withValues(alpha: .45),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ar ? 'صلّيتها إزاي؟' : 'How did you pray it?',
+              style: TextStyle(
+                color: AppColor.onSurface,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                for (final (kind, icon, label) in [
+                  (
+                    PrayerRecordKind.onTime,
+                    Icons.schedule,
+                    ar ? 'في وقتها' : 'On time',
+                  ),
+                  (PrayerRecordKind.qada, Icons.history, ar ? 'قضاء' : 'Qada'),
+                ]) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: ValueKey('worship-kind-${kind.name}'),
+                      onPressed: () => Navigator.of(ctx).pop(kind),
+                      icon: Icon(icon, color: AppColor.badgeGold),
+                      label: Text(
+                        label,
+                        style: TextStyle(color: AppColor.onSurface),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        side: BorderSide(
+                          color: AppColor.primaryColor1.withValues(alpha: .55),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (kind == PrayerRecordKind.onTime)
+                    const SizedBox(width: 12),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   int _doneOn(DateTime d) => (_data[worshipDayKey(d)] ?? {}).length;
@@ -542,26 +737,192 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
         ],
       ),
       SizedBox(height: 8.h),
-      Text(
-        '${today.length}/${worshipTasks.length} • ${t('سلسلة', 'Streak')} ${WorshipStore.streak(_data, _today)} ${t('يوم', 'days')}',
-        style: AppStyle.regular14,
-      ),
-      SizedBox(height: 16.h),
-      ...worshipTasks.map(
-        (task) => Card(
-          color: AppColor.surfaceContainer,
-          child: CheckboxListTile(
-            value: today.contains(task),
-            onChanged: (_) => _toggle(task),
-            title: Text(
-              labels[task]!,
-              style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
-            ),
-            activeColor: AppColor.primaryColor1,
-            controlAffinity: ListTileControlAffinity.leading,
+      // Theme-aware hero (navy/gold dark, cream/gold light):
+      // day total ring with prayers counted inside it, per
+      // Ahmed's order prayers -> adhkar -> Quran.
+      Container(
+        padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 12.h),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: AppColor.isDark
+                ? [AppColor.surfaceContainerHigh, AppColor.surfaceContainer]
+                : [AppColor.surfaceContainer, AppColor.surfaceContainerHigh],
           ),
+          borderRadius: BorderRadius.circular(24.r),
+          border: Border.all(
+            color: AppColor.primaryColor1.withValues(alpha: 0.35),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColor.primaryColor1.withValues(
+                alpha: AppColor.isDark ? 0.10 : 0.14,
+              ),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: today.length / worshipTasks.length,
+                    strokeWidth: 7,
+                    color: AppColor.primaryColor1,
+                    backgroundColor: AppColor.primaryColor1.withValues(
+                      alpha: 0.15,
+                    ),
+                  ),
+                  Center(
+                    child: Text(
+                      '${today.length}/${worshipTasks.length}',
+                      style: AppStyle.semiBold18,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 16.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t('عبادات اليوم', "Today's worship"),
+                    style: TextStyle(
+                      color: AppColor.onSurface,
+                      fontSize: 20.sp,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(height: 5.h),
+                  Text(
+                    '${t('الصلوات', 'Prayers')} '
+                    '${today.where(worshipPrayerTasks.contains).length}/'
+                    '${worshipPrayerTasks.length} • '
+                    '${t('سلسلة', 'Streak')} '
+                    '${WorshipStore.streak(_data, _today)} '
+                    '${t('يوم', 'days')}',
+                    style: AppStyle.regular14.copyWith(height: 1.55),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
+      SizedBox(height: 8.h),
+      for (final (heading, tasks) in [
+        (t('الصلوات الخمس', 'The five prayers'), worshipPrayerTasks),
+        (t('الأذكار', 'Adhkar'), worshipAdhkarTasks),
+        (t('القرآن', 'Quran'), const ['quran']),
+      ]) ...[
+        Padding(
+          padding: EdgeInsets.only(top: 10.h, bottom: 6.h),
+          child: Row(
+            children: [
+              Container(
+                width: 4.w,
+                height: 20.h,
+                decoration: BoxDecoration(
+                  color: AppColor.primaryColor1,
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+              SizedBox(width: 8.w),
+              Text(
+                heading,
+                style: AppStyle.semiBold18.copyWith(color: AppColor.onSurface),
+              ),
+              SizedBox(width: 8.w),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 3.h),
+                decoration: BoxDecoration(
+                  color: AppColor.primaryColor1.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999.r),
+                  border: Border.all(
+                    color: AppColor.primaryColor1.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  '${tasks.where(today.contains).length}/${tasks.length}',
+                  style: AppStyle.medium12.copyWith(color: AppColor.badgeGold),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...tasks.map(
+          (task) => StaggeredAppear(
+            index: worshipTasks.indexOf(task),
+            child: Card(
+              margin: EdgeInsets.symmetric(vertical: 3.h),
+              color: today.contains(task)
+                  ? AppColor.primaryColor1.withValues(
+                      alpha: AppColor.isDark ? 0.12 : 0.10,
+                    )
+                  : AppColor.surfaceContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18.r),
+                side: BorderSide(
+                  color: AppColor.primaryColor1.withValues(
+                    alpha: today.contains(task) ? 0.55 : 0.18,
+                  ),
+                ),
+              ),
+              child: CheckboxListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                value: today.contains(task),
+                onChanged: (_) => _toggle(task),
+                title: Text(
+                  labels[task]!,
+                  style: AppStyle.medium16.copyWith(color: AppColor.onSurface),
+                ),
+                subtitle: _kinds[worshipDayKey(_selectedDay)]?[task] == null
+                    ? null
+                    : Text(
+                        _kinds[worshipDayKey(_selectedDay)]![task] ==
+                                PrayerRecordKind.qada
+                            ? t('قضاء', 'Qada')
+                            : t('في وقتها', 'On time'),
+                        style: TextStyle(
+                          color: AppColor.primaryColor1,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                activeColor: AppColor.primaryColor1,
+                checkColor: AppColor.onPrimary,
+                controlAffinity: ListTileControlAffinity.leading,
+                secondary: Container(
+                  width: 40.w,
+                  height: 40.w,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColor.primaryColor1.withValues(alpha: 0.16),
+                    border: Border.all(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Icon(
+                    _taskIcons[task],
+                    color: AppColor.primaryColor1,
+                    size: 20.sp,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -601,7 +962,7 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: ListView(
-              padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 32),
+              padding: EdgeInsets.fromLTRB(24.w, 10.h, 24.w, 32),
               children: [
                 _periodTabs(ar),
                 SizedBox(height: 16.h),
@@ -610,14 +971,6 @@ class _State extends State<WorshipScreen> with WidgetsBindingObserver {
                   WorshipPeriod.week => _weekView(ar, labels),
                   WorshipPeriod.month => _monthView(ar, labels),
                 },
-                SizedBox(height: 16.h),
-                Text(
-                  t(
-                    'بياناتك محفوظة على جهازك فقط.',
-                    'Your data stays on this device only.',
-                  ),
-                  style: AppStyle.regular14,
-                ),
               ],
             ),
           ),

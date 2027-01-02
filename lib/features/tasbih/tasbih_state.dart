@@ -23,6 +23,24 @@ const List<TasbihDhikr> kTasbihPresets = [
 /// Selectable round targets; 0 means free counting with no limit.
 const List<int> kTasbihTargets = [33, 100, 500, 1000, 0];
 
+/// How the bead ring represents a target. Drawing 500/1000 individual
+/// beads would be an unreadable smear, so large targets group counts
+/// per bead while keeping the ring dense and milestone-marked:
+/// 33 → 33 beads ×1, 100 → 100 beads ×1 (like a real 99-bead tasbih),
+/// 500 → 100 beads ×5, 1000 → 100 beads ×10, free → 33 beads cycling.
+({int beads, int perBead, int milestoneEvery}) tasbihBeadLayout(int target) {
+  switch (target) {
+    case 100:
+      return (beads: 100, perBead: 1, milestoneEvery: 33);
+    case 500:
+      return (beads: 100, perBead: 5, milestoneEvery: 100);
+    case 1000:
+      return (beads: 100, perBead: 10, milestoneEvery: 100);
+    default: // 33 and free
+      return (beads: 33, perBead: 1, milestoneEvery: 0);
+  }
+}
+
 /// Immutable tasbih state, persisted on-device only. Delete-my-data
 /// clears SharedPreferences wholesale, so this goes with it.
 class TasbihState {

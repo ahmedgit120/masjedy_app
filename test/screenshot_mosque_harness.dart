@@ -182,6 +182,9 @@ Future<void> setUpScreenshotHarness() async {
       ..addFont(rootBundle.load('assets/fonts/IBMPlexSansArabic-$w.ttf'));
     await loader.load();
   }
+  await (FontLoader('AmiriQuran')
+        ..addFont(rootBundle.load('assets/fonts/AmiriQuran-Regular.ttf')))
+      .load();
   await loadTransliterationFont();
   final icons = FontLoader('MaterialIcons')
     ..addFont(
@@ -197,7 +200,11 @@ Future<void> setUpScreenshotHarness() async {
   await icons.load();
 }
 
-Widget wrapScreenshot(Widget child, {Locale locale = const Locale('ar')}) {
+Widget wrapScreenshot(
+  Widget child, {
+  Locale locale = const Locale('ar'),
+  ThemeData Function()? themeBuilder,
+}) {
   return EasyLocalization(
     supportedLocales: const [Locale('en'), Locale('ar')],
     path: 'assets/translations',
@@ -210,7 +217,7 @@ Widget wrapScreenshot(Widget child, {Locale locale = const Locale('ar')}) {
         splitScreenMode: true,
         builder: (context, _) => MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.darkTheme,
+          theme: themeBuilder?.call() ?? AppTheme.darkTheme,
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.localizationDelegates,

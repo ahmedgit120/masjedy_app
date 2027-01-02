@@ -36,6 +36,15 @@ class AzanCubit extends Cubit<AzanState> {
     }
   }
 
+  /// Re-read the stored value (the adhan-sound picker syncs the
+  /// toggle when a voice / sound-only is chosen there).
+  Future<void> reload() async {
+    _generation++;
+    _loaded = false;
+    _loadFuture = _load();
+    await _loadFuture;
+  }
+
   /// Delete-my-data: back to the first-run default; a load landing
   /// afterwards cannot restore the deleted preference.
   void resetForDelete() {

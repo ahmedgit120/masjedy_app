@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mosques_app/core/services/adhan_sound_settings.dart';
 import 'package:mosques_app/core/services/app_logger.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
@@ -214,6 +215,7 @@ void main() {
       String tzName = 'Africa/Cairo',
       AndroidScheduleMode mode = AndroidScheduleMode.alarmClock,
       DateTime? firstDay,
+      AdhanSoundSettings soundSettings = const AdhanSoundSettings(),
     }) {
       final entries = NotificationService.planNotifications(
         daysFrom(firstDay ?? DateTime(2026, 6, 2, 4), 40),
@@ -227,6 +229,7 @@ void main() {
             azanEnabled: azan,
             ianaTimezone: tzName,
             mode: mode,
+            soundSettings: soundSettings,
           ),
       };
     }
@@ -281,16 +284,33 @@ void main() {
       );
       expect(travelDiff.toSchedule, hasLength(base.length));
 
+      // No voice selected = sound only either way (Ahmed's
+      // default): toggling azan recreates nothing.
       final azanOff = sigs(NotificationHorizonPolicy.ios, azan: false);
       final azanDiff = NotificationService.diffPlan(
         desiredSignatures: azanOff,
         storedSignatures: base,
         pendingIds: base.keys.toSet(),
       );
-      // Only the five prayers' at-time entries change (40);
+      expect(azanDiff.toSchedule, isEmpty);
+
+      // With a voice selected, toggle OFF forces sound only:
+      // only the five prayers' at-time entries change (40);
       // pre-alerts (12) and call-only Sunrise (8) are kept —
       // recreating Sunrise on an azan toggle was signature churn.
-      expect(azanDiff.toSchedule, hasLength(8 * (kMaxPrayers - 1)));
+      const voice = AdhanSoundSettings(soundId: 'adhan_makkah');
+      final voiceOn = sigs(NotificationHorizonPolicy.ios, soundSettings: voice);
+      final voiceOff = sigs(
+        NotificationHorizonPolicy.ios,
+        azan: false,
+        soundSettings: voice,
+      );
+      final voiceDiff = NotificationService.diffPlan(
+        desiredSignatures: voiceOff,
+        storedSignatures: voiceOn,
+        pendingIds: voiceOn.keys.toSet(),
+      );
+      expect(voiceDiff.toSchedule, hasLength(8 * (kMaxPrayers - 1)));
     });
 
     test('legacy IDs are stale and get cancelled after migration', () {
@@ -592,8 +612,16 @@ void main() {
         final ok = await NotificationService.instance
             .cancelAllPrayerNotifications();
         expect(ok, isTrue);
-        // 999001 = preview notification id, also cancelled.
-        expect(cancelled.toSet(), {1250000, 1250001, 1000, 2000, 999001});
+        // 999001 = preview, 999002 = app-lock renewal reminder:
+        // both explicitly cancelled by delete-my-data path.
+        expect(cancelled.toSet(), {
+          1250000,
+          1250001,
+          1000,
+          2000,
+          999001,
+          999002,
+        });
         expect(cancelled, isNot(contains(9999)));
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();

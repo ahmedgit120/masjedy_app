@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/features/mosque_search/models/mosque_image.dart';
@@ -66,6 +67,9 @@ class _MosqueListCardState extends State<MosqueListCard> {
           decoration: BoxDecoration(
             color: AppColor.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(20.r),
+            border: Border.all(
+              color: AppColor.primaryColor1.withValues(alpha: 0.28),
+            ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,8 +112,8 @@ class _MosqueIconBox extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14.r),
       child: Container(
-        width: 76.w,
-        height: 76.w,
+        width: 92.w,
+        height: 92.w,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -127,8 +131,8 @@ class _MosqueIconBox extends StatelessWidget {
             : MosqueImage.isAllowedImageUrl(imageUrl)
             ? CachedNetworkImage(
                 imageUrl: imageUrl!,
-                memCacheWidth: 228,
-                maxWidthDiskCache: 228,
+                memCacheWidth: 276,
+                maxWidthDiskCache: 276,
                 // Wikimedia requires a descriptive User-Agent;
                 // generic clients can be throttled/rejected.
                 httpHeaders: const {
@@ -136,6 +140,9 @@ class _MosqueIconBox extends StatelessWidget {
                       'Masjedy/1.0 (Flutter prayer app; mosque photos)',
                 },
                 fit: BoxFit.cover,
+                fadeInDuration: AppMotion.duration,
+                fadeInCurve: Curves.easeOut,
+                placeholderFadeInDuration: AppMotion.duration,
                 placeholder: (context, url) => _fallbackIcon(),
                 errorWidget: (context, url, error) => _fallbackIcon(),
               )
@@ -144,11 +151,24 @@ class _MosqueIconBox extends StatelessWidget {
     );
   }
 
+  // No photo found for this mosque: a deliberate gold medallion,
+  // not a broken-image look.
   Widget _fallbackIcon() => Center(
-    child: Icon(
-      Icons.mosque_rounded,
-      color: AppColor.primaryColor1,
-      size: 36.sp,
+    child: Container(
+      width: 52.w,
+      height: 52.w,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColor.primaryColor1.withValues(alpha: 0.16),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Icon(
+        Icons.mosque_rounded,
+        color: AppColor.primaryColor1,
+        size: 28.sp,
+      ),
     ),
   );
 }

@@ -27,9 +27,10 @@ void main() {
     // exact logo asset (not the adaptive launcher icon), exact
     // skyline painter, Enter 19sp / Close 17sp semibold.
     expect(kt, contains('flutter_assets/assets/images/slogo.png'));
-    expect(kt, contains('ShieldMosqueLineView'));
-    expect(kt, contains('#35506E'));
-    expect(kt, contains('textSizeSp = 19f'));
+    // Simple Apple-template shield (Ahmed 2027-01-02): no artwork.
+    expect(kt, isNot(contains('ShieldMosqueLineView')));
+    expect(kt, isNot(contains('#35506E')));
+    expect(kt, contains('textSizeSp = 18f'));
     expect(kt, contains('semibold = true'));
     // No second native copy of the rich design: the old native
     // rich sections diverged from the preview and were removed.

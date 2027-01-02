@@ -133,9 +133,28 @@ void main() {
       );
     });
 
-    test('selected sound makes azan toggle irrelevant', () {
+    test('default is sound only: short call, never full adhan', () {
+      // Ahmed 2027-01-02: no selected adhan = each prayer's short
+      // call only, even with the azan toggle on.
+      for (final name in ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
+        expect(sig(entry(name)), contains('snd=${name.toLowerCase()}_call'));
+        expect(sig(entry(name)), sig(entry(name), azan: false));
+      }
+    });
+
+    test('azan toggle off forces sound only despite selected voice', () {
       const s = AdhanSoundSettings(soundId: 'isha_azan');
-      expect(sig(entry('Dhuhr'), s: s), sig(entry('Dhuhr'), azan: false, s: s));
+      // Toggle ON plays the selected voice; OFF is sound only
+      // (short call) — the toggle must actually control sound.
+      expect(sig(entry('Dhuhr'), s: s), contains('snd=isha_azan'));
+      expect(
+        sig(entry('Dhuhr'), azan: false, s: s),
+        contains('snd=dhuhr_call'),
+      );
+      expect(
+        sig(entry('Dhuhr'), s: s),
+        isNot(sig(entry('Dhuhr'), azan: false, s: s)),
+      );
       // But changing the selected sound still recreates.
       expect(
         sig(entry('Dhuhr'), s: s),
@@ -293,7 +312,7 @@ void main() {
     });
   });
 
-  test('keep.xml keeps notification logo + exactly the 10 sounds', () {
+  test('keep.xml keeps notification logo + exactly the 21 sounds', () {
     final keep = File(
       'android/app/src/main/res/raw/keep.xml',
     ).readAsStringSync();
@@ -304,7 +323,7 @@ void main() {
         .where((s) => s.trim().startsWith('@raw/'))
         .map((s) => s.trim().substring(5))
         .toSet();
-    expect(raw, hasLength(10));
+    expect(raw, hasLength(21));
   });
 
   test('distance label Arabic unit + bidi isolate', () {

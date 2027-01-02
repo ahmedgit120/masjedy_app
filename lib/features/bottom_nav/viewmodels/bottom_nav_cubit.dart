@@ -12,7 +12,7 @@ class BottomNavCubit extends Cubit<BottomNavState> {
   }
 
   void changeTab(int index) {
-    if (index < 0 || index > 3 || index == currentIndex) return;
+    if (index < 0 || index > 4 || index == currentIndex) return;
     currentIndex = index;
     if (!isClosed) emit(BottomNavChanged(index));
   }

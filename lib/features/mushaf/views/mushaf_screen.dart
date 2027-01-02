@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:mosques_app/core/motion/app_motion.dart';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -74,7 +75,7 @@ class _MushafScreenState extends State<MushafScreen> {
 
   Future<void> _openReader(int surah, {int? verse}) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      AppPageRoute<void>(
         builder: (_) => MushafReaderScreen(surah: surah, initialVerse: verse),
       ),
     );
@@ -339,7 +340,7 @@ class _MushafScreenState extends State<MushafScreen> {
                 ),
                 Icon(
                   Icons.chevron_right,
-                  color: AppColor.outlineVariant,
+                  color: AppColor.textSecondary,
                   size: 20.sp,
                 ),
               ],

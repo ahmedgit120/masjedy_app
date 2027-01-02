@@ -45,7 +45,7 @@ class _SectionHeader extends StatelessWidget {
     return Text(
       'prayer_schedule'.tr(),
       style: TextStyle(
-        color: AppColor.white,
+        color: AppColor.onSurface,
         fontSize: 20.sp,
         fontWeight: FontWeight.w600,
       ),

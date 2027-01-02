@@ -11,6 +11,8 @@ import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
 import 'package:mosques_app/features/adhkar/models/adhkar_models.dart';
 import 'package:mosques_app/features/seasonal/kahf_repository.dart';
+import 'package:mosques_app/core/services/adhan_sound_settings.dart';
+import 'package:mosques_app/features/more/views/widgets/settings_hero.dart';
 
 /// Verbatim ODbL produced-work attribution for the bundled
 /// time-zone boundary data (timezone_finder 1.0.2, Timezone
@@ -49,6 +51,23 @@ Future<bool> openLicenseLink(
   }
 }
 
+/// MP3Quran attribution shown visibly in التصاريح (not only in
+/// code comments): recitations come straight from MP3Quran
+/// under its published rights statement.
+const String kMp3QuranAttribution =
+    'Recitations provided by MP3Quran (https://www.mp3quran.net), '
+    'streamed/downloaded directly from MP3Quran servers under its '
+    'published rights statement: https://www.mp3quran.net/eng/privacy '
+    'Recordings remain the property of their reciters/rights holders '
+    'and are removed on a rights-holder request.';
+
+/// Amiri Quran font attribution (SIL OFL 1.1), shown visibly in
+/// التصاريح; full licence text ships in assets/fonts/AmiriQuran-OFL.txt.
+const String kAmiriQuranAttribution =
+    'Amiri Quran font, Copyright 2010-2022 The Amiri Quran Project '
+    'Authors (https://github.com/aliftype/amiri). Licensed under the '
+    'SIL Open Font License, Version 1.1: https://openfontlicense.org/';
+
 bool _licensesRegistered = false;
 
 /// Registers the timezone_finder MIT code licence and the ODbL data
@@ -70,6 +89,17 @@ void registerDataLicenses() {
       'bundled. Arabic chapter titles are Masjedy editorial '
       'translations of the dataset English titles.',
     );
+    for (final v in kAdhanVoices) {
+      yield LicenseEntryWithLineBreaks(
+        ['Adhan recording — ${v.nameEn}'],
+        '${v.attribution}\n\nLicence: '
+        '${v.attribution!.contains('CC BY-SA 4.0')
+            ? 'CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/'
+            : v.attribution!.contains('CC0')
+            ? 'CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/'
+            : 'CC BY 3.0 https://creativecommons.org/licenses/by/3.0/'}',
+      );
+    }
     yield const LicenseEntryWithLineBreaks(
       ['Tanzil Quran Text (Uthmani, Version 1.1) — full Mushaf'],
       '$kTanzilAttribution\n\n'
@@ -81,6 +111,12 @@ void registerDataLicenses() {
       'bundled verbatim in the app and read fully offline; the '
       'text is not changed in any way.',
     );
+    yield const LicenseEntryWithLineBreaks([
+      'MP3Quran recitations',
+    ], kMp3QuranAttribution);
+    yield const LicenseEntryWithLineBreaks([
+      'Amiri Quran font',
+    ], kAmiriQuranAttribution);
     yield const LicenseEntryWithLineBreaks(
       ['Noto Sans (transliteration font)'],
       'Noto Sans Italic, Copyright 2015 Google LLC. '
@@ -157,13 +193,61 @@ class LicensesScreen extends StatelessWidget {
     ).showSnackBar(SnackBar(content: Text('open_link_error'.tr())));
   }
 
+  /// Quiet attribution card (التصاريح only, never prominent in
+  /// the main UI): title, plain note, verbatim attribution in
+  /// small text, source links.
+  Widget _attributionCard(
+    BuildContext context, {
+    required String title,
+    required String note,
+    required String body,
+    required List<(String, String)> links,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceContainer,
+        borderRadius: BorderRadius.circular(20.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.22),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: AppStyle.semiBold18),
+          SizedBox(height: 8.h),
+          Text(note, style: AppStyle.regular14.copyWith(height: 1.6)),
+          SizedBox(height: 8.h),
+          Text(
+            body,
+            textDirection: ui.TextDirection.ltr,
+            style: AppStyle.regular14.copyWith(height: 1.6),
+          ),
+          SizedBox(height: 8.h),
+          Wrap(
+            spacing: 8.w,
+            children: [
+              for (final (label, url) in links)
+                TextButton(
+                  onPressed: () => _open(context, url),
+                  child: Text(label),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     registerDataLicenses();
     return Scaffold(
       backgroundColor: AppColor.surfaceDim,
       appBar: AppBar(
-        title: Text('open_source_licenses'.tr(), style: AppStyle.semiBold18),
+        title: Text('licenses_permits'.tr(), style: AppStyle.semiBold18),
         backgroundColor: AppColor.surfaceDim,
         elevation: 0,
         leading: IconButton(
@@ -185,16 +269,20 @@ class LicensesScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('data_sources'.tr(), style: AppStyle.bold18),
-            SizedBox(height: 12.h),
+            SettingsHero(
+              icon: Icons.description_outlined,
+              title: 'licenses_permits'.tr(),
+              subtitle: 'data_sources'.tr(),
+            ),
+            SizedBox(height: 16.h),
             Container(
               width: double.infinity,
               padding: EdgeInsets.all(16.w),
               decoration: BoxDecoration(
                 color: AppColor.surfaceContainer,
-                borderRadius: BorderRadius.circular(16.r),
+                borderRadius: BorderRadius.circular(20.r),
                 border: Border.all(
-                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                  color: AppColor.primaryColor1.withValues(alpha: 0.22),
                 ),
               ),
               child: Column(
@@ -256,9 +344,9 @@ class LicensesScreen extends StatelessWidget {
               padding: EdgeInsets.all(16.w),
               decoration: BoxDecoration(
                 color: AppColor.surfaceContainer,
-                borderRadius: BorderRadius.circular(16.r),
+                borderRadius: BorderRadius.circular(20.r),
                 border: Border.all(
-                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                  color: AppColor.primaryColor1.withValues(alpha: 0.22),
                 ),
               ),
               child: Column(
@@ -308,9 +396,9 @@ class LicensesScreen extends StatelessWidget {
               padding: EdgeInsets.all(16.w),
               decoration: BoxDecoration(
                 color: AppColor.surfaceContainer,
-                borderRadius: BorderRadius.circular(16.r),
+                borderRadius: BorderRadius.circular(20.r),
                 border: Border.all(
-                  color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                  color: AppColor.primaryColor1.withValues(alpha: 0.22),
                 ),
               ),
               child: Column(
@@ -352,6 +440,50 @@ class LicensesScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+
+            SizedBox(height: 16.h),
+            _attributionCard(
+              context,
+              title: 'adhan_recordings_data'.tr(),
+              note: 'adhan_recordings_note'.tr(),
+              body: [
+                for (final v in kAdhanVoices) '${v.nameEn}: ${v.attribution}',
+              ].join('\n\n'),
+              links: const [
+                ('Wikimedia Commons', 'https://commons.wikimedia.org'),
+                ('CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/'),
+                (
+                  'CC BY-SA 4.0',
+                  'https://creativecommons.org/licenses/by-sa/4.0/',
+                ),
+                (
+                  'CC0 1.0',
+                  'https://creativecommons.org/publicdomain/zero/1.0/',
+                ),
+              ],
+            ),
+            SizedBox(height: 16.h),
+            _attributionCard(
+              context,
+              title: 'mp3quran_data'.tr(),
+              note: 'mp3quran_note'.tr(),
+              body: kMp3QuranAttribution,
+              links: const [
+                ('MP3Quran', 'https://www.mp3quran.net'),
+                ('MP3Quran rights', 'https://www.mp3quran.net/eng/privacy'),
+              ],
+            ),
+            SizedBox(height: 16.h),
+            _attributionCard(
+              context,
+              title: 'amiri_font_data'.tr(),
+              note: 'amiri_font_note'.tr(),
+              body: kAmiriQuranAttribution,
+              links: const [
+                ('Amiri Quran', 'https://github.com/aliftype/amiri'),
+                ('SIL OFL 1.1', 'https://openfontlicense.org/'),
+              ],
             ),
             // Commented out at Ahmed's request (2026-12-22): the
             // "open source licenses" button that opened Flutter's

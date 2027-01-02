@@ -192,6 +192,10 @@ void main() {
           initialBookmarks: const [],
         ),
       );
+      // Default is 604-page mode; switch to verse cards.
+      expect(find.byType(PageView), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      await tester.pumpAndSettle();
       expect(find.text(verses[0].text), findsOneWidget);
       await tester.tap(find.text(verses[0].text));
       await tester.pumpAndSettle();

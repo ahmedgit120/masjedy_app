@@ -324,6 +324,76 @@ class NotificationService {
   /// cancellation succeeded, in which case signatures are removed.
   /// Otherwise returns false and keeps the signatures of IDs that
   /// could not be confirmed cancelled, so a retry still knows them.
+  /// App-lock renewal reminder (Ahmed, 2027-01-02): one local
+  /// notification 7 days before the stored 60-day lock horizon
+  /// ends, asking the user to open Masjedy so coverage rolls
+  /// forward. Reserved ID next to the preview ID, deliberately
+  /// NOT a managed prayer ID: the prayer diff must never cancel
+  /// it as stale, and it costs 1 of iOS's 64 pending slots
+  /// (60 prayer + this = 61). Delete-my-data cancels it
+  /// explicitly via [cancelAllPrayerNotifications]; disabling
+  /// the lock cancels it via [cancelAppLockRenewalReminder].
+  static const int appLockRenewalReminderId = 999002;
+
+  Future<void> scheduleAppLockRenewalReminder({
+    required DateTime at,
+    required String language,
+  }) {
+    final epoch = DataEpoch.current;
+    final run = _scheduleQueue.then((_) async {
+      if (!DataEpoch.isCurrent(epoch)) return;
+      if (!at.isAfter(DateTime.now())) return;
+      if (!_initialized) {
+        try {
+          await init();
+        } catch (_) {
+          return;
+        }
+      }
+      final arabic = language.startsWith('ar');
+      try {
+        await _zonedSchedule(
+          appLockRenewalReminderId,
+          arabic ? 'قفل التطبيقات في مسجدي' : 'Masjedy app lock',
+          arabic
+              ? 'افتح مسجدي مرة عشان تغطية قفل التطبيقات تتجدد وتفضل شغالة.'
+              : 'Open Masjedy once so app-lock coverage renews and keeps working.',
+          tz.TZDateTime.from(at, tz.local),
+          const NotificationDetails(
+            android: AndroidNotificationDetails(
+              kPreAlertChannelId,
+              kPreAlertChannelName,
+              channelDescription: kPreAlertChannelDesc,
+              importance: Importance.high,
+              priority: Priority.high,
+            ),
+            iOS: DarwinNotificationDetails(
+              presentAlert: true,
+              presentBadge: false,
+              presentSound: true,
+            ),
+          ),
+          mode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: 'app_lock_renewal',
+        );
+      } catch (e) {
+        AppLogger.exception('NotificationService.appLockRenewal', e);
+      }
+    });
+    _scheduleQueue = run.catchError((Object _) {});
+    return run;
+  }
+
+  Future<void> cancelAppLockRenewalReminder() {
+    final run = _scheduleQueue.then((_) async {
+      try {
+        await _plugin.cancel(id: appLockRenewalReminderId);
+      } catch (_) {}
+    });
+    _scheduleQueue = run.catchError((Object _) {});
+    return run;
+  }
+
   Future<bool> cancelAllPrayerNotifications() {
     final run = _scheduleQueue.then((_) => _cancelAllNow());
     _scheduleQueue = run.then((_) {}, onError: (Object _) {});
@@ -360,10 +430,13 @@ class NotificationService {
     _previewGeneration++;
     _previewDismissTimer?.cancel();
     _previewDismissTimer = null;
-    final toCancel = managedIdsToCancel(
-      pendingIds: pendingIds,
-      storedIds: storedSignatures.keys.toSet(),
-    )..add(previewNotificationId);
+    final toCancel =
+        managedIdsToCancel(
+            pendingIds: pendingIds,
+            storedIds: storedSignatures.keys.toSet(),
+          )
+          ..add(previewNotificationId)
+          ..add(appLockRenewalReminderId);
     final cancelFailed = <int>{};
     await Future.wait([
       for (final id in toCancel)
@@ -634,8 +707,13 @@ class NotificationService {
     // the signature, so irrelevant changes never recreate it
     // (churn): pre-alerts ignore sound entirely; the Fajr alarm
     // ignores the at-time sound/azan toggle; Sunrise is always
-    // call-only; and with a user-selected sound the azan toggle
-    // no longer matters for the five prayers.
+    // call-only; a user-selected adhan is the sound for the five
+    // prayers, and the default (no selection) is sound only —
+    // each prayer's short call, never a full adhan (Ahmed
+    // 2027-01-02). The azan toggle is the master switch: OFF
+    // means sound only (short call) even when a voice is
+    // selected; ON plays the selected voice, or the short call
+    // when none is selected (the sound-only default).
     final String azanPart;
     if (entry.isPreAlert) {
       azanPart = '-';
@@ -643,10 +721,9 @@ class NotificationService {
       azanPart = soundSettings.signaturePart;
     } else {
       final config = kPrayerConfigs[entry.prayerName] ?? kFallbackPrayerConfig;
-      final effectiveSoundId = config.alwaysCallOnly
+      final effectiveSoundId = (config.alwaysCallOnly || !azanEnabled)
           ? config.callSound
-          : (soundSettings.selectedSound?.id ??
-                config.sound(azanEnabled: azanEnabled));
+          : (soundSettings.selectedSound?.id ?? config.callSound);
       azanPart = 'snd=$effectiveSoundId';
     }
     return 'v$contentVersion|$kind|'
@@ -1111,7 +1188,7 @@ class NotificationService {
     // foreground, background maintenance and settings-screen
     // reschedules all honour the same saved sound/alarm choice.
     final soundSettings = AdhanSoundSettings.fromPrefs(prefs);
-    await _ensureSoundChannels(soundSettings);
+    await _ensureSoundChannels(soundSettings, azanEnabled: azanEnabled);
     final entries = planNotifications(
       prayerDays,
       now,
@@ -1478,7 +1555,10 @@ class NotificationService {
   /// Disturb by default policy — the strongest behaviour
   /// Android permits a notification, still not a guarantee
   /// (alarm volume at zero, custom DND, OEM restrictions).
-  Future<void> _ensureSoundChannels(AdhanSoundSettings settings) async {
+  Future<void> _ensureSoundChannels(
+    AdhanSoundSettings settings, {
+    bool azanEnabled = true,
+  }) async {
     if (!Platform.isAndroid) return;
     try {
       final android = _plugin
@@ -1486,7 +1566,7 @@ class NotificationService {
             AndroidFlutterLocalNotificationsPlugin
           >();
       if (android == null) return;
-      final selected = settings.selectedSound;
+      final selected = azanEnabled ? settings.selectedSound : null;
       if (selected != null) {
         await android.createNotificationChannel(
           AndroidNotificationChannel(
@@ -1574,8 +1654,29 @@ class NotificationService {
   /// duration plus a small buffer, then it dismisses itself
   /// instead of lingering in the shade (a full adhan preview
   /// previously stayed until manually swiped away).
-  static Duration previewDismissAfter(AdhanSound sound) =>
-      Duration(seconds: sound.durationSeconds + 2);
+  static Duration previewDismissAfter(AdhanSound sound, {bool? isIOS}) {
+    // iOS bundles only the first 29s of a full adhan (30s
+    // notification-sound limit): dismissing after the Android
+    // full duration left a silent preview sitting in the shade
+    // for minutes on iPhone.
+    final seconds = (isIOS ?? Platform.isIOS) && sound.isFullAdhan
+        ? (sound.durationSeconds < 29 ? sound.durationSeconds : 29)
+        : sound.durationSeconds;
+    return Duration(seconds: seconds + 2);
+  }
+
+  /// Human name for the preview notification body — never the
+  /// raw sound id (`adhan_makkah`) the user used to see.
+  static String previewDisplayName(AdhanSound sound, {bool arabic = false}) {
+    if (arabic && sound.nameAr != null) return sound.nameAr!;
+    if (sound.nameEn != null) return sound.nameEn!;
+    if (sound.prayerName.isNotEmpty) {
+      return sound.isFullAdhan
+          ? '${sound.prayerName} adhan'
+          : '${sound.prayerName} call';
+    }
+    return 'Adhan';
+  }
 
   /// Immediate preview of [sound] through a real notification on
   /// its dedicated preview channel (alarm audio stream, see
@@ -1592,14 +1693,20 @@ class NotificationService {
   /// serialized and generation-guarded: rapid taps can never
   /// interleave shows or let an older dismiss timer cancel a
   /// newer preview.
-  Future<bool> previewAdhanSound(AdhanSound sound) {
+  Future<bool> previewAdhanSound(AdhanSound sound, {String? displayName}) {
     final generation = ++_previewGeneration;
-    final run = _previewQueue.then((_) => _previewNow(sound, generation));
+    final run = _previewQueue.then(
+      (_) => _previewNow(sound, generation, displayName: displayName),
+    );
     _previewQueue = run.then((_) {}, onError: (Object _) {});
     return run;
   }
 
-  Future<bool> _previewNow(AdhanSound sound, int generation) async {
+  Future<bool> _previewNow(
+    AdhanSound sound,
+    int generation, {
+    String? displayName,
+  }) async {
     if (!_initialized) await init();
     if (generation != _previewGeneration) return false;
     // Explicit user tap: if permission is denied the preview
@@ -1615,7 +1722,7 @@ class NotificationService {
     await _plugin.show(
       id: previewNotificationId,
       title: 'Masjedy',
-      body: sound.id,
+      body: displayName ?? previewDisplayName(sound),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           sound.previewChannelId,
@@ -1699,18 +1806,21 @@ class NotificationService {
     AdhanSoundSettings soundSettings = const AdhanSoundSettings(),
   }) {
     final config = kPrayerConfigs[name] ?? kFallbackPrayerConfig;
-    // A user-selected sound is THE at-time sound for the five
-    // prayers; Sunrise (not a prayer) keeps its short call.
-    final selected = config.alwaysCallOnly ? null : soundSettings.selectedSound;
-    final defaultSoundId = config.sound(azanEnabled: azanEnabled);
+    // A user-selected adhan is THE at-time sound for the five
+    // prayers; the default (no selection) is sound only — each
+    // prayer's short call, no full adhan (Ahmed 2027-01-02).
+    // Sunrise (not a prayer) always keeps its short call, and
+    // the azan toggle OFF forces sound only even with a voice
+    // selected (the toggle must actually control the sound).
+    final selected = (config.alwaysCallOnly || !azanEnabled)
+        ? null
+        : soundSettings.selectedSound;
     final effectiveSound =
-        selected ?? adhanSoundById(defaultSoundId) ?? kAdhanSounds[1];
+        selected ?? adhanSoundById(config.callSound) ?? kAdhanSounds[0];
     return NotificationDetails(
       android: AndroidNotificationDetails(
-        selected?.channelId ?? config.channelId(azanEnabled: azanEnabled),
-        selected != null
-            ? 'Adhan sound'
-            : config.channelDisplayName(azanEnabled: azanEnabled),
+        selected?.channelId ?? config.callChannelId,
+        selected != null ? 'Adhan sound' : config.channelName,
         channelDescription: config.channelDescription,
         importance: Importance.max,
         priority: Priority.max,

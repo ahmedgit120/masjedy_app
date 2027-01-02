@@ -2,21 +2,22 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const worshipTasks = [
-  'fajr',
-  'dhuhr',
-  'asr',
-  'maghrib',
-  'isha',
-  'morning_adhkar',
-  'evening_adhkar',
-  'quran',
-];
+/// Tracking order (Ahmed, 2027-01-02): the five prayers first,
+/// then adhkar, then Quran. Prayers count in the day total.
+const worshipPrayerTasks = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const worshipAdhkarTasks = ['morning_adhkar', 'evening_adhkar'];
+const worshipTasks = [...worshipPrayerTasks, ...worshipAdhkarTasks, 'quran'];
+
+/// How a prayer was recorded (Ahmed 2027-01-02): prayed in its
+/// time, or made up later (qada). Both count in the day total.
+enum PrayerRecordKind { onTime, qada }
+
 String worshipDayKey(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class WorshipStore {
   static const prefsKey = 'worship_tracking_v1';
+  static const prayerKindsKey = 'worship_prayer_kinds_v1';
   static Map<String, Set<String>> decode(String? raw) {
     if (raw == null || raw.isEmpty) return {};
     final Object? decoded;
@@ -99,6 +100,84 @@ class WorshipStore {
     final d = DateTime(day.year, day.month, day.day);
     final t = DateTime(today.year, today.month, today.day);
     return !d.isAfter(t) && !d.isBefore(t.subtract(const Duration(days: 364)));
+  }
+
+  static Map<String, Map<String, PrayerRecordKind>> decodeKinds(String? raw) {
+    if (raw == null || raw.isEmpty) return {};
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return {};
+    }
+    if (decoded is! Map) return {};
+    final out = <String, Map<String, PrayerRecordKind>>{};
+    for (final e in decoded.entries) {
+      final key = '${e.key}';
+      if (!_isDayKey(key) || e.value is! Map) continue;
+      out[key] = {
+        for (final t in (e.value as Map).entries)
+          if (worshipPrayerTasks.contains('${t.key}'))
+            '${t.key}': t.value == 'qada'
+                ? PrayerRecordKind.qada
+                : PrayerRecordKind.onTime,
+      };
+    }
+    return out;
+  }
+
+  static String encodeKinds(Map<String, Map<String, PrayerRecordKind>> d) =>
+      jsonEncode(
+        d.map(
+          (k, v) => MapEntry(k, v.map((t, kind) => MapEntry(t, kind.name))),
+        ),
+      );
+
+  static Future<Map<String, Map<String, PrayerRecordKind>>> loadKinds() async {
+    final p = await SharedPreferences.getInstance();
+    return decodeKinds(p.getString(prayerKindsKey));
+  }
+
+  static Future<void> saveKinds(
+    Map<String, Map<String, PrayerRecordKind>> kinds,
+  ) {
+    final snapshot = {
+      for (final e in kinds.entries) e.key: {...e.value},
+    };
+    final run = _saveQueue.then((_) async {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(prayerKindsKey, encodeKinds(snapshot));
+    });
+    _saveQueue = run.catchError((Object _) {});
+    return run;
+  }
+
+  /// Record a prayer directly in the tracking table (Ahmed:
+  /// «صليت الحمد لله» adds it straight away), with its kind.
+  static Future<void> recordPrayer(
+    String prayer,
+    PrayerRecordKind kind, {
+    DateTime? day,
+  }) async {
+    if (!worshipPrayerTasks.contains(prayer)) return;
+    final when = day ?? DateTime.now();
+    // Never record into a future day (clock skew / stale screen):
+    // prune() would drop it on save anyway, silently losing it.
+    final today = DateTime.now();
+    if (DateTime(
+      when.year,
+      when.month,
+      when.day,
+    ).isAfter(DateTime(today.year, today.month, today.day))) {
+      return;
+    }
+    final key = worshipDayKey(when);
+    final data = await load();
+    (data[key] ??= {}).add(prayer);
+    final kinds = await loadKinds();
+    (kinds[key] ??= {})[prayer] = kind;
+    await save(data);
+    await saveKinds(kinds);
   }
 
   static int streak(Map<String, Set<String>> data, DateTime today) {

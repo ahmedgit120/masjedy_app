@@ -15,6 +15,17 @@ const String kAdhkarAssetPath = 'assets/data/adhkar_opendua_v0.0.5.json';
 /// Chapter 27 in Hisn al-Muslim: morning & evening remembrances.
 const String kMorningEveningChapterId = 'chapter-000027';
 
+/// Time-aware morning/evening wording (Ahmed, 2027-01-02):
+/// «أصبحنا وأصبح الملك لله» in the morning, «أمسينا وأمسى
+/// الملك لله» at night — every morning/evening variation
+/// switches automatically by the clock. Morning runs
+/// 04:00–16:59 (after Fajr, before the evening adhkar time
+/// after Asr); evening otherwise. The manual صباحًا/مساءً
+/// chips still override per entry, and explicitly opening
+/// Morning/Evening from the adhkar home is always respected.
+String adhkarTimeVariationId(DateTime now) =>
+    (now.hour >= 4 && now.hour < 17) ? 'morning' : 'evening';
+
 class AdhkarTag {
   const AdhkarTag({
     required this.id,
@@ -184,6 +195,20 @@ class AdhkarEntry {
       }
     }
     return '';
+  }
+
+  bool get hasMorningEvening =>
+      variations.any((v) => v.id == 'morning') &&
+      variations.any((v) => v.id == 'evening');
+
+  /// Default variation: explicit preference first, then the
+  /// time-aware morning/evening wording, then the first.
+  AdhkarVariation defaultVariation(String? preferredId, DateTime now) {
+    if (preferredId != null) return variationById(preferredId);
+    if (hasMorningEvening) {
+      return variationById(adhkarTimeVariationId(now));
+    }
+    return variations.first;
   }
 
   AdhkarVariation variationById(String? id) {

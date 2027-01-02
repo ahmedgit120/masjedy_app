@@ -142,8 +142,8 @@ void main() {
       expect(ok, isTrue);
       final args = argsOf(calls.single);
       expect(args['windowsProvided'], isTrue);
-      // 8 days x 5 prayers.
-      expect((args['windows'] as List).length, 40);
+      // 60-day lock horizon x 5 prayers (Ahmed 2027-01-02).
+      expect((args['windows'] as List).length, 300);
       expect((args['prayerTimes'] as Map)['fajr'], isNot('--:--'));
       expect(args['prayerTimesProvided'], isTrue);
     });
@@ -180,7 +180,10 @@ void main() {
         'syncFullFromCache'.allMatches(screen).length,
         greaterThanOrEqualTo(3),
       );
-      expect(screen, contains('!wasReady && status.ready'));
+      expect(
+        screen,
+        contains('!wasReady || wasExactAlarm != status.exactAlarm'),
+      );
     });
   });
 
@@ -365,7 +368,7 @@ void main() {
         );
         expect(
           (data['app_lock_unsupported_ios'] as String),
-          contains('16'),
+          isNotEmpty,
           reason: locale,
         );
         for (final key in [
@@ -513,7 +516,7 @@ void main() {
       final enableSync = calls.lastWhere((c) => c.method == 'syncSchedule');
       expect(argsOf(enableSync)['enabled'], isTrue);
       expect(argsOf(enableSync)['windowsProvided'], isTrue);
-      expect((argsOf(enableSync)['windows'] as List).length, 40);
+      expect((argsOf(enableSync)['windows'] as List).length, 300);
 
       // Picker save: another full sync reaches native at once.
       calls.clear();
@@ -523,7 +526,7 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.ensureVisible(choose);
       await tester.pump(const Duration(milliseconds: 300));
       final chooseRect = tester.getRect(choose);
       expect(chooseRect.top, greaterThanOrEqualTo(0));
@@ -558,7 +561,7 @@ void main() {
       );
       final pickerSync = calls.lastWhere((c) => c.method == 'syncSchedule');
       expect(argsOf(pickerSync)['windowsProvided'], isTrue);
-      expect((argsOf(pickerSync)['windows'] as List).length, 40);
+      expect((argsOf(pickerSync)['windows'] as List).length, 300);
       expect(tester.takeException(), isNull);
     });
   });

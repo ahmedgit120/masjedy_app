@@ -9,6 +9,7 @@ import '../home/model/prayer_method_mapper.dart';
 import '../../core/services/background_reschedule_service.dart';
 import '../../core/services/data_epoch.dart';
 import '../../core/services/home_widget_service.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/services/prayer_cache_service.dart';
 import '../../core/services/prayer_settings_service.dart';
 import '../../core/utils/location_utils.dart';
@@ -23,11 +24,15 @@ class LockableApp {
     required this.packageName,
     required this.label,
     required this.isSystem,
+    this.iconBytes,
   });
 
   final String packageName;
   final String label;
   final bool isSystem;
+
+  /// PNG app icon from Android PackageManager (Phase 2 picker).
+  final Uint8List? iconBytes;
 
   static LockableApp? fromChannel(Object? value) {
     if (value is! Map) return null;
@@ -38,7 +43,19 @@ class LockableApp {
       packageName: packageName,
       label: label is String && label.isNotEmpty ? label : packageName,
       isSystem: value['isSystem'] == true,
+      iconBytes: _iconBytes(value['icon']),
     );
+  }
+
+  /// Channel delivers Uint8List; accept a plain int list too
+  /// (other senders/tests) and treat empty as no icon so the
+  /// picker shows its fallback instead of a broken image.
+  static Uint8List? _iconBytes(Object? raw) {
+    if (raw is Uint8List) return raw.isEmpty ? null : raw;
+    if (raw is List && raw.isNotEmpty && raw.every((e) => e is int)) {
+      return Uint8List.fromList(raw.cast<int>());
+    }
+    return null;
   }
 }
 
@@ -56,6 +73,7 @@ class AppLockStatus {
     this.exactAlarm = true,
     this.testActive = false,
     this.armedUntilEpoch = 0,
+    this.storedUntilEpoch = 0,
   });
 
   /// 'android' | 'ios' | 'unsupported'
@@ -70,8 +88,10 @@ class AppLockStatus {
   final bool lockActive;
 
   /// Native scheduling error code (QA-C7), e.g.
-  /// 'interval_too_short' / 'device_activity_failed' on iOS.
-  /// Null when the last sync scheduled cleanly.
+  /// 'device_activity_failed' on iOS. Null when the last sync
+  /// scheduled cleanly. Internal codes that are not the user's
+  /// fault (legacy 'interval_too_short' padding, B8) are
+  /// normalized away in [fromChannel], never shown.
   final String? lastError;
 
   /// False when the OS cannot run the lock at all (iOS < 16:
@@ -95,20 +115,45 @@ class AppLockStatus {
 
   /// Epoch SECONDS until which native prayer activities are
   /// actually scheduled (iOS `armedUntilEpoch`; 0 = nothing
-  /// armed / platform does not report it, e.g. Android). This is
-  /// the scheduled-activity horizon, not a guarantee: the iOS
-  /// monitor tops up from the stored 8-day window set, and
-  /// background renewal is best-effort at iOS's discretion.
+  /// armed / platform does not report it, e.g. Android). Apple
+  /// caps DeviceActivity at 20 concurrent activities, so only
+  /// the soonest 18 prayer windows are armed at once; the
+  /// monitor tops up from the stored window set as they elapse.
   final double armedUntilEpoch;
+
+  /// Epoch SECONDS of the last stored effective window end
+  /// (iOS `storedUntilEpoch`): the full coverage the monitor
+  /// will chain through even if the app is never opened.
+  final double storedUntilEpoch;
 
   DateTime? get armedUntil => armedUntilEpoch > 0
       ? DateTime.fromMillisecondsSinceEpoch((armedUntilEpoch * 1000).round())
       : null;
 
+  DateTime? get storedUntil => storedUntilEpoch > 0
+      ? DateTime.fromMillisecondsSinceEpoch((storedUntilEpoch * 1000).round())
+      : null;
+
+  /// End of real lock coverage, honestly (B2/B3): the stored
+  /// horizon only counts while the chain is alive — at least
+  /// one activity actually armed for the monitor to top up
+  /// from, and no native scheduling failure. Stored windows
+  /// with nothing armed (authorization lost, registration
+  /// failed) will never fire, so claiming coverage to the
+  /// stored end would be false; only the armed end is real
+  /// then (null when nothing is armed).
+  DateTime? get coverageUntil {
+    final stored = storedUntil;
+    final armed = armedUntil;
+    if (armed == null) return null;
+    if (stored == null || lastError != null) return armed;
+    return stored.isAfter(armed) ? stored : armed;
+  }
+
   /// How much scheduled coverage remains from [now] (never
-  /// negative). Null when native reports no armed horizon.
+  /// negative). Null when native reports no horizon.
   Duration? coverageRemaining({DateTime? now}) {
-    final until = armedUntil;
+    final until = coverageUntil;
     if (until == null) return null;
     final remaining = until.difference(now ?? DateTime.now());
     return remaining.isNegative ? Duration.zero : remaining;
@@ -153,6 +198,9 @@ class AppLockStatus {
     // Normalize the legacy code to the canonical one so the UI
     // translation key (app_lock_error_unsupported_ios) resolves.
     if (lastError == 'unsupported_os') lastError = 'unsupported_ios';
+    // B8: short-interval padding is internal; a user-chosen
+    // 5/10-minute duration is valid, not an error to show.
+    if (lastError == 'interval_too_short') lastError = null;
     final supported = value['supported'] is bool
         ? value['supported'] as bool
         : !(lastError == 'unsupported_ios' ||
@@ -172,6 +220,9 @@ class AppLockStatus {
       armedUntilEpoch: value['armedUntilEpoch'] is num
           ? (value['armedUntilEpoch'] as num).toDouble()
           : 0,
+      storedUntilEpoch: value['storedUntilEpoch'] is num
+          ? (value['storedUntilEpoch'] as num).toDouble()
+          : 0,
     );
   }
 }
@@ -186,8 +237,7 @@ class AppLockStatus {
 /// native side is absent, e.g. in tests or on desktop.
 class AppLockService {
   AppLockService({MethodChannel? channel})
-    : _channel =
-          channel ?? const MethodChannel('com.masjedy.app/app_lock');
+    : _channel = channel ?? const MethodChannel('com.masjedy.app/app_lock');
 
   final MethodChannel _channel;
 
@@ -265,20 +315,6 @@ class AppLockService {
     return run;
   }
 
-  Future<void> _enqueueVoid(
-    Future<void> Function() op, {
-    int? epoch,
-    int? settingsVersion,
-    DeleteTombstoneCapture? tombstoneCapture,
-  }) async {
-    await _enqueue<void>(
-      op,
-      epoch: epoch,
-      settingsVersion: settingsVersion,
-      tombstoneCapture: tombstoneCapture,
-    );
-  }
-
   Future<AppLockStatus> status() async {
     try {
       final result = await _channel.invokeMethod<Object?>('status');
@@ -298,7 +334,35 @@ class AppLockService {
 
   /// All launchable installed apps (Android). The user picks which
   /// ones lock; everything else stays usable.
-  Future<List<LockableApp>> listApps() async {
+  static Future<List<LockableApp>>? _appsCache;
+  static DateTime? _appsCacheAt;
+  static MethodChannel? _appsCacheChannel;
+
+  Future<List<LockableApp>> listApps() {
+    final at = _appsCacheAt;
+    // Cache is keyed by channel: a different channel (tests, a
+    // rebuilt engine) must never be served another channel's
+    // app list. Empty results are not cached (below), so a
+    // transient native failure retries on the next open; a
+    // successful list is reused for 5 minutes (icon rendering
+    // for every installed app is the expensive part).
+    if (_appsCache != null &&
+        identical(_appsCacheChannel, _channel) &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 5)) {
+      return _appsCache!;
+    }
+    _appsCacheAt = DateTime.now();
+    _appsCacheChannel = _channel;
+    final future = _listAppsNow();
+    _appsCache = future;
+    future.then((apps) {
+      if (apps.isEmpty && identical(_appsCache, future)) _appsCache = null;
+    });
+    return future;
+  }
+
+  Future<List<LockableApp>> _listAppsNow() async {
     try {
       final result = await _channel.invokeMethod<Object?>('listApps');
       if (result is! List) return const [];
@@ -314,11 +378,18 @@ class AppLockService {
       return const [];
     } on PlatformException {
       return const [];
+    } catch (_) {
+      // Codec/shape surprises must degrade to the picker's
+      // empty state, not an unhandled future that leaves the
+      // sheet spinning (and a poisoned cache entry).
+      return const [];
     }
   }
 
-  Future<void> openUsageAccessSettings() => _invoke('openUsageAccessSettings');
-  Future<void> openOverlaySettings() => _invoke('openOverlaySettings');
+  Future<bool> openUsageAccessSettings() => _invoke('openUsageAccessSettings');
+  Future<bool> openOverlaySettings() => _invoke('openOverlaySettings');
+  Future<bool> openExactAlarmSettings() => _invoke('openExactAlarmSettings');
+  Future<bool> openScreenTimeSettings() => _invoke('openScreenTimeSettings');
 
   /// iOS: request Screen Time (.individual) authorization.
   Future<bool> requestScreenTimeAuthorization() async {
@@ -367,7 +438,10 @@ class AppLockService {
   ///   for the window it belongs to (QA-C4).
   /// - enabled=false disarms everything (alarms, schedules, shield,
   ///   overlay service) but keeps selection/settings for re-enable.
-  Future<void> syncSchedule({
+  /// Returns true only when native confirmed the sync (B2/B3);
+  /// a dropped (superseded/delete-raced) or failed sync is
+  /// false, never silently reported as success.
+  Future<bool> syncSchedule({
     required AppLockSettings settings,
     required List<AppLockWindow>? windows,
     Map<String, String> prayerTimes = const {},
@@ -378,7 +452,7 @@ class AppLockService {
     // Enqueued synchronously in call order (see
     // AppLockSettingsVersion): the queue must order taps, not
     // whichever async preparation happened to finish first.
-    return _enqueueVoid(
+    return _enqueue<bool>(
       () => _syncScheduleNow(
         settings: settings,
         windows: windows,
@@ -387,12 +461,12 @@ class AppLockService {
       epoch: epoch,
       settingsVersion: settingsVersion,
       tombstoneCapture: tombstoneCapture,
-    );
+    ).then((value) => value ?? false);
   }
 
   /// The native call itself, for callers already running inside
   /// the queue (full sync). Must never be called outside it.
-  Future<void> _syncScheduleNow({
+  Future<bool> _syncScheduleNow({
     required AppLockSettings settings,
     required List<AppLockWindow>? windows,
     Map<String, String> prayerTimes = const {},
@@ -423,7 +497,7 @@ class AppLockService {
     // prayers / empty prayer times instead of keeping stale ones.
     final noPrayers = settings.includedPrayers.isEmpty;
     final effectiveWindows = noPrayers ? const <AppLockWindow>[] : windows;
-    return _invoke('syncSchedule', {
+    final nativeOk = await _invoke('syncSchedule', {
       'enabled': settings.enabled,
       'durationMinutes': settings.durationMinutes,
       'theme': settings.theme,
@@ -441,6 +515,30 @@ class AppLockService {
       'prayerTimesProvided': prayerTimes.isNotEmpty,
       'language': language,
     });
+    // Renewal reminder: only on native success (B2/B3) — a
+    // failed sync left the old stored set in place, so its
+    // reminder must stay exactly as it was. Only a provided
+    // window set changes it.
+    // Settings-only syncs (windows == null) keep the existing
+    // reminder, matching the stored set native kept. Disabled /
+    // no-prayers / empty provided set cancels it. Best-effort:
+    // a reminder failure must never fail the lock sync.
+    try {
+      if (nativeOk && effectiveWindows != null) {
+        final reminderAt = settings.enabled
+            ? renewalReminderAt(effectiveWindows)
+            : null;
+        if (reminderAt != null) {
+          await NotificationService.instance.scheduleAppLockRenewalReminder(
+            at: reminderAt,
+            language: language ?? 'en',
+          );
+        } else {
+          await NotificationService.instance.cancelAppLockRenewalReminder();
+        }
+      }
+    } catch (_) {}
+    return nativeOk;
   }
 
   /// Delete-my-data native clear (QA-C2): wipes the native lock
@@ -481,11 +579,14 @@ class AppLockService {
   /// window + bypass, runs the test under a neutral label, and
   /// restores the real window when the test ends. A sync during
   /// the test updates the snapshot, never kills/strands it.
-  Future<void> startTestLock(int minutes) => _enqueueVoid(
+  /// True only when native confirmed the test actually
+  /// started; the UI must not claim success on failure (B3).
+  Future<bool> startTestLock(int minutes) => _enqueue<bool>(
     () => _invoke('startTestLock', {'minutes': minutes, 'isolated': true}),
-  );
+  ).then((value) => value ?? false);
 
-  Future<void> stopLock() => _enqueueVoid(() => _invoke('stopLock'));
+  Future<bool> stopLock() =>
+      _enqueue<bool>(() => _invoke('stopLock')).then((v) => v ?? false);
 
   /// iOS: the shield's "Open Masjedy" button flags a pending
   /// in-app lock screen. Returns its prayer/theme/remaining
@@ -508,43 +609,81 @@ class AppLockService {
   /// Simplified flow (Ahmed, 2026-12-26): prayed lifts the lock
   /// for the rest of the window and the user stays in / lands in
   /// Masjedy, then opens whichever app they want themselves.
-  Future<void> prayed() => _enqueueVoid(() => _invoke('prayed'));
+  Future<bool> prayed() =>
+      _enqueue<bool>(() => _invoke('prayed')).then((v) => v ?? false);
 
   /// Remind later: apps open for 5 minutes, then the lock
   /// returns and the same lock screen repeats.
-  Future<void> remindLater() => _enqueueVoid(() => _invoke('remindLater'));
+  Future<bool> remindLater() =>
+      _enqueue<bool>(() => _invoke('remindLater')).then((v) => v ?? false);
 
   /// Emergency open: lifts the lock for the rest of the window.
-  Future<void> emergencyOpen() => _enqueueVoid(() => _invoke('emergencyOpen'));
+  Future<bool> emergencyOpen() =>
+      _enqueue<bool>(() => _invoke('emergencyOpen')).then((v) => v ?? false);
 
   /// Android rich-screen handoff: after remind/emergency, send
   /// Masjedy to back so the previously locked app reappears.
-  Future<void> returnToPreviousApp() =>
-      _enqueueVoid(() => _invoke('returnToPreviousApp'));
+  Future<bool> returnToPreviousApp() => _enqueue<bool>(
+    () => _invoke('returnToPreviousApp'),
+  ).then((v) => v ?? false);
 
-  Future<void> _invoke(String method, [Object? arguments]) async {
+  /// Native result, honestly (B2/B3): true only when native
+  /// confirmed success. Both engines now return a Bool for
+  /// every mutating call; a null result is the legacy
+  /// success-with-no-value spelling and counts as success,
+  /// while a missing engine or a PlatformException is a
+  /// failure the caller must not paper over.
+  Future<bool> _invoke(String method, [Object? arguments]) async {
     try {
-      await _channel.invokeMethod<Object?>(method, arguments);
+      final result = await _channel.invokeMethod<Object?>(method, arguments);
+      return result == null || result == true;
     } on MissingPluginException {
-      // No native engine (tests/desktop): settings still persist.
+      // No native engine (tests/desktop): nothing was armed.
+      return false;
     } on PlatformException {
       // Native side reported a failure; status() reflects reality.
+      return false;
     }
   }
 
   /// Days of lock windows handed to native on each prayer sync.
-  /// Android stores all of them and re-arms window-to-window from
-  /// its receiver, so the lock survives days without opening the
-  /// app (QA-C8); iOS schedules at most the next 20 DeviceActivity
-  /// intervals (Apple's cap) from the same stored set, topping up
-  /// from it as intervals elapse. Background maintenance tries to
-  /// re-sync on a 6-hour cycle, but iOS decides if/when it runs
-  /// (best-effort, no 6-hour guarantee, nothing after force-quit).
-  /// Honest limit, surfaced in the UI: if Masjedy is not opened
-  /// for more than [horizonDays] days and background renewal did
-  /// not run, locking (and on iOS the adhan horizon) stops until
-  /// the app is opened again. See docs/ios-app-locking.md.
-  static const int horizonDays = 8;
+  ///
+  /// This is OUR horizon, not an Apple limit (Ahmed, 2027-01-02:
+  /// the old 8 was inherited from the iOS notification horizon,
+  /// where Apple's 64-pending-notification cap forces 8 days of
+  /// adhan). DeviceActivity has no such day cap: Apple caps only
+  /// CONCURRENT activities (20; we arm 18 prayer + relock +
+  /// test), and the monitor extension tops up from the stored
+  /// window set as intervals end, chaining through the whole
+  /// stored set even if Masjedy is never opened and background
+  /// renewal never runs. Android likewise re-arms window to
+  /// window from its stored set. So the lock horizon is 60 days
+  /// (300 windows, trivial storage), refreshed on every app
+  /// open and every background maintenance run. Honest limit:
+  /// after 60 days unopened (and no background renewal), or
+  /// after travel to another place without opening the app,
+  /// stored windows end / are for the old place until the next
+  /// open. A renewal reminder notification fires 7 days before
+  /// the stored horizon ends (see [renewalReminderAt]).
+  static const int horizonDays = 60;
+
+  /// When to remind the user to open Masjedy before stored lock
+  /// coverage runs out: 7 days before the last window ends.
+  /// Null when there is nothing to remind about (no windows, or
+  /// the reminder instant is already past/imminent).
+  static DateTime? renewalReminderAt(
+    List<AppLockWindow> windows, {
+    DateTime? now,
+  }) {
+    if (windows.isEmpty) return null;
+    var lastEnd = windows.first.end;
+    for (final w in windows) {
+      if (w.end.isAfter(lastEnd)) lastEnd = w.end;
+    }
+    final at = lastEnd.subtract(const Duration(days: 7));
+    final reference = now ?? DateTime.now();
+    return at.isAfter(reference.add(const Duration(hours: 1))) ? at : null;
+  }
 
   /// Recomputes lock windows from the same prayer times the app
   /// displays (no parallel calculation for today) plus the
@@ -783,11 +922,11 @@ class AppLockService {
       if (!settings.enabled || settings.includedPrayers.isEmpty) {
         // Disabled keeps stored windows for re-enable; empty
         // selection forces provided-empty inside _syncScheduleNow.
-        await _syncScheduleNow(
+        final ok = await _syncScheduleNow(
           settings: settings,
           windows: settings.enabled ? const <AppLockWindow>[] : null,
         );
-        return settings.enabled;
+        return ok && settings.enabled;
       }
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -886,7 +1025,8 @@ class AppLockService {
           ? const <String, DateTime>{}
           : prayerDays.first;
       if (!DataEpoch.isCurrent(epoch)) return false;
-      await _syncScheduleNow(
+      // Full set sent AND native confirmed it (B2/B3).
+      return await _syncScheduleNow(
         settings: settings,
         windows: capAppLockWindows(windows),
         prayerTimes: {
@@ -894,7 +1034,6 @@ class AppLockService {
             prayer: hhmm(today[prayer[0].toUpperCase() + prayer.substring(1)]),
         },
       );
-      return true;
     } catch (_) {
       // Never break the settings screen over a sync; fall back
       // to settings-only so native at least sees the new state.

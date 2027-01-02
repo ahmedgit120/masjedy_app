@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -13,11 +14,14 @@ import 'adhkar_chapter_screen.dart';
 /// topical categories (dataset tags) and all 132 chapters.
 /// Content is the bundled OpenDua v0.0.5 dataset — fully offline.
 class AdhkarScreen extends StatefulWidget {
-  const AdhkarScreen({super.key, this.dataset, this.repository});
+  const AdhkarScreen({super.key, this.dataset, this.repository, this.now});
 
   /// Test seams: inject a parsed dataset or a repository.
   final AdhkarDataset? dataset;
   final AdhkarRepository? repository;
+
+  /// Clock seam for the time-aware morning/evening hero.
+  final DateTime? now;
 
   @override
   State<AdhkarScreen> createState() => _AdhkarScreenState();
@@ -69,7 +73,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     final dataset = _dataset!;
     Navigator.of(context)
         .push(
-          MaterialPageRoute<void>(
+          AppPageRoute<void>(
             builder: (_) => AdhkarChapterScreen(
               dataset: dataset,
               title: chapter.title(_isAr),
@@ -86,7 +90,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     final dataset = _dataset!;
     Navigator.of(context)
         .push(
-          MaterialPageRoute<void>(
+          AppPageRoute<void>(
             builder: (_) => AdhkarChapterScreen(
               dataset: dataset,
               title: title,
@@ -157,6 +161,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 0),
               sliver: SliverList.list(
                 children: [
+                  _timeHero(dataset),
+                  SizedBox(height: 12.h),
                   Text(
                     'adhkar_subtitle'.tr(),
                     style: AppStyle.regular14.copyWith(height: 1.5),
@@ -198,14 +204,130 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
+  /// Hero for the wording that fits the clock right now:
+  /// «أصبحنا وأصبح الملك لله» by day, «أمسينا وأمسى الملك
+  /// لله» at night (Ahmed 2027-01-02).
+  Widget _timeHero(AdhkarDataset dataset) {
+    final current = adhkarTimeVariationId(widget.now ?? DateTime.now());
+    final morning = current == 'morning';
+    final chapter = dataset.chapterById(kMorningEveningChapterId);
+    return Semantics(
+      button: true,
+      label: morning ? 'adhkar_morning'.tr() : 'adhkar_evening'.tr(),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24.r),
+        child: InkWell(
+          onTap: () => _openChapter(chapter, variationId: current),
+          borderRadius: BorderRadius.circular(24.r),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24.r),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: AppColor.isDark
+                    ? const [Color(0xFF16294E), Color(0xFF0A1730)]
+                    : const [Color(0xFFFFF6DE), Color(0xFFF1E2BC)],
+              ),
+              border: Border.all(
+                color: AppColor.primaryColor1.withValues(alpha: 0.55),
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(20.w),
+              child: Row(
+                children: [
+                  Container(
+                    width: 56.w,
+                    height: 56.w,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColor.isDark
+                          ? const Color(0xFFD9B36A).withValues(alpha: 0.16)
+                          : Colors.white.withValues(alpha: 0.72),
+                      border: Border.all(
+                        color: AppColor.primaryColor1.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: Icon(
+                      morning
+                          ? Icons.wb_sunny_outlined
+                          : Icons.nightlight_outlined,
+                      color: AppColor.isDark
+                          ? const Color(0xFFF0D9A0)
+                          : const Color(0xFF7A5C14),
+                      size: 30.sp,
+                    ),
+                  ),
+                  SizedBox(width: 14.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          morning
+                              ? 'adhkar_morning'.tr()
+                              : 'adhkar_evening'.tr(),
+                          style: AppStyle.bold18.copyWith(
+                            color: AppColor.isDark
+                                ? const Color(0xFFF0D9A0)
+                                : const Color(0xFF7A5C14),
+                          ),
+                        ),
+                        SizedBox(height: 4.h),
+                        Text(
+                          morning
+                              ? 'adhkar_phrase_morning'.tr()
+                              : 'adhkar_phrase_evening'.tr(),
+                          style: AppStyle.semiBold16.copyWith(
+                            color: AppColor.isDark
+                                ? Colors.white
+                                : const Color(0xFF162033),
+                            height: 1.6,
+                          ),
+                        ),
+                        SizedBox(height: 8.h),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12.w,
+                            vertical: 5.h,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD9B36A),
+                            borderRadius: BorderRadius.circular(999.r),
+                          ),
+                          child: Text(
+                            'adhkar_start_now'.tr(),
+                            style: AppStyle.semiBold14.copyWith(
+                              color: const Color(0xFF2A2000),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _quickAccessRow(AdhkarDataset dataset) {
     final chapter = dataset.chapterById(kMorningEveningChapterId);
+    // Time-aware: highlight whichever wording fits now.
+    final current = adhkarTimeVariationId(widget.now ?? DateTime.now());
     return Row(
       children: [
         Expanded(
           child: _QuickCard(
             icon: Icons.wb_sunny_outlined,
             label: 'adhkar_morning'.tr(),
+            highlighted: current == 'morning',
             onTap: () => _openChapter(chapter, variationId: 'morning'),
           ),
         ),
@@ -214,6 +336,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           child: _QuickCard(
             icon: Icons.nightlight_outlined,
             label: 'adhkar_evening'.tr(),
+            highlighted: current == 'evening',
             onTap: () => _openChapter(chapter, variationId: 'evening'),
           ),
         ),
@@ -237,7 +360,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         SizedBox(width: 12.w),
         Expanded(
           child: _QuickCard(
-            icon: Icons.child_care_outlined,
+            iconWidget: BabyAdhkarIcon(
+              color: AppColor.primaryColor1,
+              size: 30.sp,
+            ),
             label: 'adhkar_kids'.tr(),
             onTap: () => _openEntries(
               'adhkar_kids'.tr(),
@@ -298,7 +424,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         label: 'adhkar_favorites'.tr(),
         child: Material(
           color: _favoritesOnly
-              ? AppColor.primaryContainer
+              ? AppColor.primaryColor1
               : AppColor.surfaceContainer,
           borderRadius: BorderRadius.circular(24.r),
           child: InkWell(
@@ -313,12 +439,19 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   Icon(
                     _favoritesOnly ? Icons.favorite : Icons.favorite_border,
                     size: 18.sp,
-                    color: AppColor.primaryColor1,
+                    color: _favoritesOnly
+                        ? AppColor.onPrimary
+                        : AppColor.primaryColor1,
                   ),
                   SizedBox(width: 6.w),
                   Text(
                     '${'adhkar_favorites'.tr()} (${_favorites.length})',
-                    style: AppStyle.medium14,
+                    style: AppStyle.medium14.copyWith(
+                      color: _favoritesOnly
+                          ? AppColor.onPrimary
+                          : AppColor.onSurface,
+                      fontWeight: _favoritesOnly ? FontWeight.w700 : null,
+                    ),
                   ),
                 ],
               ),
@@ -354,11 +487,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           final textScale = MediaQuery.textScalerOf(
             context,
           ).scale(1).clamp(1.0, 1.6);
-          final extent =
-              (160 * constraints.crossAxisExtent / 390 * textScale).clamp(
-                152.0,
-                420.0,
-              );
+          final extent = (160 * constraints.crossAxisExtent / 390 * textScale)
+              .clamp(152.0, 420.0);
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
@@ -607,16 +737,107 @@ class _CategoryCard extends StatelessWidget {
   }
 }
 
+/// Original baby pictogram drawn for Masjedy (head, outstretched
+/// arms, diaper gap and bent legs) — no third-party artwork.
+class BabyAdhkarIcon extends StatelessWidget {
+  const BabyAdhkarIcon({super.key, required this.color, this.size = 28});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _BabyAdhkarPainter(color)),
+    );
+  }
+}
+
+class _BabyAdhkarPainter extends CustomPainter {
+  const _BabyAdhkarPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    Offset p(double x, double y) => Offset(x * w, y * h);
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    // Head.
+    canvas.drawCircle(p(0.5, 0.17), 0.155 * w, fill);
+
+    // Torso with arms reaching out and slightly down.
+    final torso = Path()
+      ..moveTo(0.30 * w, 0.37 * h)
+      ..lineTo(0.70 * w, 0.37 * h)
+      ..quadraticBezierTo(0.78 * w, 0.37 * h, 0.85 * w, 0.45 * h)
+      ..lineTo(0.94 * w, 0.54 * h)
+      ..quadraticBezierTo(0.97 * w, 0.60 * h, 0.92 * w, 0.63 * h)
+      ..quadraticBezierTo(0.87 * w, 0.66 * h, 0.80 * w, 0.60 * h)
+      ..lineTo(0.69 * w, 0.52 * h)
+      ..lineTo(0.69 * w, 0.68 * h)
+      ..lineTo(0.31 * w, 0.68 * h)
+      ..lineTo(0.31 * w, 0.52 * h)
+      ..lineTo(0.20 * w, 0.60 * h)
+      ..quadraticBezierTo(0.13 * w, 0.66 * h, 0.08 * w, 0.63 * h)
+      ..quadraticBezierTo(0.03 * w, 0.60 * h, 0.06 * w, 0.54 * h)
+      ..lineTo(0.15 * w, 0.45 * h)
+      ..quadraticBezierTo(0.22 * w, 0.37 * h, 0.30 * w, 0.37 * h)
+      ..close();
+    canvas.drawPath(torso, fill);
+
+    // Bent legs below the diaper gap, as thick rounded strokes.
+    final leg = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.155 * w
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+    canvas.drawPath(
+      Path()
+        ..moveTo(0.39 * w, 0.76 * h)
+        ..lineTo(0.27 * w, 0.88 * h)
+        ..lineTo(0.39 * w, 0.96 * h),
+      leg,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(0.61 * w, 0.76 * h)
+        ..lineTo(0.73 * w, 0.88 * h)
+        ..lineTo(0.61 * w, 0.96 * h),
+      leg,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BabyAdhkarPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class _QuickCard extends StatelessWidget {
   const _QuickCard({
-    required this.icon,
+    this.icon,
+    this.iconWidget,
     required this.label,
     required this.onTap,
-  });
+    this.highlighted = false,
+  }) : assert(icon != null || iconWidget != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? iconWidget;
   final String label;
   final VoidCallback onTap;
+
+  /// The wording that fits the current time (morning/evening).
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -635,14 +856,35 @@ class _QuickCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16.r),
               border: Border.all(
-                color: AppColor.primaryColor1.withValues(alpha: 0.35),
+                color: AppColor.primaryColor1.withValues(
+                  alpha: highlighted ? 0.9 : 0.35,
+                ),
+                width: highlighted ? 1.6 : 1,
               ),
             ),
             child: Row(
               children: [
-                Icon(icon, color: AppColor.primaryColor1, size: 28.sp),
+                iconWidget ??
+                    Icon(icon, color: AppColor.primaryColor1, size: 28.sp),
                 SizedBox(width: 10.w),
                 Expanded(child: Text(label, style: AppStyle.semiBold16)),
+                if (highlighted)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 3.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColor.primaryContainer.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(999.r),
+                    ),
+                    child: Text(
+                      'adhkar_now'.tr(),
+                      style: AppStyle.medium12.copyWith(
+                        color: AppColor.badgeGold,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -719,7 +961,7 @@ class _ChapterTile extends StatelessWidget {
                 ),
                 Icon(
                   Icons.chevron_right,
-                  color: AppColor.outlineVariant,
+                  color: AppColor.textSecondary,
                   size: 20.sp,
                 ),
               ],

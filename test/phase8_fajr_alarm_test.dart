@@ -74,9 +74,10 @@ void main() {
   setUpAll(() => tz_data.initializeTimeZones());
 
   group('catalogue and bundled files', () {
-    test('exactly the ten bundled sounds, call+adhan per prayer', () {
-      expect(kAdhanSounds.length, 10);
-      expect(kAdhanSounds.map((s) => s.id).toSet().length, 10);
+    test('legacy ten + eleven named voices, call+adhan per prayer', () {
+      expect(kAdhanSounds.length, 21);
+      expect(kAdhanVoices.length, 11);
+      expect(kAdhanSounds.map((s) => s.id).toSet().length, 21);
       for (final prayer in ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
         final pair = kAdhanSounds.where((s) => s.prayerName == prayer);
         expect(pair.length, 2, reason: prayer);

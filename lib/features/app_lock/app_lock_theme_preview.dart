@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -120,24 +121,29 @@ class AppLockThemePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Locale is threaded through as a value, never a shared
+    // static: AR and EN previews can be in the tree at once
+    // (tests, locale switch) and a static flag let the
+    // last-built one decide the other's language.
+    final arabic = Localizations.maybeLocaleOf(context)?.languageCode != 'en';
     return ClipRRect(
       borderRadius: compact
           ? const BorderRadius.vertical(top: Radius.circular(15))
           : BorderRadius.zero,
       child: Container(
         decoration: _background,
-        // Compact picker thumbnails keep the fixed 390x840 design
-        // scaled to fit. The real lock screen must not: a fixed
-        // FittedBox silently cancels the user's text size and can
-        // push the emergency text off small/landscape screens
-        // (QA-C11/C21), so it uses a responsive column with a
-        // scrollable body and the actions pinned at the bottom.
-        child: compact ? _compactDesign() : _fullDesign(context),
+        // Phase 2 (Ahmed): picker thumbnail AND real lock screen
+        // are the same fixed 390x840 design scaled to fit, never
+        // scrolling, so the actual screen matches the preview
+        // exactly. Trade-off he accepted: on small/landscape
+        // screens everything (incl. text size) scales down
+        // instead of reflowing (supersedes QA-C11/C21 layout).
+        child: compact ? _compactDesign(arabic) : _fullDesign(arabic),
       ),
     );
   }
 
-  Widget _compactDesign() => FittedBox(
+  Widget _compactDesign(bool arabic) => FittedBox(
     fit: BoxFit.contain,
     child: SizedBox(
       width: 390,
@@ -161,7 +167,7 @@ class AppLockThemePreview extends StatelessWidget {
                   // scale-down FittedBox.
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: SizedBox(width: 334, child: _body()),
+                    child: SizedBox(width: 334, child: _body(arabic)),
                   ),
                 ),
               ),
@@ -173,61 +179,11 @@ class AppLockThemePreview extends StatelessWidget {
     ),
   );
 
-  Widget _fullDesign(BuildContext context) {
-    // Short screens (landscape phones) get a compressed header
-    // and actions so the pinned emergency text stays on-screen
-    // even at 2x text scale (QA-C11); the body scrolls.
-    final short = MediaQuery.sizeOf(context).height < 520;
-    return SafeArea(
-      child: Padding(
-        // Same insets as the compact preview design (28/48/28/32)
-        // so the actual screen matches the picker preview the
-        // user chose, on top of the device safe area
-        // (parity fix 2026-12-29: was 24/20, body top-aligned
-        // with a void above the actions).
-        padding: EdgeInsets.fromLTRB(28, short ? 10 : 48, 28, short ? 8 : 32),
-        child: DefaultTextStyle(
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            decoration: TextDecoration.none,
-            color: _fg,
-          ),
-          child: Column(
-            children: [
-              ..._header(short: short),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(vertical: short ? 6 : 14),
-                    child: ConstrainedBox(
-                      // At least the viewport height so the body
-                      // sits CENTRED in the free space exactly
-                      // like the compact preview's Expanded;
-                      // taller content (large text) grows past
-                      // it and scrolls instead of clipping.
-                      constraints: BoxConstraints(
-                        minHeight: (constraints.maxHeight - (short ? 12 : 28))
-                            .clamp(0.0, double.infinity),
-                      ),
-                      child: Center(
-                        // Body artwork has a fixed design width;
-                        // scale down only when the screen is
-                        // narrower.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: SizedBox(width: 334, child: _body()),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              ..._actions(short: short),
-            ],
-          ),
-        ),
-      ),
-    );
+  Widget _fullDesign(bool arabic) {
+    // Phase 2 (Ahmed): actual screen matches the picker preview
+    // EXACTLY and never scrolls. Same fixed 390x840 design,
+    // scaled to fit any screen (responsive, no clipping).
+    return SafeArea(child: Center(child: _compactDesign(arabic)));
   }
 
   List<Widget> _header({bool short = false}) => [
@@ -274,7 +230,7 @@ class AppLockThemePreview extends StatelessWidget {
     FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(
-        'app_lock_unlocks_in'.tr(namedArgs: {'time': remaining}),
+        'app_lock_unlocks_in'.tr(namedArgs: {'time': '\u2066$remaining\u2069'}),
         textAlign: TextAlign.center,
         style: TextStyle(color: _muted, fontSize: short ? 13 : 17),
       ),
@@ -335,11 +291,11 @@ class AppLockThemePreview extends StatelessWidget {
     ),
   ];
 
-  Widget _body() => switch (theme) {
+  Widget _body(bool arabic) => switch (theme) {
     'lines' => _linesBody(),
     'horizon' => _horizonBody(),
-    'dua' => _duaBody(),
-    'tasbih' => _tasbihBody(),
+    'dua' => _duaBody(arabic),
+    'tasbih' => _tasbihBody(arabic),
     'today' => _todayBody(),
     'mihrab' => _mihrabBody(),
     'midnight' => _midnightBody(),
@@ -418,7 +374,7 @@ class AppLockThemePreview extends StatelessWidget {
   // hands children unbounded width — a Row with Expanded
   // dividers would fail layout without this (found by the
   // simplified-flow screenshot test, 2026-12-26).
-  Widget _duaBody() => SizedBox(
+  Widget _duaBody(bool arabic) => SizedBox(
     width: 334,
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -442,31 +398,40 @@ class AppLockThemePreview extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 30, height: 1.7, color: Colors.white),
         ),
-        const SizedBox(height: 18),
-        const Text(
-          "Allahumma aslih li dini-lladhi huwa 'ismatu amri",
-          textAlign: TextAlign.center,
-          style: TextStyle(color: _gold, fontSize: 15),
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'O Allah, set right for me my religion, which is the '
-          'safeguard of my affairs.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white, fontSize: 16, height: 1.5),
-        ),
-        const SizedBox(height: 14),
-        const Text(
-          'Sahih Muslim',
-          style: TextStyle(color: Color(0xFFB9C6D2), fontSize: 14),
-        ),
+        if (!arabic) ...[
+          const SizedBox(height: 18),
+          const Text(
+            "Allahumma aslih li dini-lladhi huwa 'ismatu amri",
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _gold, fontSize: 15),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'O Allah, set right for me my religion, which is the '
+            'safeguard of my affairs.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white, fontSize: 16, height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Sahih Muslim',
+            style: TextStyle(color: Color(0xFFB9C6D2), fontSize: 14),
+          ),
+        ] else ...[
+          const SizedBox(height: 18),
+          const Text(
+            'صحيح مسلم',
+            style: TextStyle(color: Color(0xFFB9C6D2), fontSize: 15),
+          ),
+        ],
       ],
     ),
   );
 
   // Picker thumbnail must not count taps: the tap has to reach
   // the theme card and select the theme (parity fix 2026-12-29).
-  Widget _tasbihBody() => _TasbihBody(interactive: !compact);
+  Widget _tasbihBody(bool arabic) =>
+      _TasbihBody(interactive: !compact, arabic: arabic);
 
   Widget _todayBody() {
     const icons = {
@@ -589,12 +554,15 @@ class AppLockThemePreview extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  remaining,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 46,
-                    fontWeight: FontWeight.w800,
+                Directionality(
+                  textDirection: ui.TextDirection.ltr,
+                  child: Text(
+                    remaining,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 46,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 Text(
@@ -658,7 +626,10 @@ class AppLockThemePreview extends StatelessWidget {
       const SizedBox(height: 14),
       Text(
         'app_lock_next_prayer'.tr(
-          namedArgs: {'prayer': _nextPrayer.tr(), 'time': _timeOf(_nextPrayer)},
+          namedArgs: {
+            'prayer': _nextPrayer.tr(),
+            'time': '\u2066${_timeOf(_nextPrayer)}\u2069',
+          },
         ),
         style: const TextStyle(color: _ink, fontSize: 15),
       ),
@@ -927,9 +898,10 @@ class _RingPainter extends CustomPainter {
 /// Interactive tasbih (x3 per dhikr, Ahmed) — same look as the
 /// preview, now tappable on the real lock screen too.
 class _TasbihBody extends StatefulWidget {
-  const _TasbihBody({this.interactive = true});
+  const _TasbihBody({this.interactive = true, this.arabic = true});
 
   final bool interactive;
+  final bool arabic;
   @override
   State<_TasbihBody> createState() => _TasbihBodyState();
 }
@@ -954,13 +926,14 @@ class _TasbihBodyState extends State<_TasbihBody> {
           style: const TextStyle(fontSize: 34, color: Colors.white),
         ),
         const SizedBox(height: 6),
-        Text(
-          dhikr.$2,
-          style: const TextStyle(
-            color: AppLockThemePreview._gold,
-            fontSize: 16,
+        if (!widget.arabic)
+          Text(
+            dhikr.$2,
+            style: const TextStyle(
+              color: AppLockThemePreview._gold,
+              fontSize: 16,
+            ),
           ),
-        ),
         const SizedBox(height: 26),
         GestureDetector(
           key: const ValueKey('app-lock-tasbih-circle'),

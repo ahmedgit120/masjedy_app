@@ -211,7 +211,7 @@ class _HomePrayerViewState extends State<HomePrayerView> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColor.primaryColor1,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColor.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),

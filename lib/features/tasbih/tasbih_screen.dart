@@ -26,6 +26,7 @@ class TasbihScreen extends StatefulWidget {
 
 class _TasbihScreenState extends State<TasbihScreen> {
   TasbihState? _state;
+  bool _pressed = false;
 
   @override
   void initState() {
@@ -258,20 +259,52 @@ class _TasbihScreenState extends State<TasbihScreen> {
         ),
         centerTitle: true,
       ),
-      body: SafeArea(
-        child: state == null
-            ? const Center(child: CircularProgressIndicator())
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24),
-                    child: state.isComplete
-                        ? _buildComplete(state)
-                        : _buildCounter(state),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColor.surface, AppColor.surfaceDim],
+          ),
+        ),
+        child: Stack(
+          children: [
+            // Subtle mihrab-arch rings behind the counter, theme-aware.
+            Positioned(
+              top: -120,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  width: 340,
+                  height: 340,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.10),
+                      width: 28,
+                    ),
                   ),
                 ),
               ),
+            ),
+            SafeArea(
+              child: state == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24),
+                          child: state.isComplete
+                              ? _buildComplete(state)
+                              : _buildCounter(state),
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -345,21 +378,53 @@ class _TasbihScreenState extends State<TasbihScreen> {
 
   Widget _dhikrCard(TasbihState state) {
     return Material(
-      color: AppColor.surfaceContainer,
-      borderRadius: BorderRadius.circular(18.r),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(22.r),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18.r),
+        borderRadius: BorderRadius.circular(22.r),
         onTap: _pickDhikr,
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 14.h),
+          padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 16.h),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18.r),
-            border: Border.all(
-              color: AppColor.primaryColor1.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(22.r),
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                AppColor.surfaceContainerHigh,
+                AppColor.surfaceContainerLow,
+              ],
             ),
+            border: Border.all(
+              color: AppColor.primaryColor1.withValues(alpha: 0.55),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColor.primaryColor1.withValues(alpha: 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
           child: Row(
             children: [
+              Container(
+                width: 52.r,
+                height: 52.r,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColor.primaryColor1.withValues(alpha: 0.16),
+                  border: Border.all(
+                    color: AppColor.primaryColor1.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Icon(
+                  Icons.donut_large,
+                  color: AppColor.primaryColor1,
+                  size: 28.sp,
+                ),
+              ),
+              SizedBox(width: 14.w),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -427,70 +492,125 @@ class _TasbihScreenState extends State<TasbihScreen> {
   }
 
   Widget _countCircle(TasbihState state) {
-    final size = math.min(MediaQuery.sizeOf(context).width * 0.66, 320.0);
+    final size = math.min(MediaQuery.sizeOf(context).width * 0.72, 330.0);
+    final remaining = state.isFree
+        ? 0
+        : math.max(0, state.target - state.count);
     return Semantics(
       button: true,
       label: 'tasbih_count_label'.tr(namedArgs: {'count': '${state.count}'}),
       child: GestureDetector(
         onTap: _tap,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox.expand(
-                child: CircularProgressIndicator(
-                  value: state.isFree ? 0 : state.progress,
-                  strokeWidth: 16,
-                  backgroundColor: AppColor.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation(AppColor.primaryColor1),
-                ),
-              ),
-              Container(
-                width: size - 44,
-                height: size - 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColor.surfaceContainer,
-                  border: Border.all(
-                    color: AppColor.primaryColor1.withValues(alpha: 0.4),
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.965 : 1,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Prayer-bead ring adapts to the target: 33×1, 100×1,
+                // 500 as 100 beads ×5, 1000 as 100 beads ×10.
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _BeadRingPainter(
+                      count: state.count,
+                      target: state.target,
+                    ),
                   ),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '${state.count}',
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 72.sp,
-                        fontWeight: FontWeight.w700,
-                        color: AppColor.onSurface,
-                        height: 1.1,
-                      ),
+                Container(
+                  width: size - 56,
+                  height: size - 56,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColor.surfaceContainerHigh,
+                        AppColor.surfaceContainer,
+                      ],
                     ),
-                    Text(
-                      state.isFree
-                          ? 'tasbih_free'.tr()
-                          : 'tasbih_of_target'.tr(
-                              namedArgs: {'target': '${state.target}'},
+                    border: Border.all(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.55),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColor.primaryColor1.withValues(alpha: 0.18),
+                        blurRadius: 28,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _dhikrName(state),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppStyle.semiBold16.copyWith(
+                          color: AppColor.primaryColor1,
+                        ),
+                      ),
+                      Text(
+                        '${state.count}',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 68.sp,
+                          fontWeight: FontWeight.w700,
+                          color: AppColor.onSurface,
+                          height: 1.1,
+                        ),
+                      ),
+                      Text(
+                        state.isFree
+                            ? 'tasbih_free'.tr()
+                            : 'tasbih_of_target'.tr(
+                                namedArgs: {'target': '${state.target}'},
+                              ),
+                        style: AppStyle.regular16.copyWith(
+                          color: AppColor.onSurfaceVariant,
+                        ),
+                      ),
+                      SizedBox(height: 6.h),
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12.w,
+                          vertical: 4.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColor.primaryColor1.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColor.primaryColor1.withValues(
+                              alpha: 0.45,
                             ),
-                      style: AppStyle.regular16.copyWith(
-                        color: AppColor.onSurfaceVariant,
+                          ),
+                        ),
+                        child: Text(
+                          state.isFree
+                              ? 'tasbih_tap_to_count'.tr()
+                              : 'tasbih_remaining'.tr(
+                                  namedArgs: {'count': '$remaining'},
+                                ),
+                          style: AppStyle.semiBold14.copyWith(
+                            color: AppColor.primaryColor1,
+                          ),
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 6.h),
-                    Text(
-                      'tasbih_tap_to_count'.tr(),
-                      style: AppStyle.semiBold14.copyWith(
-                        color: AppColor.primaryColor1,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -539,7 +659,9 @@ class _TasbihScreenState extends State<TasbihScreen> {
       contentPadding: EdgeInsets.zero,
       title: Text('tasbih_auto_next'.tr(), style: AppStyle.regular14),
       value: state.autoNext,
-      activeThumbColor: AppColor.primaryColor1,
+      // Thumb must contrast the gold track, not match it.
+      activeThumbColor: AppColor.onPrimary,
+      activeTrackColor: AppColor.primaryColor1,
       onChanged: (value) => _update(state.copyWith(autoNext: value)),
     );
   }
@@ -641,4 +763,90 @@ class _TasbihScreenState extends State<TasbihScreen> {
       ],
     );
   }
+}
+
+/// Bead ring around the counter, adapted per target (see
+/// [tasbihBeadLayout]). Filled gold beads show progress; the bead
+/// currently being counted grows/fades in fractionally for grouped
+/// targets (500/1000), and milestone beads (every 33 on 100, every
+/// 100 on 500/1000) are drawn larger with a gold ring.
+class _BeadRingPainter extends CustomPainter {
+  const _BeadRingPainter({required this.count, required this.target});
+  final int count;
+  final int target;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final layout = tasbihBeadLayout(target);
+    final beads = layout.beads;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 14;
+    // Free counting cycles the 33-bead ring.
+    final effective = target == 0 ? count % beads : count;
+    final exactFilled = effective / layout.perBead;
+    final fullBeads = exactFilled.floor();
+    final fraction = exactFilled - fullBeads;
+    // Dense 100-bead rings need smaller beads to stay readable.
+    final dense = beads > 33;
+    final filledR = dense ? 3.6 : 7.0;
+    final emptyR = dense ? 2.6 : 5.0;
+
+    for (var i = 0; i < beads; i++) {
+      final angle = -math.pi / 2 + (i / beads) * 2 * math.pi;
+      final pos = center + Offset(math.cos(angle), math.sin(angle)) * radius;
+      final isMilestone =
+          layout.milestoneEvery > 0 &&
+          i > 0 &&
+          (i * layout.perBead) % layout.milestoneEvery == 0;
+      final milestoneBoost = isMilestone ? (dense ? 1.6 : 2.0) : 0.0;
+
+      if (i < fullBeads) {
+        canvas.drawCircle(
+          pos,
+          filledR + milestoneBoost,
+          Paint()..color = AppColor.primaryColor1,
+        );
+        canvas.drawCircle(
+          pos + (dense ? const Offset(-1, -1) : const Offset(-2, -2)),
+          dense ? 1.1 : 2,
+          Paint()..color = AppColor.badgeGold.withValues(alpha: 0.9),
+        );
+      } else if (i == fullBeads && fraction > 0) {
+        // Bead in progress (grouped targets): grows with the fraction.
+        canvas.drawCircle(
+          pos,
+          emptyR + milestoneBoost,
+          Paint()..color = AppColor.surfaceContainerHighest,
+        );
+        canvas.drawCircle(
+          pos,
+          (emptyR + (filledR - emptyR) * fraction) + milestoneBoost,
+          Paint()
+            ..color = AppColor.primaryColor1.withValues(
+              alpha: 0.35 + 0.65 * fraction,
+            ),
+        );
+      } else {
+        canvas.drawCircle(
+          pos,
+          emptyR + milestoneBoost,
+          Paint()..color = AppColor.surfaceContainerHighest,
+        );
+      }
+      if (isMilestone) {
+        canvas.drawCircle(
+          pos,
+          filledR + milestoneBoost + 2.2,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = AppColor.primaryColor1.withValues(alpha: 0.55),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BeadRingPainter old) =>
+      old.count != count || old.target != target;
 }

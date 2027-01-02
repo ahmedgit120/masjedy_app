@@ -328,6 +328,8 @@ class MushafPosition {
   int get hashCode => Object.hash(surah, verse);
 }
 
+enum MushafPageStyle { appTheme, blackGold, cream }
+
 /// Reader state, on-device only in SharedPreferences (so
 /// delete-my-data's prefs wipe clears all of it): last-read
 /// position, bookmarks, khatmah progress, font scale.
@@ -337,6 +339,8 @@ class MushafStore {
   static const String kKhatmahFurthestKey = 'mushaf_khatmah_furthest';
   static const String kKhatmahCompletedKey = 'mushaf_khatmah_completed';
   static const String kFontScaleKey = 'mushaf_font_scale';
+  static const String kPageModeKey = 'mushaf_page_mode';
+  static const String kPageStyleKey = 'mushaf_page_style';
 
   static Future<MushafPosition?> loadLastRead() async {
     try {
@@ -446,6 +450,41 @@ class MushafStore {
     } catch (_) {
       return 1.0;
     }
+  }
+
+  static Future<bool> loadPageMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(kPageModeKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> savePageMode(bool pageMode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(kPageModeKey, pageMode);
+    } catch (_) {}
+  }
+
+  static Future<MushafPageStyle> loadPageStyle() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return MushafPageStyle.values.firstWhere(
+        (e) => e.name == prefs.getString(kPageStyleKey),
+        orElse: () => MushafPageStyle.blackGold,
+      );
+    } catch (_) {
+      return MushafPageStyle.blackGold;
+    }
+  }
+
+  static Future<void> savePageStyle(MushafPageStyle style) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(kPageStyleKey, style.name);
+    } catch (_) {}
   }
 
   static Future<void> saveFontScale(double scale) async {

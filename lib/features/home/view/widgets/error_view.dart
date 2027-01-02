@@ -1,13 +1,16 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/features/home/view/widgets/centered_action_view.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ErrorView
 //
 // Shown when HomeCubit emits HomeError.
-// Delegates all layout to CenteredActionView; passes the optional status code
-// as a subtitle so it surfaces as a muted annotation below the main message.
+// Delegates all layout to CenteredActionView. The raw failure
+// message / status code are technical detail: they stay in logs
+// (HomeCubit) and never reach the user, who gets one plain,
+// localized explanation plus retry / change-city.
 // ─────────────────────────────────────────────────────────────────────────────
 class ErrorView extends StatelessWidget {
   final String message;
@@ -30,12 +33,9 @@ class ErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     return CenteredActionView(
       icon: Icons.error_outline,
-      iconColor: Colors.red,
+      iconColor: AppColor.errorColor,
       title: 'prayer_times_error'.tr(),
-      message: message,
-      subtitle: statusCode != null
-          ? '${'prayer_times_error_code'.tr()}$statusCode'
-          : null,
+      message: 'prayer_times_error_hint'.tr(),
       onRetry: onRetry,
       retryLabel: 'retry'.tr(),
       onSecondary: onChangeCity,

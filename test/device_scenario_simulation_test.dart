@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mosques_app/core/cubit/location_permission_cubit.dart';
+import 'package:mosques_app/core/services/adhan_sound_settings.dart';
 import 'package:mosques_app/core/services/background_reschedule_service.dart';
 import 'package:mosques_app/core/services/initialization_guard.dart';
 import 'package:mosques_app/core/services/notification_service.dart';
@@ -456,6 +457,7 @@ void main() {
           c.callSound,
           c.azanSound,
         ],
+        for (final v in kAdhanVoices) v.id,
       };
       final rawDir = Directory('android/app/src/main/res/raw');
       final packaged = rawDir
@@ -464,7 +466,7 @@ void main() {
           .where((f) => f.path.endsWith('.mp3'))
           .map((f) => f.uri.pathSegments.last.replaceAll('.mp3', ''))
           .toSet();
-      expect(packaged, hasLength(10));
+      expect(packaged, hasLength(21));
       // Every sound the code can name is packaged and non-empty.
       for (final name in referenced) {
         final file = File('${rawDir.path}/$name.mp3');
@@ -497,7 +499,7 @@ void main() {
       final kept = RegExp(
         r'@raw/([a-z_]+)',
       ).allMatches(keep).map((m) => m.group(1)).toSet();
-      // The tools:keep attribute itself must list all 10.
+      // The tools:keep attribute itself must list all 21.
       final keepAttr = RegExp(
         r'tools:keep="([^"]+)"',
       ).firstMatch(keep)!.group(1)!;

@@ -78,6 +78,10 @@ flutter:
           weight: 600
         - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
           weight: 700
+    # Amiri Quran (OFL 1.1, license in assets/fonts/AmiriQuran-OFL.txt)
+    - family: AmiriQuran
+      fonts:
+        - asset: assets/fonts/AmiriQuran-Regular.ttf
 flutter_launcher_icons:
   android: true
   ios: true

@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -52,6 +53,130 @@ class SeasonalScaffold extends StatelessWidget {
   }
 }
 
+/// Theme-aware hero: navy/gold in dark, cream/gold in light
+/// (never a navy block sitting on the light theme), matching the
+/// Home/Favorites identity Ahmed approved.
+class SeasonalHero extends StatelessWidget {
+  const SeasonalHero({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.chip,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? chip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 18.h),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: AppColor.isDark
+              ? [AppColor.surfaceContainerHigh, AppColor.surfaceContainer]
+              : [AppColor.surfaceContainer, AppColor.surfaceContainerHigh],
+        ),
+        borderRadius: BorderRadius.circular(24.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.35),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColor.primaryColor1.withValues(
+              alpha: AppColor.isDark ? 0.10 : 0.14,
+            ),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          SeasonalMedallion(icon: icon, size: 56),
+          SizedBox(width: 14.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: AppColor.onSurface,
+                    fontSize: 23.sp,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: 5.h),
+                Text(
+                  subtitle,
+                  style: AppStyle.regular14.copyWith(height: 1.55),
+                ),
+                if (chip != null) ...[
+                  SizedBox(height: 9.h),
+                  SeasonalChip(chip!),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Gold medallion icon used by the hero and hub cards.
+class SeasonalMedallion extends StatelessWidget {
+  const SeasonalMedallion({super.key, required this.icon, this.size = 48});
+
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size.w,
+      height: size.w,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColor.primaryColor1.withValues(alpha: 0.16),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Icon(icon, color: AppColor.primaryColor1, size: (size * 0.5).sp),
+    );
+  }
+}
+
+class SeasonalChip extends StatelessWidget {
+  const SeasonalChip(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: AppColor.primaryColor1.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Text(
+        label,
+        style: AppStyle.medium12.copyWith(color: AppColor.badgeGold),
+      ),
+    );
+  }
+}
+
 class SeasonalCard extends StatelessWidget {
   const SeasonalCard({
     super.key,
@@ -69,13 +194,22 @@ class SeasonalCard extends StatelessWidget {
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
         color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(16.r),
+        borderRadius: BorderRadius.circular(20.r),
         border: Border.all(
-          color: highlighted
-              ? AppColor.primaryColor1.withValues(alpha: 0.55)
-              : AppColor.outlineVariant.withValues(alpha: 0.15),
+          color: AppColor.primaryColor1.withValues(
+            alpha: highlighted ? 0.6 : 0.18,
+          ),
           width: highlighted ? 1.5 : 1,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: AppColor.isDark ? 0.22 : 0.05,
+            ),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: child,
     );
@@ -89,8 +223,21 @@ class SeasonalSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(top: 20.h, bottom: 10.h),
-      child: Text(title, style: AppStyle.semiBold18),
+      padding: EdgeInsets.only(top: 22.h, bottom: 10.h),
+      child: Row(
+        children: [
+          Container(
+            width: 4.w,
+            height: 20.h,
+            decoration: BoxDecoration(
+              color: AppColor.primaryColor1,
+              borderRadius: BorderRadius.circular(999.r),
+            ),
+          ),
+          SizedBox(width: 9.w),
+          Expanded(child: Text(title, style: AppStyle.semiBold18)),
+        ],
+      ),
     );
   }
 }
@@ -168,7 +315,7 @@ class _SeasonalAdhkarLinksState extends State<SeasonalAdhkarLinks> {
           SeasonalCard(
             child: InkWell(
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                AppPageRoute<void>(
                   builder: (_) => AdhkarChapterScreen(
                     dataset: dataset,
                     title: chapter.title(_isAr),
@@ -189,7 +336,7 @@ class _SeasonalAdhkarLinksState extends State<SeasonalAdhkarLinks> {
                   ),
                   Icon(
                     Icons.chevron_right,
-                    color: AppColor.outlineVariant,
+                    color: AppColor.textSecondary,
                     size: 20.sp,
                   ),
                 ],

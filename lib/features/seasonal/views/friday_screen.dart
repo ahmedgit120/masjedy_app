@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -111,7 +112,7 @@ class _FridayScreenState extends State<FridayScreen> {
                 SizedBox(height: 12.h),
                 FilledButton.icon(
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const KahfScreen()),
+                    AppPageRoute<void>(builder: (_) => const KahfScreen()),
                   ),
                   icon: const Icon(Icons.menu_book_outlined),
                   label: Text('kahf_read'.tr()),

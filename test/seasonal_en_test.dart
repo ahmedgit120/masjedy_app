@@ -90,14 +90,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('110'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Tanzil Quran Text'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('CHANGING IT IS NOT ALLOWED'), findsOneWidget);
-    expect(find.text('tanzil.net'), findsOneWidget);
+    // Tanzil attribution moved to More -> licenses (Ahmed
+    // 2027-01-01: all licenses collect there); the reader itself
+    // no longer carries the footer. Verbatim notice is pinned in
+    // seasonal_test and shown on the licenses screen.
+    expect(find.textContaining('CHANGING IT IS NOT ALLOWED'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

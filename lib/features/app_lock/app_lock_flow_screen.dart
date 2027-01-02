@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:mosques_app/features/worship/worship_store.dart';
+
 import 'app_lock_service.dart';
 import 'app_lock_theme_preview.dart';
 
@@ -100,7 +102,7 @@ class _AppLockFlowScreenState extends State<AppLockFlowScreen> {
     final end = widget.windowEnd;
     if (end == null) return widget.remaining;
     final seconds = end.difference(_now()).inSeconds.clamp(0, 1 << 31);
-    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
   double? get _progress {
@@ -124,13 +126,22 @@ class _AppLockFlowScreenState extends State<AppLockFlowScreen> {
     Future<void> Function(AppLockService) action, {
     String name = 'prayed',
   }) async {
+    // Gate (B9): one action only — a double tap, or prayed
+    // then emergency, must not record/fire twice.
+    if (_acted) return;
     _acted = true;
     _timer?.cancel();
-    // Never trap the user on this screen if the native side
-    // hangs: the shield lift is best-effort, leaving is not.
-    await action(
-      widget.service ?? AppLockService(),
-    ).timeout(const Duration(seconds: 2), onTimeout: () {});
+    try {
+      // Never trap the user on this screen if the native side
+      // hangs or throws (B9): the shield lift is best-effort,
+      // leaving is not. PopScope blocks back, so an escaping
+      // exception here would strand the user on the lock.
+      await action(
+        widget.service ?? AppLockService(),
+      ).timeout(const Duration(seconds: 2), onTimeout: () {});
+    } catch (_) {
+      // Fall through to leaving; native status reflects reality.
+    }
     if (!mounted) return;
     if (widget.onActionDone != null) {
       widget.onActionDone!(name);
@@ -150,7 +161,20 @@ class _AppLockFlowScreenState extends State<AppLockFlowScreen> {
           remaining: _remainingText,
           prayerTimes: widget.prayerTimes,
           progress: _progress,
-          onPrayed: () => _act((s) => s.prayed(), name: 'prayed'),
+          onPrayed: () => _act((s) async {
+            // «صليت الحمد لله» adds the prayer straight to the
+            // tracking table as prayed on time (Ahmed 2027-01-02).
+            try {
+              await WorshipStore.recordPrayer(
+                widget.prayer,
+                PrayerRecordKind.onTime,
+                day: _now(),
+              );
+            } catch (_) {
+              // Tracking failure must not block lifting the lock.
+            }
+            await s.prayed();
+          }, name: 'prayed'),
           onRemindLater: () => _act((s) => s.remindLater(), name: 'remind'),
           onEmergency: () => _act((s) => s.emergencyOpen(), name: 'emergency'),
         ),

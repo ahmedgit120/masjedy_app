@@ -22,7 +22,7 @@ void main() {
       child: Scaffold(
         body: const MoreScreen(),
         extendBody: true,
-        bottomNavigationBar: GlassNavBar(currentIndex: 3, onTap: (_) {}),
+        bottomNavigationBar: GlassNavBar(currentIndex: 4, onTap: (_) {}),
       ),
     )));
     await tester

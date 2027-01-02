@@ -652,7 +652,9 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
                     ),
                   ),
                   value: _hideLocation,
-                  activeThumbColor: _ShareColor.primaryColor1,
+                  // Thumb must contrast the gold track, not match it.
+                  activeThumbColor: _ShareColor.onPrimary,
+                  activeTrackColor: _ShareColor.primaryColor1,
                   // Locked while a share is in flight: the captured
                   // image must match what the preview showed.
                   onChanged: _busy

@@ -178,7 +178,7 @@ void main() {
       RecitationsScreen(
         initialTracks: _tracks(),
         initialError:
-            'تعذر الاتصال بـMP3Quran. السور المنزلة تعمل دون إنترنت بعد أول تحميل.',
+            'تعذر الاتصال. السور المنزلة تعمل دون إنترنت بعد أول تحميل.',
         initialStates: {_id(0, 1): DownloadState.downloaded},
       ),
       'masjedy-recitations-09-offline-error.png',

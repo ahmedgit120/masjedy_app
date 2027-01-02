@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
+import 'package:mosques_app/features/more/views/widgets/settings_hero.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
@@ -43,41 +44,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Icon
-              Center(
-                child: Icon(
-                  Icons.privacy_tip_outlined,
-                  color: AppColor.primaryColor1,
-                  size: 64.sp,
-                ),
+              SettingsHero(
+                icon: Icons.privacy_tip_outlined,
+                title: 'privacy_policy'.tr(),
+                subtitle: 'privacy_last_updated'.tr(),
               ),
-              SizedBox(height: 24.h),
-
-              // Main Title
-              Center(
-                child: Text(
-                  'privacy_policy'.tr(),
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 28.sp,
-                    fontWeight: FontWeight.w800,
-                    color: AppColor.onSurface,
-                    letterSpacing: -1,
-                  ),
-                ),
-              ),
-              SizedBox(height: 8.h),
-
-              // Last Updated
-              Center(
-                child: Text(
-                  'privacy_last_updated'.tr(),
-                  style: AppStyle.regular12.copyWith(
-                    color: AppColor.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              SizedBox(height: 32.h),
+              SizedBox(height: 20.h),
 
               // Privacy Policy Content
               Container(
@@ -85,9 +57,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 padding: EdgeInsets.all(20.w),
                 decoration: BoxDecoration(
                   color: AppColor.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16.r),
+                  borderRadius: BorderRadius.circular(20.r),
                   border: Border.all(
-                    color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                    color: AppColor.primaryColor1.withValues(alpha: 0.22),
                   ),
                 ),
                 child: Column(

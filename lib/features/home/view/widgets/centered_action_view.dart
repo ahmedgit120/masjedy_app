@@ -39,7 +39,7 @@ class CenteredActionView extends StatelessWidget {
             Text(
               title,
               style: TextStyle(
-                color: AppColor.white,
+                color: AppColor.onSurface,
                 fontSize: 20.sp,
                 fontWeight: FontWeight.w600,
               ),
@@ -55,7 +55,7 @@ class CenteredActionView extends StatelessWidget {
               SizedBox(height: 8.h),
               Text(
                 subtitle!,
-                style: TextStyle(color: Colors.redAccent, fontSize: 12.sp),
+                style: TextStyle(color: AppColor.errorColor, fontSize: 12.sp),
               ),
             ],
             SizedBox(height: 32.h),
@@ -68,7 +68,7 @@ class CenteredActionView extends StatelessWidget {
               child: Text(
                 retryLabel,
                 style: TextStyle(
-                  color: AppColor.black,
+                  color: AppColor.onPrimary,
                   fontSize: 16.sp,
                   fontWeight: FontWeight.w600,
                 ),

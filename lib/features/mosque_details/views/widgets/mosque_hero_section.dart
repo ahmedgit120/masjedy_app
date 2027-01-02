@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../mosque_search/models/mosque_image.dart';
@@ -87,31 +88,38 @@ class _HeroBackground extends StatelessWidget {
               'User-Agent': 'Masjedy/1.0 (Flutter prayer app; mosque photos)',
             },
             fit: BoxFit.cover,
+            fadeInDuration: AppMotion.duration,
+            fadeInCurve: Curves.easeOut,
+            placeholderFadeInDuration: AppMotion.duration,
             placeholder: (context, url) => _MosquePlaceholderArt(),
             errorWidget: (context, url, error) => _MosquePlaceholderArt(),
           )
         else
           _MosquePlaceholderArt(),
-        // Bottom gradient for text legibility
+        // Bottom gradient for text legibility: always dark, in
+        // both themes, so the white name stays readable on a
+        // bright photo and in light mode alike.
         Positioned(
           bottom: 0,
           left: 0,
           right: 0,
           child: Container(
-            height: 120.h,
+            height: 150.h,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: [
-                  AppColor.surface,
-                  AppColor.surface.withValues(alpha: 0.0),
+                  Colors.black.withValues(alpha: 0.82),
+                  Colors.black.withValues(alpha: 0.0),
                 ],
               ),
             ),
           ),
         ),
-        // Mosque names at the bottom of the hero
+        // Mosque name once (never duplicated): the Arabic name is
+        // shown only when it actually differs from the main name,
+        // and the address line only when it is not the name again.
         Positioned(
           bottom: 16.h,
           left: 20.w,
@@ -119,23 +127,53 @@ class _HeroBackground extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (mosque.arabicName != null)
+              if (_distinctArabicName(mosque) != null)
                 Text(
-                  mosque.arabicName!,
+                  _distinctArabicName(mosque)!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14.sp,
-                    color: const Color(0xFFDFC87C),
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFFF0D9A0),
                   ),
                 ),
               Text(
                 mosque.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 22.sp,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 24.sp,
+                  fontWeight: FontWeight.w800,
+                  height: 1.25,
                   color: Colors.white,
                 ),
               ),
+              if (_distinctAddress(mosque) != null) ...[
+                SizedBox(height: 4.h),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_rounded,
+                      size: 14.sp,
+                      color: const Color(0xFFF0D9A0),
+                    ),
+                    SizedBox(width: 4.w),
+                    Expanded(
+                      child: Text(
+                        _distinctAddress(mosque)!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: Colors.white.withValues(alpha: 0.92),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -161,6 +199,31 @@ class _HeroBackground extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Normalized comparison so «الجامع الأزهر» vs «الجامع الازهر »
+/// (diacritics/alef forms/spacing) still counts as the same name.
+String _normalizeName(String value) => value
+    .trim()
+    .toLowerCase()
+    .replaceAll(RegExp(r'[ً-ٰٟ]'), '')
+    .replaceAll(RegExp(r'[إأآ]'), 'ا')
+    .replaceAll('ة', 'ه')
+    .replaceAll('ى', 'ي')
+    .replaceAll(RegExp(r'\s+'), ' ');
+
+String? _distinctArabicName(MosqueDetailModel mosque) {
+  final arabic = mosque.arabicName?.trim();
+  if (arabic == null || arabic.isEmpty) return null;
+  return _normalizeName(arabic) == _normalizeName(mosque.name) ? null : arabic;
+}
+
+String? _distinctAddress(MosqueDetailModel mosque) {
+  final address = mosque.address.trim();
+  if (address.isEmpty) return null;
+  return _normalizeName(address) == _normalizeName(mosque.name)
+      ? null
+      : address;
 }
 
 class _MosquePlaceholderArt extends StatelessWidget {

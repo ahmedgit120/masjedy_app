@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/app_lock/app_lock_service.dart';
 import '../../features/favorite/repo/favorite_repo.dart';
+import '../../features/recitations/recitations.dart';
 import '../calendar/calendar_location_context.dart';
 import '../calendar/hijri_calendar.dart';
 import '../calendar/share_temp_cleanup.dart';
@@ -41,6 +42,7 @@ class DeleteMyDataResult {
   /// racing the wipe was not gated by the marker — partial
   /// failure, never hidden.
   final bool tombstoneWritten;
+  final bool recitationsCleared;
 
   const DeleteMyDataResult({
     required this.backgroundTasksCancelled,
@@ -51,6 +53,7 @@ class DeleteMyDataResult {
     required this.preferencesCleared,
     this.appLockCleared = true,
     this.tombstoneWritten = true,
+    this.recitationsCleared = true,
   });
 
   bool get isComplete =>
@@ -61,7 +64,8 @@ class DeleteMyDataResult {
       imageCacheCleared &&
       preferencesCleared &&
       appLockCleared &&
-      tombstoneWritten;
+      tombstoneWritten &&
+      recitationsCleared;
 
   List<String> get failedSteps => [
     if (!backgroundTasksCancelled) 'backgroundTasks',
@@ -72,6 +76,7 @@ class DeleteMyDataResult {
     if (!preferencesCleared) 'preferences',
     if (!appLockCleared) 'appLock',
     if (!tombstoneWritten) 'tombstone',
+    if (!recitationsCleared) 'recitations',
   ];
 }
 
@@ -122,6 +127,7 @@ class DeleteMyDataService {
     Future<void> Function()? clearImageCache,
     Future<void> Function()? clearWidgetPayload,
     Future<bool> Function()? clearAppLock,
+    Future<void> Function()? clearRecitations,
     // Injectable share-temp roots for tests; null = platform roots.
     Directory? shareTempRoot,
     Directory? shareCacheRoot,
@@ -134,6 +140,7 @@ class DeleteMyDataService {
       clearImageCache: clearImageCache,
       clearWidgetPayload: clearWidgetPayload,
       clearAppLock: clearAppLock,
+      clearRecitations: clearRecitations,
       shareTempRoot: shareTempRoot,
       shareCacheRoot: shareCacheRoot,
     );
@@ -150,6 +157,7 @@ class DeleteMyDataService {
     Future<void> Function()? clearImageCache,
     Future<void> Function()? clearWidgetPayload,
     Future<bool> Function()? clearAppLock,
+    Future<void> Function()? clearRecitations,
     Directory? shareTempRoot,
     Directory? shareCacheRoot,
   }) async {
@@ -287,6 +295,24 @@ class DeleteMyDataService {
       }
     }, (_, _) => imageOk = false);
 
+    // Downloaded recitations + playback: MP3s in app-private
+    // storage must not survive "delete everything".
+    var recitationsOk = true;
+    Future<bool> clearRecitationsNow() async {
+      try {
+        await (clearRecitations ??
+            () async {
+              await stopRecitationPlayback();
+              await DownloadManager().deleteAll();
+            })();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    recitationsOk = await clearRecitationsNow();
+
     var prefsOk = true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -352,6 +378,11 @@ class DeleteMyDataService {
     await clearWidget();
     final appLockOk2 = await clearAppLockNative();
     appLockOk = appLockOk && appLockOk2;
+    // Same second pass for recitations: a download/catalogue
+    // write that landed during the first pass (epoch/tombstone
+    // gates should have refused it) is removed here, and
+    // playback is stopped again if anything restarted it.
+    recitationsOk = await clearRecitationsNow() && recitationsOk;
 
     // Final re-check: tombstone still ours, onboarding still
     // wiped. If a racing writer disturbed either, re-assert the
@@ -385,6 +416,7 @@ class DeleteMyDataService {
       preferencesCleared: prefsOk,
       appLockCleared: appLockOk,
       tombstoneWritten: tombstoneOk,
+      recitationsCleared: recitationsOk,
     );
   }
 }

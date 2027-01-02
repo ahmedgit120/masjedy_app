@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:mosques_app/core/motion/app_motion.dart';
 import 'package:mosques_app/core/widgets/bottom_clearance.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -23,6 +26,7 @@ class RecitationsScreen extends StatefulWidget {
     this.initialReciter,
     this.previewPlayer = false,
     this.openReciterSheetOnStart = false,
+    this.initialNowPlaying,
   });
   final List<Reciter>? initialReciters; // test seam
   final List<RecitationTrack>? initialTracks; // test seam
@@ -32,23 +36,31 @@ class RecitationsScreen extends StatefulWidget {
   final Reciter? initialReciter; // test seam
   final bool previewPlayer; // test seam: static player card
   final bool openReciterSheetOnStart; // test seam
+  final (int, int)? initialNowPlaying; // test seam: (surah, verse)
   @override
   State<RecitationsScreen> createState() => _RecitationsScreenState();
 }
 
 class _RecitationsScreenState extends State<RecitationsScreen> {
   final _repo = RecitationsRepository();
-  final _downloads = DownloadManager();
+  final _downloads = DownloadManager.shared;
   List<Reciter> _reciters = defaultReciters;
   Reciter _reciter = defaultReciters.first;
   List<RecitationTrack> _tracks = [];
-  RecitationAudioHandler? _handler;
+  // Show the player (time/X) when audio was started from the
+  // Mushaf card / verse player, not only from this screen.
+  RecitationAudioHandler? _handler = existingRecitationHandler;
   String? _error;
   bool _loadingCatalogue = false;
-  bool _repeat = false;
+  bool _repeat = existingRecitationHandler?.repeat ?? false;
   String _surahQuery = '';
   int _downloadedBytes = 0;
   int _downloadedCount = 0;
+  String? _timingsTrackId;
+  List<AyahTiming> _nowTimings = const [];
+  // Swipe-down-to-close on the player card (Ahmed 2027-01-02).
+  double _playerDragY = 0;
+  bool _previewPlayerClosed = false;
 
   bool get _ar => context.locale.languageCode == 'ar';
   List<RecitationTrack> get _visible => _surahQuery.isEmpty
@@ -104,7 +116,19 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loadingCatalogue = true);
+    // Show the cached catalogue instantly; never sit on the
+    // 2 defaults while the network fetch runs.
+    final cached = await _repo.cachedReciters();
+    if (mounted && cached.length > _reciters.length) {
+      final saved = await _repo.selectedCode();
+      if (!mounted) return;
+      setState(() {
+        _reciters = cached;
+        _reciter = cached.where((r) => r.code == saved).firstOrNull ?? _reciter;
+        _tracks = _repo.tracksFor(_reciter);
+      });
+    }
+    if (mounted) setState(() => _loadingCatalogue = true);
     try {
       final reciters = await _repo.fetchReciters();
       final saved = await _repo.selectedCode();
@@ -119,11 +143,11 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
         _error = null;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && _reciters.length <= defaultReciters.length) {
         setState(
           () => _error = _ar
-              ? 'تعذر الاتصال بـMP3Quran. السور المنزلة تعمل دون إنترنت.'
-              : 'Could not reach MP3Quran. Downloaded surahs work offline.',
+              ? 'تعذر الاتصال. السور المنزلة تعمل دون إنترنت.'
+              : 'Could not connect. Downloaded surahs work offline.',
         );
       }
     } finally {
@@ -164,15 +188,15 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
 
   Future<void> _play(RecitationTrack t) async {
     try {
+      await VersePlayer.instance.stop(pause: false);
       final resolved = await _repo.resolveTrack(t);
       final queue = [
         for (final e in _tracks) e.surah == t.surah ? resolved : e,
       ];
+      final index = queue.indexWhere((e) => e.surah == t.surah);
+      if (index < 0) throw StateError('surah not in queue');
       _handler ??= await recitationHandler(_downloads);
-      await _handler!.loadQueue(
-        queue,
-        queue.indexWhere((e) => e.surah == t.surah),
-      );
+      await _handler!.loadQueue(queue, index);
       await _handler!.play();
       if (mounted) setState(() {});
     } catch (_) {
@@ -221,6 +245,35 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
     await _refreshDownloads();
   }
 
+  Future<void> _downloadAll() async {
+    final tracks = _tracks;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(_ar ? 'تنزيل المصحف كاملًا' : 'Download whole Mushaf'),
+        content: Text(
+          _ar
+              ? 'هيتنزّل ${tracks.length} سورة بصوت ${_reciter.name(true)}. الحجم الكلي ممكن يوصل لمئات الميجا أو أكتر حسب القارئ. يفضل Wi-Fi ومساحة فاضية. تقدر تلغي في أي وقت والمنزّل يفضل موجود.'
+              : 'Downloads ${tracks.length} surahs by ${_reciter.name(false)}. Total size can be hundreds of MB or more. Wi-Fi recommended. You can cancel anytime; finished surahs stay.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(_ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(_ar ? 'تنزيل الكل' : 'Download all'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _downloads.downloadAll(tracks, resolve: _repo.resolveTrack);
+      await _refreshDownloads();
+    }
+  }
+
   Future<void> _deleteAll() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -249,7 +302,51 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
     }
   }
 
+  /// Load ayah timings for the playing track (once per track) so
+  /// the hero can name the verse under the reciter, even when
+  /// playback started as a plain surah (not via VersePlayer).
+  void _ensureTimings(RecitationTrack track) {
+    if (_timingsTrackId == track.id) return;
+    _timingsTrackId = track.id;
+    _nowTimings = const [];
+    _repo
+        .ayahTimings(track.reciter, track.surah)
+        .then((t) {
+          if (mounted && _timingsTrackId == track.id) {
+            setState(() => _nowTimings = t);
+          }
+        })
+        .catchError((_) {});
+  }
+
+  /// Verse currently playing for [track] at [pos], from
+  /// VersePlayer or MP3Quran ayah timings; null when unknown —
+  /// never invented.
+  int? _verseFor(RecitationTrack track, Duration pos) {
+    final vp = VersePlayer.instance.current.value;
+    return (vp != null && vp.$1 == track.surah)
+        ? vp.$2
+        : AyahTiming.verseAt(
+            _timingsTrackId == track.id ? _nowTimings : const [],
+            pos.inMilliseconds,
+          );
+  }
+
+  /// "مريم · الآية 12" for the player card, under the reciter
+  /// name (Ahmed's blue-marked spot). Verse omitted when the
+  /// timings don't know it yet.
+  String _surahName(int surah) {
+    final t = _tracks.where((e) => e.surah == surah).firstOrNull;
+    if (t != null) return _ar ? t.surahNameAr : t.surahNameEn;
+    return _ar ? 'سورة $surah' : 'Surah $surah';
+  }
+
+  String _playerSubtitle(String surahName, int? verse) => _ar
+      ? '$surahName${verse != null ? ' · الآية $verse' : ''}'
+      : '$surahName${verse != null ? ' · verse $verse' : ''}';
+
   String _fmt(Duration d) {
+    if (d.isNegative) d = Duration.zero;
     final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
     return h > 0
         ? '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}'
@@ -262,24 +359,53 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Short screens / large text: header + player must leave room
+    // for the list instead of overflowing the Column (13px at
+    // 320x568 EN). Compact trims paddings and drops the count line
+    // (the same count is already in the hero chip).
+    final compact =
+        MediaQuery.sizeOf(context).height < 680 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.15;
     return SeasonalScaffold(
       title: _ar ? 'التلاوات' : 'Recitations',
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: EdgeInsets.fromLTRB(16, compact ? 8 : 12, 16, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SeasonalCard(
-                  highlighted: true,
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: [
+                        AppColor.surfaceContainerHighest,
+                        AppColor.surfaceContainerLow,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.65),
+                      width: 1.4,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColor.primaryColor1.withValues(alpha: 0.18),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  padding: EdgeInsets.all(compact ? 12 : 16),
                   child: InkWell(
                     onTap: _pickReciter,
                     child: Row(
                       children: [
                         Container(
-                          width: 48,
-                          height: 48,
+                          width: compact ? 44 : 56,
+                          height: compact ? 44 : 56,
                           decoration: BoxDecoration(
                             color: AppColor.primaryColor1.withValues(
                               alpha: 0.14,
@@ -293,6 +419,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                           ),
                           child: Icon(
                             Icons.record_voice_over,
+                            size: 28,
                             color: AppColor.primaryColor1,
                           ),
                         ),
@@ -310,6 +437,26 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                                 '${_ar ? '${_reciter.surahs.length} سورة' : '${_reciter.surahs.length} surahs'}'
                                 '${_reciter.isComplete ? (_ar ? ' · كامل' : ' · complete') : ''}',
                                 style: AppStyle.regular14,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  _chip(
+                                    Icons.menu_book_outlined,
+                                    _ar
+                                        ? '${_tracks.length} سورة متاحة'
+                                        : '${_tracks.length} surahs',
+                                  ),
+                                  if (_downloadedCount > 0)
+                                    _chip(
+                                      Icons.offline_pin_outlined,
+                                      _ar
+                                          ? '$_downloadedCount دون إنترنت'
+                                          : '$_downloadedCount offline',
+                                    ),
+                                ],
                               ),
                             ],
                           ),
@@ -342,13 +489,66 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  _ar
-                      ? 'المصدر: MP3Quran (mp3quran.net) · ${_reciters.length} تلاوة'
-                      : 'Source: MP3Quran (mp3quran.net) · ${_reciters.length} recitations',
-                  style: AppStyle.regular14,
-                ),
+                if (_downloads.downloadAllRunning) ...[
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    value: _downloads.downloadAllProgress.$2 == 0
+                        ? null
+                        : _downloads.downloadAllProgress.$1 /
+                              _downloads.downloadAllProgress.$2,
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _ar
+                              ? 'تنزيل المصحف: ${_downloads.downloadAllProgress.$1}/${_downloads.downloadAllProgress.$2} سورة${_downloads.downloadAllFailed > 0 ? ' · فشل ${_downloads.downloadAllFailed}' : ''}'
+                              : 'Downloading: ${_downloads.downloadAllProgress.$1}/${_downloads.downloadAllProgress.$2}${_downloads.downloadAllFailed > 0 ? ' · ${_downloads.downloadAllFailed} failed' : ''}',
+                          style: AppStyle.regular14,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _downloads.cancelDownloadAll,
+                        child: Text(_ar ? 'إلغاء' : 'Cancel'),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  SizedBox(height: compact ? 6 : 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _tracks.isEmpty ? null : _downloadAll,
+                      icon: const Icon(Icons.download_for_offline_outlined),
+                      label: Text(
+                        _ar
+                            ? 'تحميل الكل — المصحف كاملًا بصوت القارئ'
+                            : 'Download all — whole Mushaf (this reciter)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColor.primaryColor1,
+                        foregroundColor: AppColor.onPrimary,
+                        padding: EdgeInsets.symmetric(
+                          vertical: compact ? 10 : 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (!compact) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _ar
+                        ? '${_reciters.length} تلاوة'
+                        : '${_reciters.length} recitations',
+                    style: AppStyle.regular14,
+                  ),
+                ],
                 if (_downloadedCount > 0)
                   Row(
                     children: [
@@ -368,7 +568,16 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                   ),
                 if (_error != null) ...[
                   const SizedBox(height: 4),
-                  Text(_error!, style: AppStyle.regular14),
+                  Row(
+                    children: [
+                      Expanded(child: Text(_error!, style: AppStyle.regular14)),
+                      TextButton.icon(
+                        onPressed: _loadingCatalogue ? null : _load,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(_ar ? 'إعادة المحاولة' : 'Retry'),
+                      ),
+                    ],
+                  ),
                 ],
                 const SizedBox(height: 8),
                 TextField(
@@ -377,11 +586,23 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                     hintText: _ar ? 'ابحث عن سورة…' : 'Search surah…',
                     prefixIcon: const Icon(Icons.search),
                     isDense: true,
+                    filled: true,
+                    fillColor: AppColor.surfaceContainer,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: AppColor.primaryColor1.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: AppColor.outlineVariant.withValues(alpha: 0.6),
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(height: 4),
               ],
             ),
           ),
@@ -394,10 +615,11 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                 scrollBottomPadding(context),
               ),
               itemCount: _visible.length,
-              itemBuilder: (_, i) => _trackCard(_visible[i]),
+              itemBuilder: (_, i) =>
+                  StaggeredAppear(index: i, child: _trackCard(_visible[i])),
             ),
           ),
-          if (_handler != null)
+          if (_handler != null && _handler!.currentTrack != null)
             Padding(
               padding: EdgeInsets.fromLTRB(
                 16,
@@ -407,7 +629,7 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
               ),
               child: _playerCard(),
             )
-          else if (widget.previewPlayer)
+          else if (widget.previewPlayer && !_previewPlayerClosed)
             Padding(
               padding: EdgeInsets.fromLTRB(
                 16,
@@ -425,12 +647,36 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
                 onNext: () {},
                 onRepeat: () => setState(() => _repeat = !_repeat),
                 onSpeed: (_) {},
+                onClose: () => setState(() => _previewPlayerClosed = true),
+                subtitle: widget.initialNowPlaying == null
+                    ? null
+                    : _playerSubtitle(
+                        _surahName(widget.initialNowPlaying!.$1),
+                        widget.initialNowPlaying!.$2,
+                      ),
               ),
             ),
         ],
       ),
     );
   }
+
+  Widget _chip(IconData icon, String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: AppColor.primaryColor1.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: AppColor.primaryColor1.withValues(alpha: 0.45)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: AppColor.primaryColor1),
+        const SizedBox(width: 5),
+        Text(label, style: AppStyle.regular14),
+      ],
+    ),
+  );
 
   Widget _trackCard(RecitationTrack t) {
     final state = _downloads.states[t.id] ?? DownloadState.notDownloaded;
@@ -645,6 +891,8 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
 
   Widget _playerCard() {
     final h = _handler!;
+    final track = h.currentTrack;
+    if (track != null) _ensureTimings(track);
     return StreamBuilder<Duration>(
       stream: h.positionStream,
       builder: (context, snap) {
@@ -668,6 +916,28 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
               setState(() {});
             },
             onSpeed: h.setSpeed,
+            // Reciter name on top; surah · verse under it
+            // (Ahmed's blue-marked spot), updating live with
+            // the position stream above.
+            title: h.currentTrack?.reciter.name(_ar),
+            subtitle: h.currentTrack == null
+                ? null
+                : _playerSubtitle(
+                    _ar
+                        ? h.currentTrack!.surahNameAr
+                        : h.currentTrack!.surahNameEn,
+                    _verseFor(h.currentTrack!, pos),
+                  ),
+            onClose: () async {
+              await VersePlayer.instance.stop(pause: false);
+              await h.stop();
+              if (mounted) {
+                setState(() {
+                  _handler = null;
+                  _repeat = false;
+                });
+              }
+            },
           ),
         );
       },
@@ -684,55 +954,172 @@ class _RecitationsScreenState extends State<RecitationsScreen> {
     required VoidCallback onNext,
     required VoidCallback onRepeat,
     required ValueChanged<double> onSpeed,
+    VoidCallback? onClose,
+    String? title,
+    String? subtitle,
   }) {
-    return SeasonalCard(
+    final card = SeasonalCard(
       highlighted: true,
       child: Column(
         children: [
-          Slider(
-            value: dur.inMilliseconds == 0
-                ? 0
-                : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0),
-            onChanged: dur.inMilliseconds == 0
-                ? null
-                : (v) => onSeek(
-                    Duration(milliseconds: (v * dur.inMilliseconds).round()),
-                  ),
+          // Drag handle: swipe the player down to close it.
+          Container(
+            width: 36,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: AppColor.outlineVariant,
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
-          Text('${_fmt(pos)} / ${_fmt(dur)}', style: AppStyle.regular14),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              IconButton(
-                icon: const Icon(Icons.skip_previous),
-                onPressed: onPrevious,
-              ),
-              IconButton(
-                icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                iconSize: 36,
-                color: AppColor.primaryColor1,
-                onPressed: onPlayPause,
-              ),
-              IconButton(icon: const Icon(Icons.skip_next), onPressed: onNext),
-              IconButton(
-                icon: Icon(
-                  Icons.repeat,
-                  color: _repeat ? AppColor.primaryColor1 : null,
+              Expanded(
+                child: Text(
+                  title ?? _reciter.name(_ar),
+                  style: AppStyle.semiBold16,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                onPressed: onRepeat,
               ),
-              PopupMenuButton<double>(
-                icon: const Icon(Icons.speed),
-                onSelected: onSpeed,
-                itemBuilder: (_) => [
-                  for (final s in [0.75, 1.0, 1.25, 1.5, 2.0])
-                    PopupMenuItem(value: s, child: Text('${s}x')),
-                ],
+              IconButton(
+                tooltip: _ar ? 'إغلاق المشغل' : 'Close player',
+                icon: const Icon(Icons.close),
+                onPressed: onClose,
               ),
             ],
           ),
+          if (subtitle != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.graphic_eq,
+                    size: 16,
+                    color: AppColor.primaryColor1,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      subtitle,
+                      style: AppStyle.semiBold14.copyWith(
+                        color: AppColor.primaryColor1,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: Slider(
+              value: dur.inMilliseconds == 0
+                  ? 0
+                  : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0),
+              onChanged: dur.inMilliseconds == 0
+                  ? null
+                  : (v) => onSeek(
+                      Duration(milliseconds: (v * dur.inMilliseconds).round()),
+                    ),
+            ),
+          ),
+          // LTR: in RTL the bidi algorithm flipped this to
+          // "duration / position" (Ahmed's 0:51 / 0:14 screenshot).
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(_fmt(pos), style: AppStyle.regular14),
+                Text(_fmt(dur), style: AppStyle.regular14),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: _ar ? 'تكرار' : 'Repeat',
+                    icon: Icon(
+                      Icons.repeat,
+                      color: _repeat ? AppColor.primaryColor1 : null,
+                    ),
+                    onPressed: onRepeat,
+                  ),
+                  IconButton(
+                    tooltip: _ar ? 'السابق' : 'Previous',
+                    icon: const Icon(Icons.skip_previous, size: 30),
+                    onPressed: onPrevious,
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: AppColor.primaryColor1,
+                    shape: const CircleBorder(),
+                    elevation: 3,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onPlayPause,
+                      child: SizedBox(
+                        width: 60,
+                        height: 60,
+                        child: Icon(
+                          playing ? Icons.pause : Icons.play_arrow,
+                          color: AppColor.onPrimary,
+                          size: 34,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: _ar ? 'التالي' : 'Next',
+                    icon: const Icon(Icons.skip_next, size: 30),
+                    onPressed: onNext,
+                  ),
+                  PopupMenuButton<double>(
+                    tooltip: _ar ? 'السرعة' : 'Speed',
+                    icon: const Icon(Icons.speed),
+                    onSelected: onSpeed,
+                    itemBuilder: (_) => [
+                      for (final s in [0.75, 1.0, 1.25, 1.5, 2.0])
+                        PopupMenuItem(value: s, child: Text('${s}x')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
+    );
+    if (onClose == null) return card;
+    // Swipe down to close: the card follows the finger, then
+    // closes past 72px (or a fast fling); otherwise it settles
+    // back. Same close as the X button.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: (d) => setState(
+        () => _playerDragY = (_playerDragY + d.delta.dy).clamp(0.0, 240.0),
+      ),
+      onVerticalDragEnd: (d) {
+        final fling = (d.primaryVelocity ?? 0) > 500;
+        if (_playerDragY > 72 || fling) {
+          _playerDragY = 0;
+          onClose();
+        } else {
+          setState(() => _playerDragY = 0);
+        }
+      },
+      onVerticalDragCancel: () => setState(() => _playerDragY = 0),
+      child: Transform.translate(offset: Offset(0, _playerDragY), child: card),
     );
   }
 }
@@ -800,8 +1187,8 @@ class _ReciterSheetState extends State<_ReciterSheet> {
                 const SizedBox(height: 4),
                 Text(
                   ar
-                      ? '${widget.reciters.length} تلاوة من MP3Quran · المصحف الكامل أولًا'
-                      : '${widget.reciters.length} recitations from MP3Quran · complete first',
+                      ? '${widget.reciters.length} تلاوة · المصحف الكامل أولًا'
+                      : '${widget.reciters.length} recitations · complete first',
                   style: AppStyle.regular14,
                 ),
                 const SizedBox(height: 10),

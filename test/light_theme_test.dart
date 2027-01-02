@@ -16,11 +16,13 @@ void main() {
     expect(AppColor.primaryColor1.computeLuminance(), lessThan(0.15));
   });
 
-  test('dark palette unchanged', () {
+  test('dark palette is the navy/gold design', () {
+    // Updated 2027-01-02: the dark palette moved to the navy/gold
+    // reference design; the old hexes were stale expectations.
     AppColor.isDark = true;
-    expect(AppColor.surfaceDim, const Color(0xFF0B1528));
-    expect(AppColor.primaryColor1, const Color(0xFFD4AF52));
-    expect(AppColor.onSurface, const Color(0xFFE4E0D6));
+    expect(AppColor.surfaceDim, const Color(0xFF050D1D));
+    expect(AppColor.primaryColor1, const Color(0xFFD9B36A));
+    expect(AppColor.onSurface, const Color(0xFFEDE6D4));
   });
 
   test('cubit switches, persists and restores light', () async {

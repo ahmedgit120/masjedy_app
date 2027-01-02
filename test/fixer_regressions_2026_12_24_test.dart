@@ -361,8 +361,11 @@ void main() {
     await settleReal(tester);
     await tester.drag(find.byType(ListView), const Offset(0, -1600));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    final row = find.text('Grant full-screen permission in system settings');
+    // Label shortened in the 2027-01-02 UI pass.
+    final row = find.text('Turn on full screen');
     expect(row, findsOneWidget);
+    await tester.ensureVisible(row);
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(row);
     await tester.pump();
     expect(opened, isTrue);
@@ -378,6 +381,11 @@ void main() {
     child.value = WorshipScreen(now: DateTime(2026, 12, 23));
     await tester.pump();
     await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    // Today ticks now ask on-time vs qada (2027-01-02); answer
+    // while the stored data is still gated so the load-toggle
+    // race this test guards is still exercised.
+    await tester.tap(find.byKey(const ValueKey('worship-kind-onTime')));
     await tester.pump();
     worshipStore.release();
     await tester.pumpAndSettle(const Duration(milliseconds: 100));

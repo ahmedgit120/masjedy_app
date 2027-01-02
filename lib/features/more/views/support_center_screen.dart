@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mosques_app/core/constants/app_colors.dart';
 import 'package:mosques_app/core/constants/app_style.dart';
+import 'package:mosques_app/features/more/views/widgets/settings_hero.dart';
 
 class SupportCenterScreen extends StatelessWidget {
   const SupportCenterScreen({super.key});
@@ -76,43 +77,22 @@ class SupportCenterScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Icon
-              Center(
-                child: Icon(
-                  Icons.support_agent,
-                  color: AppColor.primaryColor1,
-                  size: 64.sp,
-                ),
-              ),
-              SizedBox(height: 24.h),
-
-              // Main Title
-              Center(
-                child: Text(
-                  'support_center'.tr(),
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 28.sp,
-                    fontWeight: FontWeight.w800,
-                    color: AppColor.onSurface,
-                    letterSpacing: -1,
+              SettingsHero(
+                // Ahmed chose option 3 («أنا موجود») on 2027-01-02:
+                // a person with a small chat bubble, matching the
+                // first-person support copy.
+                iconWidget: CustomPaint(
+                  key: const ValueKey('support-hero-icon-option-3'),
+                  size: Size(34.sp, 34.sp),
+                  painter: _SupportPersonPainter(
+                    color: AppColor.primaryColor1,
+                    dotColor: AppColor.surfaceContainerHigh,
                   ),
                 ),
+                title: 'support_center'.tr(),
+                subtitle: 'support_subtitle'.tr(),
               ),
-              SizedBox(height: 8.h),
-
-              // Subtitle
-              Center(
-                child: Text(
-                  'support_subtitle'.tr(),
-                  textAlign: TextAlign.center,
-                  style: AppStyle.regular14.copyWith(
-                    color: AppColor.onSurfaceVariant,
-                    height: 1.6,
-                  ),
-                ),
-              ),
-              SizedBox(height: 32.h),
+              SizedBox(height: 20.h),
 
               // Contact Information Section
               Container(
@@ -120,9 +100,9 @@ class SupportCenterScreen extends StatelessWidget {
                 padding: EdgeInsets.all(20.w),
                 decoration: BoxDecoration(
                   color: AppColor.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16.r),
+                  borderRadius: BorderRadius.circular(20.r),
                   border: Border.all(
-                    color: AppColor.outlineVariant.withValues(alpha: 0.15),
+                    color: AppColor.primaryColor1.withValues(alpha: 0.22),
                   ),
                 ),
                 child: Column(
@@ -147,38 +127,6 @@ class SupportCenterScreen extends StatelessWidget {
                         _launchEmail(
                           'ahmedalaa10204@gmail.com',
                           subject: 'Mosques App Support - $version',
-                        );
-                      },
-                    ),
-                    SizedBox(height: 16.h),
-
-                    // Developer Email
-                    _EmailTile(
-                      icon: Icons.code,
-                      label: 'dev_email_label'.tr(),
-                      email: 'tarekmohammedgg@gmail.com',
-                      description: 'dev_email_desc'.tr(),
-                      onTap: () async {
-                        final version = await _getAppVersion();
-                        _launchEmail(
-                          'tarekmohammedgg@gmail.com',
-                          subject: 'Bug Report - Mosques App $version',
-                        );
-                      },
-                    ),
-                    SizedBox(height: 16.h),
-
-                    // Feedback Email
-                    _EmailTile(
-                      icon: Icons.feedback,
-                      label: 'feedback_email_label'.tr(),
-                      email: 'elkassas380@gmail.com',
-                      description: 'feedback_email_desc'.tr(),
-                      onTap: () async {
-                        final version = await _getAppVersion();
-                        _launchEmail(
-                          'elkassas380@gmail.com',
-                          subject: 'Feedback - Mosques App $version',
                         );
                       },
                     ),
@@ -245,6 +193,83 @@ class SupportCenterScreen extends StatelessWidget {
   }
 }
 
+/// Option 3 from Ahmed's support-icon choices: an outlined person
+/// with a filled chat bubble at the upper right.
+class _SupportPersonPainter extends CustomPainter {
+  const _SupportPersonPainter({required this.color, required this.dotColor});
+
+  final Color color;
+  final Color dotColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * 0.075
+      ..strokeCap = StrokeCap.round;
+
+    // Head, kept clear of the bubble so both read at small size.
+    canvas.drawCircle(
+      Offset(size.width * 0.40, size.height * 0.36),
+      size.width * 0.155,
+      stroke,
+    );
+
+    // Shoulders, inset from every edge of the medallion.
+    final shoulders = Path()
+      ..moveTo(size.width * 0.14, size.height * 0.86)
+      ..cubicTo(
+        size.width * 0.18,
+        size.height * 0.66,
+        size.width * 0.29,
+        size.height * 0.58,
+        size.width * 0.40,
+        size.height * 0.58,
+      )
+      ..cubicTo(
+        size.width * 0.51,
+        size.height * 0.58,
+        size.width * 0.62,
+        size.height * 0.66,
+        size.width * 0.66,
+        size.height * 0.86,
+      );
+    canvas.drawPath(shoulders, stroke);
+
+    // Chat bubble, smaller than before and fully inside the circle.
+    final bubble = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        size.width * 0.58,
+        size.height * 0.10,
+        size.width * 0.34,
+        size.height * 0.26,
+      ),
+      Radius.circular(size.width * 0.13),
+    );
+    canvas.drawRRect(bubble, Paint()..color = color);
+    final tail = Path()
+      ..moveTo(size.width * 0.65, size.height * 0.34)
+      ..lineTo(size.width * 0.61, size.height * 0.45)
+      ..lineTo(size.width * 0.74, size.height * 0.35)
+      ..close();
+    canvas.drawPath(tail, Paint()..color = color);
+
+    final dotPaint = Paint()..color = dotColor;
+    for (final x in [0.67, 0.75, 0.83]) {
+      canvas.drawCircle(
+        Offset(size.width * x, size.height * 0.23),
+        size.width * 0.03,
+        dotPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SupportPersonPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.dotColor != dotColor;
+}
+
 class _EmailTile extends StatefulWidget {
   final IconData icon;
   final String label;
@@ -287,7 +312,7 @@ class _EmailTileState extends State<_EmailTile> {
                 : AppColor.surfaceContainerLow,
             borderRadius: BorderRadius.circular(12.r),
             border: Border.all(
-              color: AppColor.outlineVariant.withValues(alpha: 0.15),
+              color: AppColor.primaryColor1.withValues(alpha: 0.22),
             ),
           ),
           child: Column(
@@ -371,7 +396,7 @@ class _InfoCard extends StatelessWidget {
         color: AppColor.surfaceContainer,
         borderRadius: BorderRadius.circular(12.r),
         border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
+          color: AppColor.primaryColor1.withValues(alpha: 0.22),
         ),
       ),
       child: Column(
@@ -379,7 +404,7 @@ class _InfoCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: AppColor.accentTeal, size: 24.sp),
+              Icon(icon, color: AppColor.primaryColor1, size: 24.sp),
               SizedBox(width: 12.w),
               Expanded(
                 child: Text(

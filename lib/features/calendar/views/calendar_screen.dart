@@ -92,6 +92,114 @@ class _CalendarScreenState extends State<CalendarScreen>
   double _cappedSp(double value, double max) =>
       value.sp.clamp(value * 0.92, max).toDouble();
 
+  BoxDecoration _cardDecoration({double radius = 22}) => BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: [AppColor.surfaceContainer, AppColor.surfaceContainerLow],
+    ),
+    borderRadius: BorderRadius.circular(radius.r),
+    border: Border.all(
+      color: AppColor.primaryColor1.withValues(
+        alpha: AppColor.isDark ? 0.24 : 0.30,
+      ),
+    ),
+    boxShadow: [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: AppColor.isDark ? 0.22 : 0.07),
+        blurRadius: 18,
+        offset: const Offset(0, 8),
+      ),
+    ],
+  );
+
+  Widget _todayHero() {
+    final hijri = HijriCalendar.fromGregorian(_today, offset: _offset);
+    final dark = AppColor.isDark;
+    return Container(
+      key: const ValueKey('calendar-today-hero'),
+      padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 16.h),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: dark
+              ? const [Color(0xFF1B315C), Color(0xFF0A1730)]
+              : const [Color(0xFFFFF8EA), Color(0xFFF1E2BC)],
+        ),
+        borderRadius: BorderRadius.circular(26.r),
+        border: Border.all(
+          color: AppColor.primaryColor1.withValues(alpha: dark ? 0.45 : 0.38),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColor.primaryColor1.withValues(alpha: dark ? 0.14 : 0.12),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 58.r,
+            height: 58.r,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColor.primaryColor1.withValues(
+                alpha: dark ? 0.16 : 0.14,
+              ),
+              border: Border.all(
+                color: AppColor.primaryColor1.withValues(alpha: 0.55),
+              ),
+            ),
+            child: Icon(
+              Icons.nightlight_round,
+              color: AppColor.primaryColor1,
+              size: 30.sp,
+            ),
+          ),
+          SizedBox(width: 14.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${'today'.tr()} · ${_weekdayName(_today)}',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 12.5.sp,
+                    fontWeight: FontWeight.w800,
+                    color: AppColor.primaryColor1,
+                  ),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  hijri != null ? _hijriFull(hijri) : _gregorianFull(_today),
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 21.sp,
+                    height: 1.25,
+                    fontWeight: FontWeight.w900,
+                    color: AppColor.onSurface,
+                  ),
+                ),
+                Text(
+                  '${_gregorianFull(_today)} · $_ummAlQuraLabel',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 12.5.sp,
+                    color: AppColor.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -322,13 +430,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     };
     return Container(
       padding: EdgeInsets.all(20.r),
-      decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
-        ),
-      ),
+      decoration: _cardDecoration(),
       child: Column(
         children: [
           Icon(Icons.location_off, color: AppColor.textSecondary, size: 40),
@@ -583,7 +685,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             fontFamily: 'IBMPlexSansArabic',
             color: AppColor.onSurface,
             fontSize: 20.sp,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w900,
           ),
         ),
       ),
@@ -596,6 +698,8 @@ class _CalendarScreenState extends State<CalendarScreen>
             child: ListView(
               padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32),
               children: [
+                _todayHero(),
+                SizedBox(height: 14.h),
                 _tabToggle(),
                 SizedBox(height: 16.h),
                 _modeAndNavRow(),
@@ -620,10 +724,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   Widget _tabToggle() {
     return Container(
       padding: EdgeInsets.all(4.r),
-      decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(14.r),
-      ),
+      decoration: _cardDecoration(radius: 18),
       child: Row(
         children: [
           _toggleButton(
@@ -657,9 +758,9 @@ class _CalendarScreenState extends State<CalendarScreen>
         child: ExcludeSemantics(
           child: Material(
             color: selected ? AppColor.primaryColor1 : Colors.transparent,
-            borderRadius: BorderRadius.circular(11.r),
+            borderRadius: BorderRadius.circular(14.r),
             child: InkWell(
-              borderRadius: BorderRadius.circular(11.r),
+              borderRadius: BorderRadius.circular(14.r),
               onTap: onTap,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
@@ -730,9 +831,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               // In RTL the "previous month" chevron points right.
               icon: Icon(
                 _arabic ? Icons.chevron_right : Icons.chevron_left,
-                color: _canGoPrev
-                    ? AppColor.primaryColor1
-                    : AppColor.outlineVariant,
+                color: _canGoPrev ? AppColor.primaryColor1 : AppColor.outline,
               ),
               onPressed: _canGoPrev ? () => _moveMonth(-1) : null,
             ),
@@ -753,9 +852,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(
                 _arabic ? Icons.chevron_left : Icons.chevron_right,
-                color: _canGoNext
-                    ? AppColor.primaryColor1
-                    : AppColor.outlineVariant,
+                color: _canGoNext ? AppColor.primaryColor1 : AppColor.outline,
               ),
               onPressed: _canGoNext ? () => _moveMonth(1) : null,
             ),
@@ -776,9 +873,8 @@ class _CalendarScreenState extends State<CalendarScreen>
       label: label,
       child: ExcludeSemantics(
         child: Material(
-          color: selected
-              ? AppColor.primaryColor1.withValues(alpha: 0.18)
-              : AppColor.surfaceContainer,
+          // Solid gold when selected (like ChipTheme), not a wash.
+          color: selected ? AppColor.primaryColor1 : AppColor.surfaceContainer,
           borderRadius: BorderRadius.circular(20.r),
           child: InkWell(
             borderRadius: BorderRadius.circular(20.r),
@@ -804,7 +900,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     fontSize: 13.sp,
                     fontWeight: FontWeight.w700,
                     color: selected
-                        ? AppColor.primaryColor1
+                        ? AppColor.onPrimary
                         : AppColor.onSurfaceVariant,
                   ),
                 ),
@@ -859,13 +955,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       ],
       Container(
         padding: EdgeInsets.all(12.r),
-        decoration: BoxDecoration(
-          color: AppColor.surfaceContainer,
-          borderRadius: BorderRadius.circular(16.r),
-          border: Border.all(
-            color: AppColor.outlineVariant.withValues(alpha: 0.15),
-          ),
-        ),
+        decoration: _cardDecoration(),
         // Large system text: the week grid grows wider and scrolls
         // horizontally so day numbers stay full-size and whole,
         // instead of wrapping digit-by-digit or being scaled down.
@@ -896,7 +986,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                   fontFamily: 'IBMPlexSansArabic',
                                   fontSize: 11.sp,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColor.secondaryColor,
+                                  color: AppColor.primaryColor1,
                                 ),
                               ),
                             ),
@@ -973,16 +1063,16 @@ class _CalendarScreenState extends State<CalendarScreen>
               : isSelected
               ? AppColor.surfaceContainerHighest
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(10.r),
+          borderRadius: BorderRadius.circular(14.r),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10.r),
+            borderRadius: BorderRadius.circular(14.r),
             onTap: () => setState(() {
               _userNavigated = true;
               _selectedDay = day;
             }),
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10.r),
+                borderRadius: BorderRadius.circular(14.r),
                 border: Border.all(
                   color: isSelected && !isToday
                       ? AppColor.primaryColor1
@@ -1043,13 +1133,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     final dayTimes = _dayTimes(_selectedDay);
     return Container(
       padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
-        ),
-      ),
+      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1098,12 +1182,26 @@ class _CalendarScreenState extends State<CalendarScreen>
               runSpacing: 6.h,
               children: [
                 for (var i = 0; i < 6; i++)
-                  Text(
-                    '${_prayerNames[i]} ${_formatTime(dayTimes!.times![i])}',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 13.sp,
-                      color: AppColor.onSurface,
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 10.w,
+                      vertical: 7.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(999.r),
+                      border: Border.all(
+                        color: AppColor.primaryColor1.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Text(
+                      '${_prayerNames[i]} ${_formatTime(dayTimes!.times![i])}',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 12.5.sp,
+                        fontWeight: FontWeight.w700,
+                        color: AppColor.onSurface,
+                      ),
                     ),
                   ),
               ],
@@ -1287,15 +1385,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       ],
       SizedBox(height: 10.h),
       Container(
-        decoration: BoxDecoration(
-          color: AppColor.surfaceContainer,
-          borderRadius: BorderRadius.circular(16.r),
-          border: Border.all(
-            color: AppColor.outlineVariant.withValues(alpha: 0.15),
-          ),
-        ),
+        decoration: _cardDecoration(),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16.r),
+          borderRadius: BorderRadius.circular(22.r),
           // Balanced inner margins on both sides and a flexible
           // column layout sized to the space actually available:
           // all seven columns always fit whole (390px phones and
@@ -1635,13 +1727,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   Widget _offsetCard() {
     return Container(
       padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
-        ),
-      ),
+      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1710,13 +1796,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         : HijriCalendar.monthNamesEn;
     return Container(
       padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(
-          color: AppColor.outlineVariant.withValues(alpha: 0.15),
-        ),
-      ),
+      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1919,7 +1999,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         padding: EdgeInsets.symmetric(horizontal: 10.w),
         decoration: BoxDecoration(
           color: AppColor.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(10.r),
+          borderRadius: BorderRadius.circular(14.r),
         ),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<T>(

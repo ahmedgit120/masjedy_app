@@ -319,12 +319,43 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
         ),
         centerTitle: true,
       ),
-      body: SafeArea(
-        child: _loadingLocation
-            ? const Center(child: CircularProgressIndicator())
-            : _locationError != null || _location == null
-            ? _buildLocationGate(isAr)
-            : _buildCompass(isAr),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColor.surface, AppColor.surfaceDim],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -140,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  width: 380,
+                  height: 380,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColor.primaryColor1.withValues(alpha: 0.10),
+                      width: 30,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: _loadingLocation
+                  ? const Center(child: CircularProgressIndicator())
+                  : _locationError != null || _location == null
+                  ? _buildLocationGate(isAr)
+                  : _buildCompass(isAr),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -412,9 +443,28 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
             decoration: BoxDecoration(
-              color: aligned
-                  ? AppColor.primaryColor1.withValues(alpha: 0.16)
-                  : AppColor.surfaceContainer,
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: aligned
+                    ? [
+                        AppColor.primaryColor1.withValues(alpha: 0.32),
+                        AppColor.surfaceContainerHigh,
+                      ]
+                    : [
+                        AppColor.surfaceContainerHigh,
+                        AppColor.surfaceContainerLow,
+                      ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColor.primaryColor1.withValues(
+                    alpha: aligned ? 0.28 : 0.10,
+                  ),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
               borderRadius: BorderRadius.circular(999.r),
               border: Border.all(
                 color: aligned
@@ -572,7 +622,11 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   Widget _infoCard(List<Widget> rows) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColor.surfaceContainer,
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [AppColor.surfaceContainerHigh, AppColor.surfaceContainer],
+        ),
         borderRadius: BorderRadius.circular(20.r),
         border: Border.all(
           color: AppColor.primaryColor1.withValues(alpha: 0.28),
@@ -729,6 +783,31 @@ class _QiblaDialPainter extends CustomPainter {
           color: i == 0 ? gold : AppColor.onSurfaceVariant,
           fontSize: 17,
           fontWeight: FontWeight.w800,
+          fontFamily: 'IBMPlexSansArabic',
+        ),
+      );
+      canvas.restore();
+    }
+
+    // Degree numbers every 30° for precise reading.
+    for (var deg = 0; deg < 360; deg += 30) {
+      if (deg % 90 == 0) continue;
+      final a = deg * math.pi / 180;
+      final pos = Offset(
+        math.sin(a) * (radius - 66),
+        -math.cos(a) * (radius - 66),
+      );
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(heading * math.pi / 180);
+      _drawText(
+        canvas,
+        '$deg',
+        Offset.zero,
+        TextStyle(
+          color: AppColor.onSurfaceVariant.withValues(alpha: 0.55),
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
           fontFamily: 'IBMPlexSansArabic',
         ),
       );

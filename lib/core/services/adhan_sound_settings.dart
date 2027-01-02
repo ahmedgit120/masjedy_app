@@ -23,17 +23,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AdhanSound {
   /// Raw-resource / file stem, e.g. `fajr_azan`.
   final String id;
-  final String prayerName; // Fajr/Dhuhr/Asr/Maghrib/Isha
+  final String prayerName; // Fajr/Dhuhr/Asr/Maghrib/Isha, '' for voices
   final bool isFullAdhan;
+
+  /// Display names for named voices (Makkah, Madinah, ...);
+  /// null for the legacy per-prayer sounds, labelled by prayer.
+  final String? nameAr;
+  final String? nameEn;
+
+  /// Licence attribution for bundled third-party recordings,
+  /// shown in التصاريح (licenses). Null for legacy sounds.
+  final String? attribution;
 
   /// Measured duration of the bundled Android file, seconds.
   final int durationSeconds;
 
   const AdhanSound({
     required this.id,
-    required this.prayerName,
+    this.prayerName = '',
     required this.isFullAdhan,
     required this.durationSeconds,
+    this.nameAr,
+    this.nameEn,
+    this.attribution,
   });
 
   /// File bundled in the iOS app for this sound. Full adhans use
@@ -62,7 +74,8 @@ class AdhanSound {
   String get previewChannelId => 'adhan_preview_${id}_v1';
 }
 
-/// The ten bundled sounds, in prayer order, call before adhan.
+/// Legacy ten per-prayer sounds first (indices relied on by
+/// fallbacks), then the named voices Ahmed picks from.
 const kAdhanSounds = <AdhanSound>[
   AdhanSound(
     id: 'fajr_call',
@@ -124,7 +137,155 @@ const kAdhanSounds = <AdhanSound>[
     isFullAdhan: true,
     durationSeconds: 169,
   ),
+
+  // Named voices (2027-01-02, Ahmed's request): freely licensed
+  // recordings from Wikimedia Commons only — CC0, CC BY 3.0 or CC BY-SA 4.0,
+  // each verified on its Commons file page. Trimmed/levelled and
+  // re-encoded mono 64kbps; iOS ships the first 29s. Attribution
+  // for the CC BY recordings lives in التصاريح (licenses screen)
+  // via [attribution]. Unlicensed famous adhans (e.g. studio
+  // recordings of well-known muezzins) are deliberately absent.
+  AdhanSound(
+    id: 'adhan_makkah',
+    isFullAdhan: true,
+    durationSeconds: 189,
+    nameAr: 'أذان مكة',
+    nameEn: 'Makkah adhan',
+    attribution:
+        '"Adhan, Great Mosque of Mecca - Jan 21, 2013" by Seyfula Islam, '
+        'CC BY 3.0, via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Adhan,_Great_Mosque_of_Mecca_-_Jan_21,_2013.webm '
+        '(trimmed from 8s, levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_makkah_maghrib',
+    isFullAdhan: true,
+    durationSeconds: 183,
+    nameAr: 'أذان مكة (المغرب)',
+    nameEn: 'Makkah adhan (Maghrib)',
+    attribution:
+        '"Maghrib Adhan at the Masjid al Haram, Mecca - 25 Feb, 2012" '
+        'by 3omar Faruq, CC BY 3.0, via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Maghrib_Adhan_at_the_Masjid_al_Haram,_Mecca_-_25_Feb,_2012.webm '
+        '(adhan segment extracted, levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_madinah',
+    isFullAdhan: true,
+    durationSeconds: 187,
+    nameAr: 'أذان المدينة',
+    nameEn: 'Madinah adhan',
+    attribution:
+        '"Call to prayer from the Prophet\'s Mosque" by ejaz215, '
+        'CC BY 3.0, via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:33937_ejaz215_call-to-prayer-from-the-prophet-s-mo.ogg '
+        '(levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_beautiful',
+    isFullAdhan: true,
+    durationSeconds: 154,
+    nameAr: 'أذان هادئ',
+    nameEn: 'Calm adhan',
+    attribution:
+        '"Beautiful adhan" by Adam-synagda, CC0 1.0, via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg '
+        '(levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_azeez',
+    isFullAdhan: true,
+    durationSeconds: 87,
+    nameAr: 'أذان عاقب عزيز',
+    nameEn: 'Aaqib Azeez adhan',
+    attribution:
+        '"The Adhan - Muslim Call to Prayer - Aaqib Azeez" by Atcovi, '
+        'CC0 1.0 (as marked on the current Commons file page), via '
+        'Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3 '
+        '(levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_malmo',
+    isFullAdhan: true,
+    durationSeconds: 248,
+    nameAr: 'أذان مالمو',
+    nameEn: 'Malmö adhan',
+    attribution:
+        '"Eid al-Fitr Fajr azan at Malmö Mosque - 19 August 2012" '
+        '(Besim Azemi) by Islamic Center Malmö, CC BY 3.0, via '
+        'Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Eid_al-Fitr_Fajr_azan_at_Malm%C3%B6_Mosque_-_19_August_2012.webm '
+        '(audio extracted, levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_azan',
+    isFullAdhan: true,
+    durationSeconds: 183,
+    nameAr: 'أذان كلاسيكي',
+    nameEn: 'Classic adhan',
+    attribution:
+        '"Azan" by Andrewler, CC BY-SA 4.0, via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Azan.ogg '
+        '(levelled, re-encoded; iOS first 29s; adapted recording '
+        'shared under CC BY-SA 4.0)',
+  ),
+  AdhanSound(
+    id: 'adhan_hassan',
+    isFullAdhan: true,
+    durationSeconds: 176,
+    nameAr: 'أذان الحسن الثاني',
+    nameEn: 'Hassan II adhan',
+    attribution:
+        '"Llamada a oración Mezquita Hassan II" by Fraguando, '
+        'CC BY-SA 4.0, via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav '
+        '(levelled, re-encoded; iOS first 29s; adapted recording '
+        'shared under CC BY-SA 4.0)',
+  ),
+  AdhanSound(
+    id: 'adhan_istanbul',
+    isFullAdhan: true,
+    durationSeconds: 50,
+    nameAr: 'أذان إسطنبول',
+    nameEn: 'Istanbul adhan',
+    attribution:
+        '"Adhan in Istanbul" by Viceskeeni2, CC0 1.0, via '
+        'Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Adhan_in_Istanbul.webm '
+        '(audio extracted, levelled, re-encoded; iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_konya',
+    isFullAdhan: true,
+    durationSeconds: 58,
+    nameAr: 'أذان قونية',
+    nameEn: 'Konya adhan',
+    attribution:
+        '"Hminsec150 Konya" by Frans van der Vaart, CC BY 3.0, '
+        'via Wikimedia Commons: '
+        'https://commons.wikimedia.org/wiki/File:Hminsec150_Konya.webm '
+        '(audio extracted and trimmed, levelled, re-encoded; '
+        'iOS first 29s)',
+  ),
+  AdhanSound(
+    id: 'adhan_isfahan',
+    isFullAdhan: true,
+    durationSeconds: 48,
+    nameAr: 'أذان أصفهان',
+    nameEn: 'Isfahan adhan',
+    attribution:
+        '"Tour guide recite Adhan in the Shah mosque in Isfahan, '
+        'Iran" by 10EldarionElessar, CC BY 3.0, via Wikimedia '
+        'Commons: https://commons.wikimedia.org/wiki/'
+        'File:Tour_guide_recite_Adhan_in_the_Shah_mosque_in_Isfahan,_Iran.webm '
+        '(audio extracted, levelled, re-encoded; iOS first 29s)',
+  ),
 ];
+
+/// Named voices shown first in the picker.
+List<AdhanSound> get kAdhanVoices =>
+    kAdhanSounds.where((s) => s.nameAr != null).toList();
 
 AdhanSound? adhanSoundById(String? id) {
   if (id == null) return null;
@@ -134,15 +295,15 @@ AdhanSound? adhanSoundById(String? id) {
   return null;
 }
 
-/// User settings for Phase 8. Defaults preserve pre-Phase-8
-/// behaviour exactly: per-prayer sound (azan toggle decides
-/// call vs full adhan) and no Fajr alarm.
+/// User settings for Phase 8. Default (no selected adhan) is
+/// sound only: each prayer's short call, never a full adhan
+/// (Ahmed 2027-01-02); a full adhan plays only when the user
+/// picks a named voice in the picker.
 class AdhanSoundSettings {
-  /// Selected at-time sound id, or null for the per-prayer
-  /// default. When set, it is THE at-time sound for the five
-  /// prayers (Sunrise keeps its short call — it is not a
-  /// prayer), overriding the azan on/off toggle's call/adhan
-  /// choice. The UI states this explicitly.
+  /// Selected at-time adhan id, or null for sound only (each
+  /// prayer's short call, no adhan). When set, it is THE
+  /// at-time sound for the five prayers; Sunrise keeps its
+  /// short call — it is not a prayer.
   final String? soundId;
 
   final bool fajrAlarmEnabled;
@@ -212,7 +373,7 @@ class AdhanSoundSettings {
   /// Fragment for ordinary at-time entries: only the selected
   /// sound, so toggling the Fajr alarm does not recreate the
   /// whole prayer horizon.
-  String get soundSignaturePart => 'snd=${soundId ?? 'per-prayer'}';
+  String get soundSignaturePart => 'snd=${soundId ?? 'sound-only'}';
 
   static const _kSound = 'adhan_sound_id';
   static const _kAlarmEnabled = 'fajr_alarm_enabled';

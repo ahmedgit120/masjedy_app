@@ -50,7 +50,7 @@ void main() {
   test('app name is Masjedy everywhere, never Masjidy', () {
     final manifest =
         File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-    expect(manifest, contains('android:label="Masjedy"'));
+    expect(manifest, contains('android:label="@string/app_name"'));
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     expect(plist, contains('<string>Masjedy</string>'));
     for (final dir in ['android/app/src', 'lib', 'assets', 'ios']) {

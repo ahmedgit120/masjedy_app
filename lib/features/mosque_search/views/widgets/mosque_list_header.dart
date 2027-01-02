@@ -10,26 +10,26 @@ class MosqueListHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          'nearby_sanctuaries'.tr(),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 5.h),
+        decoration: BoxDecoration(
+          color: AppColor.primaryColor1.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(50.r),
+          border: Border.all(
+            color: AppColor.primaryColor1.withValues(alpha: 0.4),
+          ),
+        ),
+        child: Text(
+          'found_count'.tr(args: ['$count']),
           style: TextStyle(
-            color: AppColor.onSurface,
-            fontSize: 18.sp,
+            color: AppColor.primaryColor1,
+            fontSize: 13.sp,
             fontWeight: FontWeight.w700,
           ),
         ),
-        Text(
-          'found_count'.tr(args: ['$count']),
-          style: TextStyle(
-            color: AppColor.onSurfaceVariant,
-            fontSize: 13.sp,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

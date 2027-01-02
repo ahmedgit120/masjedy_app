@@ -103,6 +103,7 @@ class _AppLockGate extends StatefulWidget {
 class _AppLockGateState extends State<_AppLockGate>
     with WidgetsBindingObserver {
   bool _showing = false;
+  bool _checking = false;
 
   @override
   void initState() {
@@ -123,15 +124,33 @@ class _AppLockGateState extends State<_AppLockGate>
   }
 
   Future<void> _check() async {
-    if (_showing) return;
-    final pending = await AppLockService().pendingLockScreen();
-    if (pending == null || !mounted) return;
+    // Gate (B9): claim synchronously — _showing was only set
+    // after the pending await, so two resume callbacks could
+    // both enter; and a throwing push left _showing stuck
+    // true, disabling the lock screen for the app's lifetime.
+    if (_showing || _checking) return;
+    _checking = true;
+    try {
+      await _checkOnce();
+    } catch (_) {
+      // Never break the app over the lock screen.
+    } finally {
+      _checking = false;
+      _showing = false;
+    }
+  }
+
+  Future<void> _checkOnce() async {
+    // Navigator first: consuming the pending flag with nowhere
+    // to show it would silently drop the lock screen.
     final navigator = _AppLockGate.navigatorKey.currentState;
     if (navigator == null) return;
+    final pending = await AppLockService().pendingLockScreen();
+    if (pending == null || !mounted) return;
     final seconds = pending['remainingSeconds'];
     final total = seconds is num ? seconds.toInt() : 0;
     final remaining =
-        '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
+        '${(total ~/ 60).toString().padLeft(2, '0')}:${(total % 60).toString().padLeft(2, '0')}';
     // Real window instants + today's real prayer times from the
     // App Group (QA-C10); absent on older native builds, in
     // which case the screen shows the static remaining text and

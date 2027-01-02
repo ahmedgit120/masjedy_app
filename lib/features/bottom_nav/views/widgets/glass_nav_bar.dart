@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -48,12 +49,18 @@ class GlassNavBar extends StatelessWidget {
   static const _items = [
     NavItem(icon: Icons.home_rounded, label: 'nav_home'),
     NavItem(icon: Icons.search_rounded, label: 'nav_search'),
+    NavItem(icon: Icons.auto_stories_rounded, label: 'nav_worship'),
     NavItem(icon: Icons.favorite_rounded, label: 'nav_favorites'),
     NavItem(icon: Icons.more_horiz_rounded, label: 'nav_more'),
   ];
 
+  /// Liquid Glass treatment is iOS-only (Ahmed 2027-01-02);
+  /// Android/other platforms keep the existing bar unchanged.
+  static bool get isLiquidGlass => defaultTargetPlatform == TargetPlatform.iOS;
+
   @override
   Widget build(BuildContext context) {
+    final liquid = isLiquidGlass;
     return Align(
       heightFactor: 1,
       child: ConstrainedBox(
@@ -66,19 +73,51 @@ class GlassNavBar extends StatelessWidget {
             bottomMargin + MediaQuery.viewPaddingOf(context).bottom,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(28.r),
+            borderRadius: BorderRadius.circular(liquid ? 34 : 28.r),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              filter: ImageFilter.blur(
+                sigmaX: liquid ? 32 : 20,
+                sigmaY: liquid ? 32 : 20,
+              ),
               child: Container(
                 constraints: const BoxConstraints(minHeight: barHeight),
-                decoration: BoxDecoration(
-                  color: AppColor.surfaceContainer.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(28.r),
-                  border: Border.all(
-                    color: AppColor.outlineVariant.withValues(alpha: 0.15),
-                    width: 1,
-                  ),
-                ),
+                decoration: liquid
+                    ? BoxDecoration(
+                        // Liquid Glass: translucent gradient, bright
+                        // specular rim, soft drop shadow.
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.22),
+                            Colors.white.withValues(alpha: 0.06),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(34),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.38),
+                          width: 1.1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 24,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      )
+                    : BoxDecoration(
+                        color: AppColor.surfaceContainer.withValues(
+                          alpha: 0.85,
+                        ),
+                        borderRadius: BorderRadius.circular(28.r),
+                        border: Border.all(
+                          color: AppColor.outlineVariant.withValues(
+                            alpha: 0.15,
+                          ),
+                          width: 1,
+                        ),
+                      ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: List.generate(
@@ -134,8 +173,13 @@ class NavItemWidget extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 decoration: BoxDecoration(
                   color: isActive
-                      ? AppColor.primaryColor1.withValues(alpha: 0.15)
+                      ? (GlassNavBar.isLiquidGlass
+                            ? Colors.white.withValues(alpha: 0.20)
+                            : AppColor.primaryColor1.withValues(alpha: 0.15))
                       : Colors.transparent,
+                  border: isActive && GlassNavBar.isLiquidGlass
+                      ? Border.all(color: Colors.white.withValues(alpha: 0.35))
+                      : null,
                   borderRadius: BorderRadius.circular(20.r),
                 ),
                 child: Column(
